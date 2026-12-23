@@ -1,0 +1,5303 @@
+{
+  "tool": "round64_research",
+  "version": 1,
+  "design": "1791",
+  "definitions_sha256": "bd9e389646f934a029a366e35ba5a2ec64db0d340bd842902a8e8b63371dbc08",
+  "label": "每月最後一個交易日，`group_ret`（有持股關係的其他上市櫃公司的當月報酬，等權平均）大者先取 20 檔",
+  "direction": "公司間的資訊擴散：持股關係企業的報酬領先（不在原本的四個方向裡）",
+  "parameters": {
+    "engine": "events",
+    "rule": "month_end",
+    "keys": [
+      [
+        "group_ret",
+        "high"
+      ]
+    ],
+    "short": "cash, not filled",
+    "top": 20,
+    "hold": "next_event",
+    "start": [
+      "date",
+      "2014-04-30"
+    ]
+  },
+  "hypothesis": "CH1",
+  "engine": "events",
+  "segment": "exploration",
+  "verdict": "沒有通過（探索段）",
+  "reason": null,
+  "window": {
+    "first_signal": "2014-04-30",
+    "first_session": "2014-05-02",
+    "last_session": "2019-12-31",
+    "days": 1394,
+    "event_days": 69,
+    "signal_days": 69,
+    "bought_days": 68
+  },
+  "prerequisites": {
+    "days": 1394,
+    "min_days": 500,
+    "delisted": 79,
+    "ok": true
+  },
+  "events": [
+    {
+      "signal_date": "2014-04-30",
+      "names": 20,
+      "bought": true,
+      "fillable": 20,
+      "members": 569,
+      "no_related": 423,
+      "no_return": 28,
+      "valued": 118,
+      "one": 56,
+      "two": 29,
+      "three": 33,
+      "values": 118,
+      "largest_tie": 1,
+      "largest_set": 1,
+      "siblings_only": 0,
+      "top_groups": 0.2033898305084746,
+      "ages": {
+        "0": 0,
+        "1": 1434,
+        "2": 0
+      },
+      "names_one": 12,
+      "groups": 13,
+      "group_most": 4,
+      "gone": {
+        "delisted": 57,
+        "delisted_missing": 48,
+        "transferred": 0,
+        "transferred_missing": 0,
+        "joined": 29,
+        "joined_missing": 26
+      },
+      "industries": {
+        "snapshot": "2014-04-30",
+        "top": [
+          [
+            "official-industry-1858340d045a575f",
+            6
+          ],
+          [
+            "official-industry-17a9540aad5c19fa",
+            3
+          ],
+          [
+            "official-industry-427c8d2e58996415",
+            2
+          ]
+        ],
+        "unknown": 0,
+        "groups": 10
+      },
+      "same_industry": {
+        "mean": 0.5583333333333333,
+        "names": 20,
+        "no_industry": 0,
+        "unknown": 0.0
+      },
+      "same_industry_valued": 0.42259887005649716,
+      "overlap": {
+        "CE1": 0.0,
+        "BL1": 0.05,
+        "L4": 0.05,
+        "M1": 0.0,
+        "BX3": 0.05,
+        "OWN": 0.0
+      },
+      "spearman": 0.013950847002691086,
+      "spearman_n": 118
+    },
+    {
+      "signal_date": "2014-05-30",
+      "names": 20,
+      "bought": true,
+      "fillable": 20,
+      "members": 520,
+      "no_related": 384,
+      "no_return": 26,
+      "valued": 110,
+      "one": 52,
+      "two": 27,
+      "three": 31,
+      "values": 110,
+      "largest_tie": 1,
+      "largest_set": 1,
+      "siblings_only": 0,
+      "top_groups": 0.22727272727272727,
+      "ages": {
+        "0": 0,
+        "1": 1443,
+        "2": 0
+      },
+      "names_one": 12,
+      "groups": 15,
+      "group_most": 3,
+      "gone": {
+        "delisted": 51,
+        "delisted_missing": 41,
+        "transferred": 0,
+        "transferred_missing": 0,
+        "joined": 24,
+        "joined_missing": 23
+      },
+      "industries": {
+        "snapshot": "2014-05-30",
+        "top": [
+          [
+            "official-industry-1858340d045a575f",
+            5
+          ],
+          [
+            "official-industry-427c8d2e58996415",
+            3
+          ],
+          [
+            "official-industry-17661791d0d765c5",
+            2
+          ]
+        ],
+        "unknown": 0,
+        "groups": 11
+      },
+      "same_industry": {
+        "mean": 0.5291666666666667,
+        "names": 20,
+        "no_industry": 0,
+        "unknown": 0.0
+      },
+      "same_industry_valued": 0.4143722943722944,
+      "overlap": {
+        "CE1": 0.05,
+        "BL1": 0.1,
+        "L4": 0.1,
+        "M1": 0.0,
+        "BX3": 0.05,
+        "OWN": 0.05
+      },
+      "spearman": 0.2870030160657301,
+      "spearman_n": 110
+    },
+    {
+      "signal_date": "2014-06-30",
+      "names": 20,
+      "bought": true,
+      "fillable": 20,
+      "members": 595,
+      "no_related": 442,
+      "no_return": 32,
+      "valued": 121,
+      "one": 57,
+      "two": 30,
+      "three": 34,
+      "values": 121,
+      "largest_tie": 1,
+      "largest_set": 1,
+      "siblings_only": 0,
+      "top_groups": 0.2066115702479339,
+      "ages": {
+        "0": 0,
+        "1": 1444,
+        "2": 0
+      },
+      "names_one": 9,
+      "groups": 15,
+      "group_most": 4,
+      "gone": {
+        "delisted": 63,
+        "delisted_missing": 53,
+        "transferred": 0,
+        "transferred_missing": 0,
+        "joined": 30,
+        "joined_missing": 27
+      },
+      "industries": {
+        "snapshot": "2014-06-30",
+        "top": [
+          [
+            "official-industry-d60be8febbae1cd6",
+            6
+          ],
+          [
+            "official-industry-619f4b496b333d8f",
+            4
+          ],
+          [
+            "official-industry-427c8d2e58996415",
+            3
+          ]
+        ],
+        "unknown": 0,
+        "groups": 8
+      },
+      "same_industry": {
+        "mean": 0.4642857142857143,
+        "names": 20,
+        "no_industry": 0,
+        "unknown": 0.0
+      },
+      "same_industry_valued": 0.4513774104683196,
+      "overlap": {
+        "CE1": 0.05,
+        "BL1": 0.05,
+        "L4": 0.0,
+        "M1": 0.0,
+        "BX3": 0.1,
+        "OWN": 0.05
+      },
+      "spearman": 0.2549857742853272,
+      "spearman_n": 121
+    },
+    {
+      "signal_date": "2014-07-31",
+      "names": 20,
+      "bought": true,
+      "fillable": 20,
+      "members": 586,
+      "no_related": 440,
+      "no_return": 29,
+      "valued": 117,
+      "one": 52,
+      "two": 30,
+      "three": 35,
+      "values": 117,
+      "largest_tie": 1,
+      "largest_set": 1,
+      "siblings_only": 0,
+      "top_groups": 0.2222222222222222,
+      "ages": {
+        "0": 0,
+        "1": 1445,
+        "2": 0
+      },
+      "names_one": 12,
+      "groups": 15,
+      "group_most": 4,
+      "gone": {
+        "delisted": 61,
+        "delisted_missing": 51,
+        "transferred": 0,
+        "transferred_missing": 0,
+        "joined": 27,
+        "joined_missing": 24
+      },
+      "industries": {
+        "snapshot": "2014-07-31",
+        "top": [
+          [
+            "official-industry-1858340d045a575f",
+            5
+          ],
+          [
+            "official-industry-5cb7c92a21d967ab",
+            3
+          ],
+          [
+            "official-industry-619f4b496b333d8f",
+            3
+          ]
+        ],
+        "unknown": 0,
+        "groups": 9
+      },
+      "same_industry": {
+        "mean": 0.5083333333333333,
+        "names": 20,
+        "no_industry": 0,
+        "unknown": 0.0
+      },
+      "same_industry_valued": 0.423005698005698,
+      "overlap": {
+        "CE1": 0.05,
+        "BL1": 0.0,
+        "L4": 0.0,
+        "M1": 0.0,
+        "BX3": 0.1,
+        "OWN": 0.0
+      },
+      "spearman": 0.18309130962550016,
+      "spearman_n": 117
+    },
+    {
+      "signal_date": "2014-08-29",
+      "names": 20,
+      "bought": true,
+      "fillable": 20,
+      "members": 483,
+      "no_related": 355,
+      "no_return": 21,
+      "valued": 107,
+      "one": 50,
+      "two": 24,
+      "three": 33,
+      "values": 107,
+      "largest_tie": 1,
+      "largest_set": 1,
+      "siblings_only": 0,
+      "top_groups": 0.2336448598130841,
+      "ages": {
+        "0": 0,
+        "1": 1446,
+        "2": 0
+      },
+      "names_one": 14,
+      "groups": 15,
+      "group_most": 2,
+      "gone": {
+        "delisted": 49,
+        "delisted_missing": 43,
+        "transferred": 0,
+        "transferred_missing": 0,
+        "joined": 23,
+        "joined_missing": 21
+      },
+      "industries": {
+        "snapshot": "2014-08-29",
+        "top": [
+          [
+            "official-industry-1858340d045a575f",
+            6
+          ],
+          [
+            "official-industry-619f4b496b333d8f",
+            3
+          ],
+          [
+            "official-industry-d60be8febbae1cd6",
+            3
+          ]
+        ],
+        "unknown": 0,
+        "groups": 11
+      },
+      "same_industry": {
+        "mean": 0.6333333333333333,
+        "names": 20,
+        "no_industry": 0,
+        "unknown": 0.0
+      },
+      "same_industry_valued": 0.4420115709835336,
+      "overlap": {
+        "CE1": 0.0,
+        "BL1": 0.0,
+        "L4": 0.05,
+        "M1": 0.05,
+        "BX3": 0.0,
+        "OWN": 0.05
+      },
+      "spearman": 0.1549991183212837,
+      "spearman_n": 107
+    },
+    {
+      "signal_date": "2014-09-30",
+      "names": 20,
+      "bought": true,
+      "fillable": 20,
+      "members": 410,
+      "no_related": 304,
+      "no_return": 18,
+      "valued": 88,
+      "one": 41,
+      "two": 21,
+      "three": 26,
+      "values": 88,
+      "largest_tie": 1,
+      "largest_set": 1,
+      "siblings_only": 0,
+      "top_groups": 0.26136363636363635,
+      "ages": {
+        "0": 0,
+        "1": 1447,
+        "2": 0
+      },
+      "names_one": 13,
+      "groups": 15,
+      "group_most": 4,
+      "gone": {
+        "delisted": 45,
+        "delisted_missing": 38,
+        "transferred": 0,
+        "transferred_missing": 0,
+        "joined": 19,
+        "joined_missing": 17
+      },
+      "industries": {
+        "snapshot": "2014-09-30",
+        "top": [
+          [
+            "official-industry-427c8d2e58996415",
+            6
+          ],
+          [
+            "official-industry-1858340d045a575f",
+            2
+          ],
+          [
+            "official-industry-51ace185d35a03ab",
+            2
+          ]
+        ],
+        "unknown": 0,
+        "groups": 9
+      },
+      "same_industry": {
+        "mean": 0.5535714285714286,
+        "names": 20,
+        "no_industry": 0,
+        "unknown": 0.0
+      },
+      "same_industry_valued": 0.45505952380952386,
+      "overlap": {
+        "CE1": 0.0,
+        "BL1": 0.0,
+        "L4": 0.1,
+        "M1": 0.05,
+        "BX3": 0.1,
+        "OWN": 0.0
+      },
+      "spearman": 0.33959705540488183,
+      "spearman_n": 88
+    },
+    {
+      "signal_date": "2014-10-31",
+      "names": 20,
+      "bought": true,
+      "fillable": 20,
+      "members": 429,
+      "no_related": 323,
+      "no_return": 19,
+      "valued": 87,
+      "one": 35,
+      "two": 22,
+      "three": 30,
+      "values": 87,
+      "largest_tie": 1,
+      "largest_set": 1,
+      "siblings_only": 0,
+      "top_groups": 0.26436781609195403,
+      "ages": {
+        "0": 0,
+        "1": 1448,
+        "2": 0
+      },
+      "names_one": 6,
+      "groups": 12,
+      "group_most": 5,
+      "gone": {
+        "delisted": 49,
+        "delisted_missing": 42,
+        "transferred": 0,
+        "transferred_missing": 0,
+        "joined": 20,
+        "joined_missing": 18
+      },
+      "industries": {
+        "snapshot": "2014-10-31",
+        "top": [
+          [
+            "official-industry-1858340d045a575f",
+            2
+          ],
+          [
+            "official-industry-427c8d2e58996415",
+            2
+          ],
+          [
+            "official-industry-51ace185d35a03ab",
+            2
+          ]
+        ],
+        "unknown": 0,
+        "groups": 15
+      },
+      "same_industry": {
+        "mean": 0.3495833333333333,
+        "names": 20,
+        "no_industry": 0,
+        "unknown": 0.0
+      },
+      "same_industry_valued": 0.40897646414887795,
+      "overlap": {
+        "CE1": 0.05,
+        "BL1": 0.05,
+        "L4": 0.05,
+        "M1": 0.0,
+        "BX3": 0.05,
+        "OWN": 0.0
+      },
+      "spearman": 0.09381649511877986,
+      "spearman_n": 87
+    },
+    {
+      "signal_date": "2014-11-28",
+      "names": 20,
+      "bought": true,
+      "fillable": 20,
+      "members": 364,
+      "no_related": 268,
+      "no_return": 16,
+      "valued": 80,
+      "one": 33,
+      "two": 20,
+      "three": 27,
+      "values": 80,
+      "largest_tie": 1,
+      "largest_set": 1,
+      "siblings_only": 0,
+      "top_groups": 0.2625,
+      "ages": {
+        "0": 0,
+        "1": 1451,
+        "2": 0
+      },
+      "names_one": 11,
+      "groups": 18,
+      "group_most": 2,
+      "gone": {
+        "delisted": 42,
+        "delisted_missing": 34,
+        "transferred": 0,
+        "transferred_missing": 0,
+        "joined": 17,
+        "joined_missing": 16
+      },
+      "industries": {
+        "snapshot": "2014-11-28",
+        "top": [
+          [
+            "official-industry-619f4b496b333d8f",
+            4
+          ],
+          [
+            "official-industry-1858340d045a575f",
+            3
+          ],
+          [
+            "official-industry-427c8d2e58996415",
+            3
+          ]
+        ],
+        "unknown": 0,
+        "groups": 11
+      },
+      "same_industry": {
+        "mean": 0.3821428571428572,
+        "names": 20,
+        "no_industry": 0,
+        "unknown": 0.0
+      },
+      "same_industry_valued": 0.39476190476190476,
+      "overlap": {
+        "CE1": 0.15,
+        "BL1": 0.0,
+        "L4": 0.05,
+        "M1": 0.0,
+        "BX3": 0.05,
+        "OWN": 0.0
+      },
+      "spearman": 0.1009845288326301,
+      "spearman_n": 80
+    },
+    {
+      "signal_date": "2014-12-31",
+      "names": 20,
+      "bought": true,
+      "fillable": 20,
+      "members": 432,
+      "no_related": 308,
+      "no_return": 22,
+      "valued": 102,
+      "one": 43,
+      "two": 27,
+      "three": 32,
+      "values": 102,
+      "largest_tie": 1,
+      "largest_set": 1,
+      "siblings_only": 0,
+      "top_groups": 0.24509803921568626,
+      "ages": {
+        "0": 0,
+        "1": 1451,
+        "2": 0
+      },
+      "names_one": 9,
+      "groups": 15,
+      "group_most": 5,
+      "gone": {
+        "delisted": 49,
+        "delisted_missing": 40,
+        "transferred": 0,
+        "transferred_missing": 0,
+        "joined": 17,
+        "joined_missing": 16
+      },
+      "industries": {
+        "snapshot": "2014-12-31",
+        "top": [
+          [
+            "official-industry-17a9540aad5c19fa",
+            4
+          ],
+          [
+            "official-industry-d60be8febbae1cd6",
+            4
+          ],
+          [
+            "official-industry-1858340d045a575f",
+            3
+          ]
+        ],
+        "unknown": 0,
+        "groups": 9
+      },
+      "same_industry": {
+        "mean": 0.6,
+        "names": 20,
+        "no_industry": 0,
+        "unknown": 0.0
+      },
+      "same_industry_valued": 0.43129084967320264,
+      "overlap": {
+        "CE1": 0.0,
+        "BL1": 0.0,
+        "L4": 0.05,
+        "M1": 0.0,
+        "BX3": 0.05,
+        "OWN": 0.05
+      },
+      "spearman": 0.15354688410017472,
+      "spearman_n": 101
+    },
+    {
+      "signal_date": "2015-01-30",
+      "names": 20,
+      "bought": true,
+      "fillable": 20,
+      "members": 448,
+      "no_related": 331,
+      "no_return": 21,
+      "valued": 96,
+      "one": 39,
+      "two": 26,
+      "three": 31,
+      "values": 95,
+      "largest_tie": 2,
+      "largest_set": 1,
+      "siblings_only": 0,
+      "top_groups": 0.25,
+      "ages": {
+        "0": 0,
+        "1": 1,
+        "2": 1451
+      },
+      "names_one": 7,
+      "groups": 14,
+      "group_most": 4,
+      "gone": {
+        "delisted": 47,
+        "delisted_missing": 39,
+        "transferred": 0,
+        "transferred_missing": 0,
+        "joined": 20,
+        "joined_missing": 18
+      },
+      "industries": {
+        "snapshot": "2015-01-30",
+        "top": [
+          [
+            "official-industry-427c8d2e58996415",
+            5
+          ],
+          [
+            "official-industry-619f4b496b333d8f",
+            4
+          ],
+          [
+            "official-industry-b1831c6fca471e0d",
+            3
+          ]
+        ],
+        "unknown": 0,
+        "groups": 9
+      },
+      "same_industry": {
+        "mean": 0.43928571428571433,
+        "names": 20,
+        "no_industry": 0,
+        "unknown": 0.0
+      },
+      "same_industry_valued": 0.41490575396825397,
+      "overlap": {
+        "CE1": 0.05,
+        "BL1": 0.0,
+        "L4": 0.05,
+        "M1": 0.0,
+        "BX3": 0.15,
+        "OWN": 0.05
+      },
+      "spearman": 0.0491593133431453,
+      "spearman_n": 96
+    },
+    {
+      "signal_date": "2015-02-26",
+      "names": 20,
+      "bought": true,
+      "fillable": 20,
+      "members": 388,
+      "no_related": 286,
+      "no_return": 14,
+      "valued": 88,
+      "one": 39,
+      "two": 20,
+      "three": 29,
+      "values": 86,
+      "largest_tie": 3,
+      "largest_set": 1,
+      "siblings_only": 0,
+      "top_groups": 0.2727272727272727,
+      "ages": {
+        "0": 0,
+        "1": 36,
+        "2": 1420
+      },
+      "names_one": 7,
+      "groups": 13,
+      "group_most": 4,
+      "gone": {
+        "delisted": 39,
+        "delisted_missing": 32,
+        "transferred": 0,
+        "transferred_missing": 0,
+        "joined": 16,
+        "joined_missing": 14
+      },
+      "industries": {
+        "snapshot": "2015-02-26",
+        "top": [
+          [
+            "official-industry-619f4b496b333d8f",
+            4
+          ],
+          [
+            "official-industry-b1831c6fca471e0d",
+            3
+          ],
+          [
+            "official-industry-d60be8febbae1cd6",
+            3
+          ]
+        ],
+        "unknown": 0,
+        "groups": 10
+      },
+      "same_industry": {
+        "mean": 0.425,
+        "names": 20,
+        "no_industry": 0,
+        "unknown": 0.0
+      },
+      "same_industry_valued": 0.40838744588744585,
+      "overlap": {
+        "CE1": 0.1,
+        "BL1": 0.05,
+        "L4": 0.05,
+        "M1": 0.0,
+        "BX3": 0.15,
+        "OWN": 0.1
+      },
+      "spearman": 0.14333202715198304,
+      "spearman_n": 88
+    },
+    {
+      "signal_date": "2015-03-31",
+      "names": 20,
+      "bought": true,
+      "fillable": 20,
+      "members": 473,
+      "no_related": 347,
+      "no_return": 25,
+      "valued": 101,
+      "one": 37,
+      "two": 26,
+      "three": 38,
+      "values": 101,
+      "largest_tie": 1,
+      "largest_set": 1,
+      "siblings_only": 0,
+      "top_groups": 0.24752475247524752,
+      "ages": {
+        "0": 0,
+        "1": 1085,
+        "2": 392
+      },
+      "names_one": 6,
+      "groups": 15,
+      "group_most": 4,
+      "gone": {
+        "delisted": 47,
+        "delisted_missing": 39,
+        "transferred": 0,
+        "transferred_missing": 0,
+        "joined": 24,
+        "joined_missing": 22
+      },
+      "industries": {
+        "snapshot": "2015-03-31",
+        "top": [
+          [
+            "official-industry-1858340d045a575f",
+            3
+          ],
+          [
+            "official-industry-427c8d2e58996415",
+            3
+          ],
+          [
+            "official-industry-5cb7c92a21d967ab",
+            3
+          ]
+        ],
+        "unknown": 0,
+        "groups": 10
+      },
+      "same_industry": {
+        "mean": 0.23214285714285715,
+        "names": 20,
+        "no_industry": 0,
+        "unknown": 0.0
+      },
+      "same_industry_valued": 0.37668552569542674,
+      "overlap": {
+        "CE1": 0.05,
+        "BL1": 0.1,
+        "L4": 0.05,
+        "M1": 0.0,
+        "BX3": 0.05,
+        "OWN": 0.0
+      },
+      "spearman": -0.009539895165987187,
+      "spearman_n": 101
+    },
+    {
+      "signal_date": "2015-04-30",
+      "names": 20,
+      "bought": true,
+      "fillable": 19,
+      "members": 479,
+      "no_related": 349,
+      "no_return": 21,
+      "valued": 109,
+      "one": 46,
+      "two": 24,
+      "three": 39,
+      "values": 109,
+      "largest_tie": 1,
+      "largest_set": 1,
+      "siblings_only": 0,
+      "top_groups": 0.22018348623853212,
+      "ages": {
+        "0": 0,
+        "1": 1492,
+        "2": 25
+      },
+      "names_one": 12,
+      "groups": 12,
+      "group_most": 5,
+      "gone": {
+        "delisted": 48,
+        "delisted_missing": 38,
+        "transferred": 0,
+        "transferred_missing": 0,
+        "joined": 23,
+        "joined_missing": 21
+      },
+      "industries": {
+        "snapshot": "2015-04-30",
+        "top": [
+          [
+            "official-industry-b1831c6fca471e0d",
+            5
+          ],
+          [
+            "official-industry-51ace185d35a03ab",
+            3
+          ],
+          [
+            "official-industry-17a9540aad5c19fa",
+            2
+          ]
+        ],
+        "unknown": 0,
+        "groups": 12
+      },
+      "same_industry": {
+        "mean": 0.26666666666666666,
+        "names": 20,
+        "no_industry": 0,
+        "unknown": 0.0
+      },
+      "same_industry_valued": 0.3997160332022717,
+      "overlap": {
+        "CE1": 0.0,
+        "BL1": 0.0,
+        "L4": 0.0,
+        "M1": 0.0,
+        "BX3": 0.15,
+        "OWN": 0.1
+      },
+      "spearman": 0.38351403947734225,
+      "spearman_n": 109
+    },
+    {
+      "signal_date": "2015-05-29",
+      "names": 20,
+      "bought": true,
+      "fillable": 20,
+      "members": 452,
+      "no_related": 329,
+      "no_return": 19,
+      "valued": 104,
+      "one": 43,
+      "two": 20,
+      "three": 41,
+      "values": 104,
+      "largest_tie": 1,
+      "largest_set": 1,
+      "siblings_only": 0,
+      "top_groups": 0.2403846153846154,
+      "ages": {
+        "0": 0,
+        "1": 1500,
+        "2": 18
+      },
+      "names_one": 12,
+      "groups": 14,
+      "group_most": 4,
+      "gone": {
+        "delisted": 42,
+        "delisted_missing": 34,
+        "transferred": 0,
+        "transferred_missing": 0,
+        "joined": 19,
+        "joined_missing": 18
+      },
+      "industries": {
+        "snapshot": "2015-05-29",
+        "top": [
+          [
+            "official-industry-1858340d045a575f",
+            4
+          ],
+          [
+            "official-industry-427c8d2e58996415",
+            3
+          ],
+          [
+            "official-industry-b1831c6fca471e0d",
+            3
+          ]
+        ],
+        "unknown": 0,
+        "groups": 10
+      },
+      "same_industry": {
+        "mean": 0.6125,
+        "names": 20,
+        "no_industry": 0,
+        "unknown": 0.0
+      },
+      "same_industry_valued": 0.38768315018315014,
+      "overlap": {
+        "CE1": 0.05,
+        "BL1": 0.0,
+        "L4": 0.15,
+        "M1": 0.1,
+        "BX3": 0.0,
+        "OWN": 0.1
+      },
+      "spearman": 0.1650485436893204,
+      "spearman_n": 104
+    },
+    {
+      "signal_date": "2015-06-30",
+      "names": 20,
+      "bought": true,
+      "fillable": 20,
+      "members": 427,
+      "no_related": 310,
+      "no_return": 15,
+      "valued": 102,
+      "one": 42,
+      "two": 20,
+      "three": 40,
+      "values": 102,
+      "largest_tie": 1,
+      "largest_set": 1,
+      "siblings_only": 0,
+      "top_groups": 0.2549019607843137,
+      "ages": {
+        "0": 0,
+        "1": 1500,
+        "2": 18
+      },
+      "names_one": 13,
+      "groups": 16,
+      "group_most": 3,
+      "gone": {
+        "delisted": 45,
+        "delisted_missing": 36,
+        "transferred": 0,
+        "transferred_missing": 0,
+        "joined": 17,
+        "joined_missing": 14
+      },
+      "industries": {
+        "snapshot": "2015-06-30",
+        "top": [
+          [
+            "official-industry-d60be8febbae1cd6",
+            4
+          ],
+          [
+            "official-industry-1858340d045a575f",
+            3
+          ],
+          [
+            "official-industry-51ace185d35a03ab",
+            3
+          ]
+        ],
+        "unknown": 0,
+        "groups": 11
+      },
+      "same_industry": {
+        "mean": 0.4291666666666667,
+        "names": 20,
+        "no_industry": 0,
+        "unknown": 0.0
+      },
+      "same_industry_valued": 0.40298786181139123,
+      "overlap": {
+        "CE1": 0.05,
+        "BL1": 0.0,
+        "L4": 0.0,
+        "M1": 0.1,
+        "BX3": 0.0,
+        "OWN": 0.05
+      },
+      "spearman": 0.08754926519793779,
+      "spearman_n": 102
+    },
+    {
+      "signal_date": "2015-07-31",
+      "names": 20,
+      "bought": true,
+      "fillable": 20,
+      "members": 397,
+      "no_related": 287,
+      "no_return": 15,
+      "valued": 95,
+      "one": 42,
+      "two": 16,
+      "three": 37,
+      "values": 95,
+      "largest_tie": 1,
+      "largest_set": 1,
+      "siblings_only": 0,
+      "top_groups": 0.2631578947368421,
+      "ages": {
+        "0": 0,
+        "1": 1501,
+        "2": 18
+      },
+      "names_one": 14,
+      "groups": 17,
+      "group_most": 2,
+      "gone": {
+        "delisted": 38,
+        "delisted_missing": 29,
+        "transferred": 0,
+        "transferred_missing": 0,
+        "joined": 16,
+        "joined_missing": 16
+      },
+      "industries": {
+        "snapshot": "2015-07-31",
+        "top": [
+          [
+            "official-industry-17661791d0d765c5",
+            3
+          ],
+          [
+            "official-industry-619f4b496b333d8f",
+            3
+          ],
+          [
+            "official-industry-1858340d045a575f",
+            2
+          ]
+        ],
+        "unknown": 0,
+        "groups": 12
+      },
+      "same_industry": {
+        "mean": 0.4671428571428572,
+        "names": 20,
+        "no_industry": 0,
+        "unknown": 0.0
+      },
+      "same_industry_valued": 0.4108771929824561,
+      "overlap": {
+        "CE1": 0.05,
+        "BL1": 0.15,
+        "L4": 0.15,
+        "M1": 0.05,
+        "BX3": 0.1,
+        "OWN": 0.1
+      },
+      "spearman": 0.31280795072788353,
+      "spearman_n": 95
+    },
+    {
+      "signal_date": "2015-08-31",
+      "names": 20,
+      "bought": true,
+      "fillable": 20,
+      "members": 398,
+      "no_related": 283,
+      "no_return": 16,
+      "valued": 99,
+      "one": 40,
+      "two": 19,
+      "three": 40,
+      "values": 99,
+      "largest_tie": 1,
+      "largest_set": 1,
+      "siblings_only": 0,
+      "top_groups": 0.2727272727272727,
+      "ages": {
+        "0": 0,
+        "1": 1501,
+        "2": 18
+      },
+      "names_one": 7,
+      "groups": 13,
+      "group_most": 4,
+      "gone": {
+        "delisted": 40,
+        "delisted_missing": 31,
+        "transferred": 0,
+        "transferred_missing": 0,
+        "joined": 16,
+        "joined_missing": 16
+      },
+      "industries": {
+        "snapshot": "2015-08-31",
+        "top": [
+          [
+            "official-industry-17a9540aad5c19fa",
+            3
+          ],
+          [
+            "official-industry-51ace185d35a03ab",
+            3
+          ],
+          [
+            "official-industry-94d658309b8d4f69",
+            2
+          ]
+        ],
+        "unknown": 0,
+        "groups": 13
+      },
+      "same_industry": {
+        "mean": 0.43083333333333335,
+        "names": 20,
+        "no_industry": 0,
+        "unknown": 0.0
+      },
+      "same_industry_valued": 0.4011303511303511,
+      "overlap": {
+        "CE1": 0.0,
+        "BL1": 0.0,
+        "L4": 0.0,
+        "M1": 0.1,
+        "BX3": 0.15,
+        "OWN": 0.15
+      },
+      "spearman": 0.21578916446969107,
+      "spearman_n": 99
+    },
+    {
+      "signal_date": "2015-09-30",
+      "names": 20,
+      "bought": true,
+      "fillable": 20,
+      "members": 399,
+      "no_related": 293,
+      "no_return": 16,
+      "valued": 90,
+      "one": 36,
+      "two": 19,
+      "three": 35,
+      "values": 90,
+      "largest_tie": 1,
+      "largest_set": 1,
+      "siblings_only": 0,
+      "top_groups": 0.26666666666666666,
+      "ages": {
+        "0": 0,
+        "1": 1502,
+        "2": 17
+      },
+      "names_one": 17,
+      "groups": 19,
+      "group_most": 2,
+      "gone": {
+        "delisted": 37,
+        "delisted_missing": 29,
+        "transferred": 0,
+        "transferred_missing": 0,
+        "joined": 20,
+        "joined_missing": 19
+      },
+      "industries": {
+        "snapshot": "2015-09-30",
+        "top": [
+          [
+            "official-industry-d60be8febbae1cd6",
+            4
+          ],
+          [
+            "official-industry-17661791d0d765c5",
+            3
+          ],
+          [
+            "official-industry-51ace185d35a03ab",
+            3
+          ]
+        ],
+        "unknown": 0,
+        "groups": 10
+      },
+      "same_industry": {
+        "mean": 0.7166666666666667,
+        "names": 20,
+        "no_industry": 0,
+        "unknown": 0.0
+      },
+      "same_industry_valued": 0.4047354497354497,
+      "overlap": {
+        "CE1": 0.1,
+        "BL1": 0.0,
+        "L4": 0.2,
+        "M1": 0.15,
+        "BX3": 0.15,
+        "OWN": 0.05
+      },
+      "spearman": 0.08824316261412102,
+      "spearman_n": 90
+    },
+    {
+      "signal_date": "2015-10-30",
+      "names": 20,
+      "bought": true,
+      "fillable": 20,
+      "members": 445,
+      "no_related": 323,
+      "no_return": 19,
+      "valued": 103,
+      "one": 41,
+      "two": 23,
+      "three": 39,
+      "values": 103,
+      "largest_tie": 1,
+      "largest_set": 1,
+      "siblings_only": 0,
+      "top_groups": 0.23300970873786409,
+      "ages": {
+        "0": 0,
+        "1": 1503,
+        "2": 17
+      },
+      "names_one": 9,
+      "groups": 11,
+      "group_most": 6,
+      "gone": {
+        "delisted": 41,
+        "delisted_missing": 32,
+        "transferred": 0,
+        "transferred_missing": 0,
+        "joined": 21,
+        "joined_missing": 18
+      },
+      "industries": {
+        "snapshot": "2015-10-30",
+        "top": [
+          [
+            "official-industry-1858340d045a575f",
+            4
+          ],
+          [
+            "official-industry-427c8d2e58996415",
+            4
+          ],
+          [
+            "official-industry-35423f5368e5eefd",
+            2
+          ]
+        ],
+        "unknown": 0,
+        "groups": 11
+      },
+      "same_industry": {
+        "mean": 0.5702380952380952,
+        "names": 20,
+        "no_industry": 0,
+        "unknown": 0.0
+      },
+      "same_industry_valued": 0.4284327323162274,
+      "overlap": {
+        "CE1": 0.1,
+        "BL1": 0.1,
+        "L4": 0.05,
+        "M1": 0.05,
+        "BX3": 0.1,
+        "OWN": 0.1
+      },
+      "spearman": 0.030238788584740828,
+      "spearman_n": 101
+    },
+    {
+      "signal_date": "2015-11-30",
+      "names": 20,
+      "bought": true,
+      "fillable": 20,
+      "members": 445,
+      "no_related": 330,
+      "no_return": 19,
+      "valued": 96,
+      "one": 38,
+      "two": 20,
+      "three": 38,
+      "values": 96,
+      "largest_tie": 1,
+      "largest_set": 1,
+      "siblings_only": 0,
+      "top_groups": 0.23958333333333334,
+      "ages": {
+        "0": 0,
+        "1": 1505,
+        "2": 17
+      },
+      "names_one": 8,
+      "groups": 14,
+      "group_most": 3,
+      "gone": {
+        "delisted": 42,
+        "delisted_missing": 34,
+        "transferred": 0,
+        "transferred_missing": 0,
+        "joined": 22,
+        "joined_missing": 19
+      },
+      "industries": {
+        "snapshot": "2015-11-30",
+        "top": [
+          [
+            "official-industry-17661791d0d765c5",
+            6
+          ],
+          [
+            "official-industry-427c8d2e58996415",
+            3
+          ],
+          [
+            "official-industry-d60be8febbae1cd6",
+            3
+          ]
+        ],
+        "unknown": 0,
+        "groups": 9
+      },
+      "same_industry": {
+        "mean": 0.5422619047619047,
+        "names": 20,
+        "no_industry": 0,
+        "unknown": 0.0
+      },
+      "same_industry_valued": 0.44280753968253966,
+      "overlap": {
+        "CE1": 0.15,
+        "BL1": 0.05,
+        "L4": 0.15,
+        "M1": 0.0,
+        "BX3": 0.15,
+        "OWN": 0.0
+      },
+      "spearman": 0.2042051003798155,
+      "spearman_n": 96
+    },
+    {
+      "signal_date": "2015-12-31",
+      "names": 20,
+      "bought": true,
+      "fillable": 20,
+      "members": 380,
+      "no_related": 271,
+      "no_return": 17,
+      "valued": 92,
+      "one": 38,
+      "two": 19,
+      "three": 35,
+      "values": 91,
+      "largest_tie": 2,
+      "largest_set": 1,
+      "siblings_only": 0,
+      "top_groups": 0.25,
+      "ages": {
+        "0": 0,
+        "1": 1506,
+        "2": 17
+      },
+      "names_one": 9,
+      "groups": 18,
+      "group_most": 2,
+      "gone": {
+        "delisted": 34,
+        "delisted_missing": 27,
+        "transferred": 0,
+        "transferred_missing": 0,
+        "joined": 14,
+        "joined_missing": 13
+      },
+      "industries": {
+        "snapshot": "2015-12-31",
+        "top": [
+          [
+            "official-industry-619f4b496b333d8f",
+            5
+          ],
+          [
+            "official-industry-427c8d2e58996415",
+            4
+          ],
+          [
+            "official-industry-d60be8febbae1cd6",
+            3
+          ]
+        ],
+        "unknown": 0,
+        "groups": 11
+      },
+      "same_industry": {
+        "mean": 0.6154761904761905,
+        "names": 20,
+        "no_industry": 0,
+        "unknown": 0.0
+      },
+      "same_industry_valued": 0.4597308488612837,
+      "overlap": {
+        "CE1": 0.1,
+        "BL1": 0.05,
+        "L4": 0.05,
+        "M1": 0.05,
+        "BX3": 0.0,
+        "OWN": 0.0
+      },
+      "spearman": -0.01679953454513089,
+      "spearman_n": 92
+    },
+    {
+      "signal_date": "2016-01-30",
+      "names": 20,
+      "bought": true,
+      "fillable": 20,
+      "members": 358,
+      "no_related": 257,
+      "no_return": 16,
+      "valued": 85,
+      "one": 32,
+      "two": 17,
+      "three": 36,
+      "values": 85,
+      "largest_tie": 1,
+      "largest_set": 1,
+      "siblings_only": 0,
+      "top_groups": 0.25882352941176473,
+      "ages": {
+        "0": 0,
+        "1": 5,
+        "2": 1503
+      },
+      "names_one": 9,
+      "groups": 16,
+      "group_most": 2,
+      "gone": {
+        "delisted": 31,
+        "delisted_missing": 24,
+        "transferred": 0,
+        "transferred_missing": 0,
+        "joined": 12,
+        "joined_missing": 11
+      },
+      "industries": {
+        "snapshot": "2016-01-29",
+        "top": [
+          [
+            "official-industry-427c8d2e58996415",
+            4
+          ],
+          [
+            "official-industry-1858340d045a575f",
+            3
+          ],
+          [
+            "official-industry-b1831c6fca471e0d",
+            3
+          ]
+        ],
+        "unknown": 0,
+        "groups": 10
+      },
+      "same_industry": {
+        "mean": 0.4738095238095238,
+        "names": 20,
+        "no_industry": 0,
+        "unknown": 0.0
+      },
+      "same_industry_valued": 0.42406162464985997,
+      "overlap": {
+        "CE1": 0.0,
+        "BL1": 0.1,
+        "L4": 0.05,
+        "M1": 0.1,
+        "BX3": 0.0,
+        "OWN": 0.05
+      },
+      "spearman": 0.20387045080588642,
+      "spearman_n": 85
+    },
+    {
+      "signal_date": "2016-02-26",
+      "names": 20,
+      "bought": true,
+      "fillable": 20,
+      "members": 381,
+      "no_related": 280,
+      "no_return": 18,
+      "valued": 83,
+      "one": 31,
+      "two": 18,
+      "three": 34,
+      "values": 83,
+      "largest_tie": 1,
+      "largest_set": 1,
+      "siblings_only": 0,
+      "top_groups": 0.27710843373493976,
+      "ages": {
+        "0": 0,
+        "1": 39,
+        "2": 1469
+      },
+      "names_one": 9,
+      "groups": 14,
+      "group_most": 3,
+      "gone": {
+        "delisted": 34,
+        "delisted_missing": 28,
+        "transferred": 0,
+        "transferred_missing": 0,
+        "joined": 11,
+        "joined_missing": 10
+      },
+      "industries": {
+        "snapshot": "2016-02-26",
+        "top": [
+          [
+            "official-industry-d60be8febbae1cd6",
+            6
+          ],
+          [
+            "official-industry-b597d5609a60578d",
+            3
+          ],
+          [
+            "official-industry-427c8d2e58996415",
+            2
+          ]
+        ],
+        "unknown": 0,
+        "groups": 10
+      },
+      "same_industry": {
+        "mean": 0.5410714285714285,
+        "names": 20,
+        "no_industry": 0,
+        "unknown": 0.0
+      },
+      "same_industry_valued": 0.43829604130808947,
+      "overlap": {
+        "CE1": 0.05,
+        "BL1": 0.05,
+        "L4": 0.1,
+        "M1": 0.05,
+        "BX3": 0.15,
+        "OWN": 0.05
+      },
+      "spearman": 0.2805297846438017,
+      "spearman_n": 83
+    },
+    {
+      "signal_date": "2016-03-31",
+      "names": 20,
+      "bought": true,
+      "fillable": 20,
+      "members": 479,
+      "no_related": 361,
+      "no_return": 21,
+      "valued": 97,
+      "one": 42,
+      "two": 21,
+      "three": 34,
+      "values": 97,
+      "largest_tie": 1,
+      "largest_set": 1,
+      "siblings_only": 0,
+      "top_groups": 0.24742268041237114,
+      "ages": {
+        "0": 0,
+        "1": 1169,
+        "2": 363
+      },
+      "names_one": 14,
+      "groups": 16,
+      "group_most": 2,
+      "gone": {
+        "delisted": 37,
+        "delisted_missing": 30,
+        "transferred": 0,
+        "transferred_missing": 0,
+        "joined": 24,
+        "joined_missing": 21
+      },
+      "industries": {
+        "snapshot": "2016-03-31",
+        "top": [
+          [
+            "official-industry-1858340d045a575f",
+            5
+          ],
+          [
+            "official-industry-b1831c6fca471e0d",
+            3
+          ],
+          [
+            "official-industry-17661791d0d765c5",
+            2
+          ]
+        ],
+        "unknown": 0,
+        "groups": 10
+      },
+      "same_industry": {
+        "mean": 0.625,
+        "names": 20,
+        "no_industry": 0,
+        "unknown": 0.0
+      },
+      "same_industry_valued": 0.4343151693667157,
+      "overlap": {
+        "CE1": 0.1,
+        "BL1": 0.05,
+        "L4": 0.05,
+        "M1": 0.1,
+        "BX3": 0.05,
+        "OWN": 0.05
+      },
+      "spearman": 0.34479108452699614,
+      "spearman_n": 97
+    },
+    {
+      "signal_date": "2016-04-29",
+      "names": 20,
+      "bought": true,
+      "fillable": 20,
+      "members": 393,
+      "no_related": 287,
+      "no_return": 19,
+      "valued": 87,
+      "one": 34,
+      "two": 21,
+      "three": 32,
+      "values": 87,
+      "largest_tie": 1,
+      "largest_set": 1,
+      "siblings_only": 0,
+      "top_groups": 0.26436781609195403,
+      "ages": {
+        "0": 0,
+        "1": 1525,
+        "2": 32
+      },
+      "names_one": 10,
+      "groups": 16,
+      "group_most": 3,
+      "gone": {
+        "delisted": 30,
+        "delisted_missing": 23,
+        "transferred": 0,
+        "transferred_missing": 0,
+        "joined": 14,
+        "joined_missing": 13
+      },
+      "industries": {
+        "snapshot": "2016-04-29",
+        "top": [
+          [
+            "official-industry-51ace185d35a03ab",
+            4
+          ],
+          [
+            "official-industry-b1831c6fca471e0d",
+            4
+          ],
+          [
+            "official-industry-17661791d0d765c5",
+            2
+          ]
+        ],
+        "unknown": 0,
+        "groups": 12
+      },
+      "same_industry": {
+        "mean": 0.6433333333333333,
+        "names": 20,
+        "no_industry": 0,
+        "unknown": 0.0
+      },
+      "same_industry_valued": 0.4457307060755336,
+      "overlap": {
+        "CE1": 0.05,
+        "BL1": 0.05,
+        "L4": 0.25,
+        "M1": 0.05,
+        "BX3": 0.15,
+        "OWN": 0.0
+      },
+      "spearman": 0.2298425311657068,
+      "spearman_n": 87
+    },
+    {
+      "signal_date": "2016-05-31",
+      "names": 20,
+      "bought": true,
+      "fillable": 20,
+      "members": 325,
+      "no_related": 237,
+      "no_return": 17,
+      "valued": 71,
+      "one": 26,
+      "two": 16,
+      "three": 29,
+      "values": 70,
+      "largest_tie": 2,
+      "largest_set": 1,
+      "siblings_only": 0,
+      "top_groups": 0.2676056338028169,
+      "ages": {
+        "0": 0,
+        "1": 1539,
+        "2": 25
+      },
+      "names_one": 7,
+      "groups": 14,
+      "group_most": 3,
+      "gone": {
+        "delisted": 30,
+        "delisted_missing": 26,
+        "transferred": 0,
+        "transferred_missing": 0,
+        "joined": 14,
+        "joined_missing": 13
+      },
+      "industries": {
+        "snapshot": "2016-05-31",
+        "top": [
+          [
+            "official-industry-427c8d2e58996415",
+            4
+          ],
+          [
+            "official-industry-d60be8febbae1cd6",
+            4
+          ],
+          [
+            "official-industry-657bfca32dacb091",
+            3
+          ]
+        ],
+        "unknown": 0,
+        "groups": 11
+      },
+      "same_industry": {
+        "mean": 0.4504761904761905,
+        "names": 20,
+        "no_industry": 0,
+        "unknown": 0.0
+      },
+      "same_industry_valued": 0.4678739101274313,
+      "overlap": {
+        "CE1": 0.1,
+        "BL1": 0.05,
+        "L4": 0.1,
+        "M1": 0.1,
+        "BX3": 0.05,
+        "OWN": 0.05
+      },
+      "spearman": 0.29188708826552495,
+      "spearman_n": 71
+    },
+    {
+      "signal_date": "2016-06-30",
+      "names": 20,
+      "bought": true,
+      "fillable": 19,
+      "members": 341,
+      "no_related": 247,
+      "no_return": 21,
+      "valued": 73,
+      "one": 27,
+      "two": 19,
+      "three": 27,
+      "values": 73,
+      "largest_tie": 1,
+      "largest_set": 1,
+      "siblings_only": 0,
+      "top_groups": 0.273972602739726,
+      "ages": {
+        "0": 0,
+        "1": 1540,
+        "2": 24
+      },
+      "names_one": 7,
+      "groups": 12,
+      "group_most": 5,
+      "gone": {
+        "delisted": 30,
+        "delisted_missing": 24,
+        "transferred": 0,
+        "transferred_missing": 0,
+        "joined": 10,
+        "joined_missing": 9
+      },
+      "industries": {
+        "snapshot": "2016-06-30",
+        "top": [
+          [
+            "official-industry-427c8d2e58996415",
+            5
+          ],
+          [
+            "official-industry-1858340d045a575f",
+            3
+          ],
+          [
+            "official-industry-657bfca32dacb091",
+            3
+          ]
+        ],
+        "unknown": 0,
+        "groups": 8
+      },
+      "same_industry": {
+        "mean": 0.4205952380952381,
+        "names": 20,
+        "no_industry": 0,
+        "unknown": 0.0
+      },
+      "same_industry_valued": 0.4435094585779517,
+      "overlap": {
+        "CE1": 0.0,
+        "BL1": 0.15,
+        "L4": 0.25,
+        "M1": 0.0,
+        "BX3": 0.2,
+        "OWN": 0.1
+      },
+      "spearman": 0.20788596815994076,
+      "spearman_n": 73
+    },
+    {
+      "signal_date": "2016-07-29",
+      "names": 20,
+      "bought": true,
+      "fillable": 20,
+      "members": 443,
+      "no_related": 331,
+      "no_return": 19,
+      "valued": 93,
+      "one": 39,
+      "two": 21,
+      "three": 33,
+      "values": 93,
+      "largest_tie": 1,
+      "largest_set": 1,
+      "siblings_only": 0,
+      "top_groups": 0.25806451612903225,
+      "ages": {
+        "0": 0,
+        "1": 1541,
+        "2": 24
+      },
+      "names_one": 7,
+      "groups": 13,
+      "group_most": 4,
+      "gone": {
+        "delisted": 34,
+        "delisted_missing": 28,
+        "transferred": 0,
+        "transferred_missing": 0,
+        "joined": 15,
+        "joined_missing": 14
+      },
+      "industries": {
+        "snapshot": "2016-07-29",
+        "top": [
+          [
+            "official-industry-619f4b496b333d8f",
+            4
+          ],
+          [
+            "official-industry-17661791d0d765c5",
+            2
+          ],
+          [
+            "official-industry-1858340d045a575f",
+            2
+          ]
+        ],
+        "unknown": 0,
+        "groups": 10
+      },
+      "same_industry": {
+        "mean": 0.5075000000000001,
+        "names": 20,
+        "no_industry": 0,
+        "unknown": 0.0
+      },
+      "same_industry_valued": 0.4470558115719406,
+      "overlap": {
+        "CE1": 0.15,
+        "BL1": 0.05,
+        "L4": 0.05,
+        "M1": 0.05,
+        "BX3": 0.05,
+        "OWN": 0.05
+      },
+      "spearman": 0.2864134164901077,
+      "spearman_n": 93
+    },
+    {
+      "signal_date": "2016-08-31",
+      "names": 20,
+      "bought": true,
+      "fillable": 20,
+      "members": 431,
+      "no_related": 319,
+      "no_return": 18,
+      "valued": 94,
+      "one": 37,
+      "two": 25,
+      "three": 32,
+      "values": 94,
+      "largest_tie": 1,
+      "largest_set": 1,
+      "siblings_only": 0,
+      "top_groups": 0.24468085106382978,
+      "ages": {
+        "0": 0,
+        "1": 1545,
+        "2": 24
+      },
+      "names_one": 10,
+      "groups": 17,
+      "group_most": 3,
+      "gone": {
+        "delisted": 37,
+        "delisted_missing": 29,
+        "transferred": 0,
+        "transferred_missing": 0,
+        "joined": 13,
+        "joined_missing": 12
+      },
+      "industries": {
+        "snapshot": "2016-08-31",
+        "top": [
+          [
+            "official-industry-657bfca32dacb091",
+            3
+          ],
+          [
+            "official-industry-d60be8febbae1cd6",
+            3
+          ],
+          [
+            "official-industry-1858340d045a575f",
+            2
+          ]
+        ],
+        "unknown": 0,
+        "groups": 11
+      },
+      "same_industry": {
+        "mean": 0.3491666666666667,
+        "names": 20,
+        "no_industry": 0,
+        "unknown": 0.0
+      },
+      "same_industry_valued": 0.3815096251266464,
+      "overlap": {
+        "CE1": 0.15,
+        "BL1": 0.05,
+        "L4": 0.0,
+        "M1": 0.05,
+        "BX3": 0.05,
+        "OWN": 0.05
+      },
+      "spearman": 0.3295668822020735,
+      "spearman_n": 94
+    },
+    {
+      "signal_date": "2016-09-30",
+      "names": 20,
+      "bought": true,
+      "fillable": 20,
+      "members": 375,
+      "no_related": 274,
+      "no_return": 16,
+      "valued": 85,
+      "one": 29,
+      "two": 25,
+      "three": 31,
+      "values": 85,
+      "largest_tie": 1,
+      "largest_set": 1,
+      "siblings_only": 0,
+      "top_groups": 0.24705882352941178,
+      "ages": {
+        "0": 0,
+        "1": 1549,
+        "2": 24
+      },
+      "names_one": 7,
+      "groups": 12,
+      "group_most": 3,
+      "gone": {
+        "delisted": 31,
+        "delisted_missing": 25,
+        "transferred": 0,
+        "transferred_missing": 0,
+        "joined": 15,
+        "joined_missing": 12
+      },
+      "industries": {
+        "snapshot": "2016-09-30",
+        "top": [
+          [
+            "official-industry-1858340d045a575f",
+            3
+          ],
+          [
+            "official-industry-427c8d2e58996415",
+            3
+          ],
+          [
+            "official-industry-619f4b496b333d8f",
+            3
+          ]
+        ],
+        "unknown": 0,
+        "groups": 8
+      },
+      "same_industry": {
+        "mean": 0.5517857142857143,
+        "names": 20,
+        "no_industry": 0,
+        "unknown": 0.0
+      },
+      "same_industry_valued": 0.38767507002801116,
+      "overlap": {
+        "CE1": 0.0,
+        "BL1": 0.05,
+        "L4": 0.05,
+        "M1": 0.0,
+        "BX3": 0.15,
+        "OWN": 0.2
+      },
+      "spearman": -0.006126666634168462,
+      "spearman_n": 85
+    },
+    {
+      "signal_date": "2016-10-31",
+      "names": 20,
+      "bought": true,
+      "fillable": 20,
+      "members": 339,
+      "no_related": 242,
+      "no_return": 13,
+      "valued": 84,
+      "one": 28,
+      "two": 22,
+      "three": 34,
+      "values": 84,
+      "largest_tie": 1,
+      "largest_set": 1,
+      "siblings_only": 0,
+      "top_groups": 0.2857142857142857,
+      "ages": {
+        "0": 0,
+        "1": 1554,
+        "2": 24
+      },
+      "names_one": 7,
+      "groups": 12,
+      "group_most": 4,
+      "gone": {
+        "delisted": 26,
+        "delisted_missing": 21,
+        "transferred": 0,
+        "transferred_missing": 0,
+        "joined": 12,
+        "joined_missing": 10
+      },
+      "industries": {
+        "snapshot": "2016-10-31",
+        "top": [
+          [
+            "official-industry-17a9540aad5c19fa",
+            5
+          ],
+          [
+            "official-industry-619f4b496b333d8f",
+            4
+          ],
+          [
+            "official-industry-1858340d045a575f",
+            3
+          ]
+        ],
+        "unknown": 0,
+        "groups": 8
+      },
+      "same_industry": {
+        "mean": 0.65,
+        "names": 20,
+        "no_industry": 0,
+        "unknown": 0.0
+      },
+      "same_industry_valued": 0.3949546485260771,
+      "overlap": {
+        "CE1": 0.0,
+        "BL1": 0.05,
+        "L4": 0.1,
+        "M1": 0.1,
+        "BX3": 0.1,
+        "OWN": 0.05
+      },
+      "spearman": 0.16695352839931152,
+      "spearman_n": 83
+    },
+    {
+      "signal_date": "2016-11-30",
+      "names": 20,
+      "bought": true,
+      "fillable": 20,
+      "members": 370,
+      "no_related": 263,
+      "no_return": 13,
+      "valued": 94,
+      "one": 34,
+      "two": 26,
+      "three": 34,
+      "values": 93,
+      "largest_tie": 2,
+      "largest_set": 1,
+      "siblings_only": 0,
+      "top_groups": 0.2765957446808511,
+      "ages": {
+        "0": 0,
+        "1": 1557,
+        "2": 23
+      },
+      "names_one": 10,
+      "groups": 13,
+      "group_most": 4,
+      "gone": {
+        "delisted": 29,
+        "delisted_missing": 21,
+        "transferred": 0,
+        "transferred_missing": 0,
+        "joined": 15,
+        "joined_missing": 12
+      },
+      "industries": {
+        "snapshot": "2016-11-30",
+        "top": [
+          [
+            "official-industry-1858340d045a575f",
+            3
+          ],
+          [
+            "official-industry-619f4b496b333d8f",
+            3
+          ],
+          [
+            "official-industry-427c8d2e58996415",
+            2
+          ]
+        ],
+        "unknown": 0,
+        "groups": 13
+      },
+      "same_industry": {
+        "mean": 0.5333333333333333,
+        "names": 20,
+        "no_industry": 0,
+        "unknown": 0.0
+      },
+      "same_industry_valued": 0.4358409321175279,
+      "overlap": {
+        "CE1": 0.1,
+        "BL1": 0.05,
+        "L4": 0.0,
+        "M1": 0.1,
+        "BX3": 0.05,
+        "OWN": 0.0
+      },
+      "spearman": 0.333063520426657,
+      "spearman_n": 93
+    },
+    {
+      "signal_date": "2016-12-30",
+      "names": 20,
+      "bought": true,
+      "fillable": 20,
+      "members": 354,
+      "no_related": 244,
+      "no_return": 14,
+      "valued": 96,
+      "one": 40,
+      "two": 24,
+      "three": 32,
+      "values": 96,
+      "largest_tie": 1,
+      "largest_set": 1,
+      "siblings_only": 0,
+      "top_groups": 0.25,
+      "ages": {
+        "0": 0,
+        "1": 1565,
+        "2": 22
+      },
+      "names_one": 11,
+      "groups": 17,
+      "group_most": 3,
+      "gone": {
+        "delisted": 27,
+        "delisted_missing": 18,
+        "transferred": 0,
+        "transferred_missing": 0,
+        "joined": 13,
+        "joined_missing": 11
+      },
+      "industries": {
+        "snapshot": "2016-12-30",
+        "top": [
+          [
+            "official-industry-427c8d2e58996415",
+            6
+          ],
+          [
+            "official-industry-fcee90cdbb9794f7",
+            3
+          ],
+          [
+            "official-industry-619f4b496b333d8f",
+            2
+          ]
+        ],
+        "unknown": 0,
+        "groups": 10
+      },
+      "same_industry": {
+        "mean": 0.3767857142857143,
+        "names": 20,
+        "no_industry": 0,
+        "unknown": 0.0
+      },
+      "same_industry_valued": 0.3981150793650794,
+      "overlap": {
+        "CE1": 0.1,
+        "BL1": 0.05,
+        "L4": 0.05,
+        "M1": 0.0,
+        "BX3": 0.15,
+        "OWN": 0.0
+      },
+      "spearman": 0.2184753119913185,
+      "spearman_n": 96
+    },
+    {
+      "signal_date": "2017-01-24",
+      "names": 20,
+      "bought": true,
+      "fillable": 20,
+      "members": 365,
+      "no_related": 259,
+      "no_return": 13,
+      "valued": 93,
+      "one": 39,
+      "two": 22,
+      "three": 32,
+      "values": 93,
+      "largest_tie": 1,
+      "largest_set": 1,
+      "siblings_only": 0,
+      "top_groups": 0.24731182795698925,
+      "ages": {
+        "0": 0,
+        "1": 0,
+        "2": 1565
+      },
+      "names_one": 8,
+      "groups": 11,
+      "group_most": 6,
+      "gone": {
+        "delisted": 31,
+        "delisted_missing": 21,
+        "transferred": 0,
+        "transferred_missing": 0,
+        "joined": 16,
+        "joined_missing": 14
+      },
+      "industries": {
+        "snapshot": "2017-01-24",
+        "top": [
+          [
+            "official-industry-427c8d2e58996415",
+            4
+          ],
+          [
+            "official-industry-d60be8febbae1cd6",
+            4
+          ],
+          [
+            "official-industry-0435ae1f54a7615d",
+            2
+          ]
+        ],
+        "unknown": 0,
+        "groups": 11
+      },
+      "same_industry": {
+        "mean": 0.39642857142857146,
+        "names": 20,
+        "no_industry": 0,
+        "unknown": 0.0
+      },
+      "same_industry_valued": 0.39536610343061956,
+      "overlap": {
+        "CE1": 0.05,
+        "BL1": 0.15,
+        "L4": 0.15,
+        "M1": 0.2,
+        "BX3": 0.15,
+        "OWN": 0.2
+      },
+      "spearman": 0.35385395840171885,
+      "spearman_n": 93
+    },
+    {
+      "signal_date": "2017-02-24",
+      "names": 20,
+      "bought": true,
+      "fillable": 20,
+      "members": 535,
+      "no_related": 399,
+      "no_return": 17,
+      "valued": 119,
+      "one": 54,
+      "two": 22,
+      "three": 43,
+      "values": 119,
+      "largest_tie": 1,
+      "largest_set": 1,
+      "siblings_only": 0,
+      "top_groups": 0.23529411764705882,
+      "ages": {
+        "0": 0,
+        "1": 43,
+        "2": 1525
+      },
+      "names_one": 13,
+      "groups": 16,
+      "group_most": 4,
+      "gone": {
+        "delisted": 44,
+        "delisted_missing": 34,
+        "transferred": 0,
+        "transferred_missing": 0,
+        "joined": 29,
+        "joined_missing": 25
+      },
+      "industries": {
+        "snapshot": "2017-02-24",
+        "top": [
+          [
+            "official-industry-619f4b496b333d8f",
+            4
+          ],
+          [
+            "official-industry-1858340d045a575f",
+            3
+          ],
+          [
+            "official-industry-b597d5609a60578d",
+            2
+          ]
+        ],
+        "unknown": 0,
+        "groups": 13
+      },
+      "same_industry": {
+        "mean": 0.6458333333333333,
+        "names": 20,
+        "no_industry": 0,
+        "unknown": 0.0
+      },
+      "same_industry_valued": 0.4141056422569027,
+      "overlap": {
+        "CE1": 0.05,
+        "BL1": 0.1,
+        "L4": 0.05,
+        "M1": 0.05,
+        "BX3": 0.1,
+        "OWN": 0.0
+      },
+      "spearman": 0.016208517305227176,
+      "spearman_n": 119
+    },
+    {
+      "signal_date": "2017-03-31",
+      "names": 20,
+      "bought": true,
+      "fillable": 20,
+      "members": 502,
+      "no_related": 373,
+      "no_return": 15,
+      "valued": 114,
+      "one": 51,
+      "two": 24,
+      "three": 39,
+      "values": 114,
+      "largest_tie": 1,
+      "largest_set": 1,
+      "siblings_only": 0,
+      "top_groups": 0.23684210526315788,
+      "ages": {
+        "0": 0,
+        "1": 1236,
+        "2": 349
+      },
+      "names_one": 15,
+      "groups": 16,
+      "group_most": 2,
+      "gone": {
+        "delisted": 35,
+        "delisted_missing": 26,
+        "transferred": 0,
+        "transferred_missing": 0,
+        "joined": 24,
+        "joined_missing": 22
+      },
+      "industries": {
+        "snapshot": "2017-03-31",
+        "top": [
+          [
+            "official-industry-1858340d045a575f",
+            5
+          ],
+          [
+            "official-industry-427c8d2e58996415",
+            2
+          ],
+          [
+            "official-industry-657bfca32dacb091",
+            2
+          ]
+        ],
+        "unknown": 0,
+        "groups": 13
+      },
+      "same_industry": {
+        "mean": 0.475,
+        "names": 20,
+        "no_industry": 0,
+        "unknown": 0.0
+      },
+      "same_industry_valued": 0.42832080200501255,
+      "overlap": {
+        "CE1": 0.05,
+        "BL1": 0.05,
+        "L4": 0.05,
+        "M1": 0.0,
+        "BX3": 0.05,
+        "OWN": 0.15
+      },
+      "spearman": 0.09881938397359308,
+      "spearman_n": 114
+    },
+    {
+      "signal_date": "2017-04-28",
+      "names": 20,
+      "bought": true,
+      "fillable": 20,
+      "members": 457,
+      "no_related": 326,
+      "no_return": 18,
+      "valued": 113,
+      "one": 54,
+      "two": 23,
+      "three": 36,
+      "values": 112,
+      "largest_tie": 2,
+      "largest_set": 1,
+      "siblings_only": 0,
+      "top_groups": 0.23893805309734514,
+      "ages": {
+        "0": 0,
+        "1": 1558,
+        "2": 36
+      },
+      "names_one": 12,
+      "groups": 16,
+      "group_most": 3,
+      "gone": {
+        "delisted": 37,
+        "delisted_missing": 27,
+        "transferred": 0,
+        "transferred_missing": 0,
+        "joined": 20,
+        "joined_missing": 18
+      },
+      "industries": {
+        "snapshot": "2017-04-28",
+        "top": [
+          [
+            "official-industry-619f4b496b333d8f",
+            7
+          ],
+          [
+            "official-industry-427c8d2e58996415",
+            3
+          ],
+          [
+            "official-industry-657bfca32dacb091",
+            2
+          ]
+        ],
+        "unknown": 0,
+        "groups": 10
+      },
+      "same_industry": {
+        "mean": 0.5875,
+        "names": 20,
+        "no_industry": 0,
+        "unknown": 0.0
+      },
+      "same_industry_valued": 0.4424357353560893,
+      "overlap": {
+        "CE1": 0.15,
+        "BL1": 0.05,
+        "L4": 0.05,
+        "M1": 0.05,
+        "BX3": 0.05,
+        "OWN": 0.15
+      },
+      "spearman": 0.32993780760976826,
+      "spearman_n": 113
+    },
+    {
+      "signal_date": "2017-05-31",
+      "names": 20,
+      "bought": true,
+      "fillable": 20,
+      "members": 447,
+      "no_related": 322,
+      "no_return": 15,
+      "valued": 110,
+      "one": 55,
+      "two": 20,
+      "three": 35,
+      "values": 110,
+      "largest_tie": 1,
+      "largest_set": 1,
+      "siblings_only": 0,
+      "top_groups": 0.21818181818181817,
+      "ages": {
+        "0": 0,
+        "1": 1569,
+        "2": 26
+      },
+      "names_one": 12,
+      "groups": 16,
+      "group_most": 2,
+      "gone": {
+        "delisted": 37,
+        "delisted_missing": 27,
+        "transferred": 0,
+        "transferred_missing": 0,
+        "joined": 19,
+        "joined_missing": 17
+      },
+      "industries": {
+        "snapshot": "2017-05-31",
+        "top": [
+          [
+            "official-industry-1858340d045a575f",
+            5
+          ],
+          [
+            "official-industry-d60be8febbae1cd6",
+            3
+          ],
+          [
+            "official-industry-35423f5368e5eefd",
+            2
+          ]
+        ],
+        "unknown": 0,
+        "groups": 11
+      },
+      "same_industry": {
+        "mean": 0.45999999999999996,
+        "names": 20,
+        "no_industry": 0,
+        "unknown": 0.0
+      },
+      "same_industry_valued": 0.48274891774891776,
+      "overlap": {
+        "CE1": 0.0,
+        "BL1": 0.0,
+        "L4": 0.05,
+        "M1": 0.05,
+        "BX3": 0.0,
+        "OWN": 0.0
+      },
+      "spearman": 0.22775285711065527,
+      "spearman_n": 110
+    },
+    {
+      "signal_date": "2017-06-30",
+      "names": 20,
+      "bought": true,
+      "fillable": 20,
+      "members": 427,
+      "no_related": 302,
+      "no_return": 17,
+      "valued": 108,
+      "one": 52,
+      "two": 22,
+      "three": 34,
+      "values": 108,
+      "largest_tie": 1,
+      "largest_set": 1,
+      "siblings_only": 0,
+      "top_groups": 0.23148148148148148,
+      "ages": {
+        "0": 0,
+        "1": 1573,
+        "2": 26
+      },
+      "names_one": 13,
+      "groups": 12,
+      "group_most": 4,
+      "gone": {
+        "delisted": 31,
+        "delisted_missing": 22,
+        "transferred": 0,
+        "transferred_missing": 0,
+        "joined": 19,
+        "joined_missing": 17
+      },
+      "industries": {
+        "snapshot": "2017-06-30",
+        "top": [
+          [
+            "official-industry-619f4b496b333d8f",
+            5
+          ],
+          [
+            "official-industry-51ace185d35a03ab",
+            3
+          ],
+          [
+            "official-industry-427c8d2e58996415",
+            2
+          ]
+        ],
+        "unknown": 0,
+        "groups": 10
+      },
+      "same_industry": {
+        "mean": 0.7266666666666667,
+        "names": 20,
+        "no_industry": 0,
+        "unknown": 0.0
+      },
+      "same_industry_valued": 0.4649029982363316,
+      "overlap": {
+        "CE1": 0.1,
+        "BL1": 0.05,
+        "L4": 0.15,
+        "M1": 0.0,
+        "BX3": 0.0,
+        "OWN": 0.05
+      },
+      "spearman": 0.2394710706016076,
+      "spearman_n": 108
+    },
+    {
+      "signal_date": "2017-07-31",
+      "names": 20,
+      "bought": true,
+      "fillable": 20,
+      "members": 444,
+      "no_related": 318,
+      "no_return": 20,
+      "valued": 106,
+      "one": 49,
+      "two": 22,
+      "three": 35,
+      "values": 104,
+      "largest_tie": 3,
+      "largest_set": 1,
+      "siblings_only": 0,
+      "top_groups": 0.2169811320754717,
+      "ages": {
+        "0": 0,
+        "1": 1575,
+        "2": 26
+      },
+      "names_one": 14,
+      "groups": 16,
+      "group_most": 2,
+      "gone": {
+        "delisted": 34,
+        "delisted_missing": 27,
+        "transferred": 0,
+        "transferred_missing": 0,
+        "joined": 20,
+        "joined_missing": 19
+      },
+      "industries": {
+        "snapshot": "2017-07-31",
+        "top": [
+          [
+            "official-industry-1858340d045a575f",
+            5
+          ],
+          [
+            "official-industry-619f4b496b333d8f",
+            3
+          ],
+          [
+            "official-industry-51ace185d35a03ab",
+            2
+          ]
+        ],
+        "unknown": 0,
+        "groups": 11
+      },
+      "same_industry": {
+        "mean": 0.675,
+        "names": 20,
+        "no_industry": 0,
+        "unknown": 0.0
+      },
+      "same_industry_valued": 0.4592991913746631,
+      "overlap": {
+        "CE1": 0.05,
+        "BL1": 0.0,
+        "L4": 0.0,
+        "M1": 0.0,
+        "BX3": 0.15,
+        "OWN": 0.0
+      },
+      "spearman": 0.2522004625127846,
+      "spearman_n": 106
+    },
+    {
+      "signal_date": "2017-08-31",
+      "names": 20,
+      "bought": true,
+      "fillable": 20,
+      "members": 517,
+      "no_related": 381,
+      "no_return": 20,
+      "valued": 116,
+      "one": 53,
+      "two": 23,
+      "three": 40,
+      "values": 116,
+      "largest_tie": 1,
+      "largest_set": 1,
+      "siblings_only": 0,
+      "top_groups": 0.21551724137931033,
+      "ages": {
+        "0": 0,
+        "1": 1578,
+        "2": 26
+      },
+      "names_one": 7,
+      "groups": 12,
+      "group_most": 4,
+      "gone": {
+        "delisted": 39,
+        "delisted_missing": 31,
+        "transferred": 0,
+        "transferred_missing": 0,
+        "joined": 27,
+        "joined_missing": 25
+      },
+      "industries": {
+        "snapshot": "2017-08-31",
+        "top": [
+          [
+            "official-industry-1858340d045a575f",
+            5
+          ],
+          [
+            "official-industry-619f4b496b333d8f",
+            3
+          ],
+          [
+            "official-industry-d60be8febbae1cd6",
+            3
+          ]
+        ],
+        "unknown": 0,
+        "groups": 10
+      },
+      "same_industry": {
+        "mean": 0.5208333333333333,
+        "names": 20,
+        "no_industry": 0,
+        "unknown": 0.0
+      },
+      "same_industry_valued": 0.43386699507389165,
+      "overlap": {
+        "CE1": 0.0,
+        "BL1": 0.0,
+        "L4": 0.0,
+        "M1": 0.05,
+        "BX3": 0.0,
+        "OWN": 0.0
+      },
+      "spearman": 0.17104557537719556,
+      "spearman_n": 116
+    },
+    {
+      "signal_date": "2017-09-30",
+      "names": 20,
+      "bought": true,
+      "fillable": 20,
+      "members": 521,
+      "no_related": 386,
+      "no_return": 19,
+      "valued": 116,
+      "one": 53,
+      "two": 22,
+      "three": 41,
+      "values": 116,
+      "largest_tie": 1,
+      "largest_set": 1,
+      "siblings_only": 0,
+      "top_groups": 0.23275862068965517,
+      "ages": {
+        "0": 0,
+        "1": 1583,
+        "2": 26
+      },
+      "names_one": 8,
+      "groups": 10,
+      "group_most": 6,
+      "gone": {
+        "delisted": 39,
+        "delisted_missing": 29,
+        "transferred": 0,
+        "transferred_missing": 0,
+        "joined": 27,
+        "joined_missing": 25
+      },
+      "industries": {
+        "snapshot": "2017-09-29",
+        "top": [
+          [
+            "official-industry-1858340d045a575f",
+            7
+          ],
+          [
+            "official-industry-17a9540aad5c19fa",
+            4
+          ],
+          [
+            "official-industry-427c8d2e58996415",
+            4
+          ]
+        ],
+        "unknown": 0,
+        "groups": 7
+      },
+      "same_industry": {
+        "mean": 0.5785714285714285,
+        "names": 20,
+        "no_industry": 0,
+        "unknown": 0.0
+      },
+      "same_industry_valued": 0.4446428571428572,
+      "overlap": {
+        "CE1": 0.0,
+        "BL1": 0.0,
+        "L4": 0.0,
+        "M1": 0.0,
+        "BX3": 0.05,
+        "OWN": 0.15
+      },
+      "spearman": 0.3574219763624339,
+      "spearman_n": 116
+    },
+    {
+      "signal_date": "2017-10-31",
+      "names": 20,
+      "bought": true,
+      "fillable": 20,
+      "members": 485,
+      "no_related": 349,
+      "no_return": 21,
+      "valued": 115,
+      "one": 51,
+      "two": 25,
+      "three": 39,
+      "values": 115,
+      "largest_tie": 1,
+      "largest_set": 1,
+      "siblings_only": 0,
+      "top_groups": 0.23478260869565218,
+      "ages": {
+        "0": 0,
+        "1": 1586,
+        "2": 26
+      },
+      "names_one": 14,
+      "groups": 16,
+      "group_most": 2,
+      "gone": {
+        "delisted": 36,
+        "delisted_missing": 25,
+        "transferred": 0,
+        "transferred_missing": 0,
+        "joined": 23,
+        "joined_missing": 21
+      },
+      "industries": {
+        "snapshot": "2017-10-31",
+        "top": [
+          [
+            "official-industry-1858340d045a575f",
+            8
+          ],
+          [
+            "official-industry-619f4b496b333d8f",
+            5
+          ],
+          [
+            "official-industry-427c8d2e58996415",
+            3
+          ]
+        ],
+        "unknown": 0,
+        "groups": 7
+      },
+      "same_industry": {
+        "mean": 0.6333333333333333,
+        "names": 20,
+        "no_industry": 0,
+        "unknown": 0.0
+      },
+      "same_industry_valued": 0.43670807453416144,
+      "overlap": {
+        "CE1": 0.1,
+        "BL1": 0.0,
+        "L4": 0.0,
+        "M1": 0.05,
+        "BX3": 0.05,
+        "OWN": 0.2
+      },
+      "spearman": 0.27250848260080485,
+      "spearman_n": 115
+    },
+    {
+      "signal_date": "2017-11-30",
+      "names": 20,
+      "bought": true,
+      "fillable": 20,
+      "members": 516,
+      "no_related": 372,
+      "no_return": 21,
+      "valued": 123,
+      "one": 56,
+      "two": 30,
+      "three": 37,
+      "values": 123,
+      "largest_tie": 1,
+      "largest_set": 1,
+      "siblings_only": 0,
+      "top_groups": 0.21138211382113822,
+      "ages": {
+        "0": 0,
+        "1": 1591,
+        "2": 24
+      },
+      "names_one": 14,
+      "groups": 13,
+      "group_most": 2,
+      "gone": {
+        "delisted": 40,
+        "delisted_missing": 30,
+        "transferred": 0,
+        "transferred_missing": 0,
+        "joined": 25,
+        "joined_missing": 23
+      },
+      "industries": {
+        "snapshot": "2017-11-30",
+        "top": [
+          [
+            "official-industry-619f4b496b333d8f",
+            6
+          ],
+          [
+            "official-industry-1858340d045a575f",
+            4
+          ],
+          [
+            "official-industry-427c8d2e58996415",
+            4
+          ]
+        ],
+        "unknown": 0,
+        "groups": 9
+      },
+      "same_industry": {
+        "mean": 0.6625,
+        "names": 20,
+        "no_industry": 0,
+        "unknown": 0.0
+      },
+      "same_industry_valued": 0.4427603561749903,
+      "overlap": {
+        "CE1": 0.1,
+        "BL1": 0.05,
+        "L4": 0.05,
+        "M1": 0.0,
+        "BX3": 0.1,
+        "OWN": 0.05
+      },
+      "spearman": 0.31611871380480067,
+      "spearman_n": 123
+    },
+    {
+      "signal_date": "2017-12-29",
+      "names": 20,
+      "bought": true,
+      "fillable": 20,
+      "members": 458,
+      "no_related": 331,
+      "no_return": 19,
+      "valued": 108,
+      "one": 50,
+      "two": 25,
+      "three": 33,
+      "values": 108,
+      "largest_tie": 1,
+      "largest_set": 1,
+      "siblings_only": 0,
+      "top_groups": 0.2222222222222222,
+      "ages": {
+        "0": 0,
+        "1": 1595,
+        "2": 24
+      },
+      "names_one": 10,
+      "groups": 10,
+      "group_most": 4,
+      "gone": {
+        "delisted": 40,
+        "delisted_missing": 31,
+        "transferred": 0,
+        "transferred_missing": 0,
+        "joined": 18,
+        "joined_missing": 16
+      },
+      "industries": {
+        "snapshot": "2017-12-29",
+        "top": [
+          [
+            "official-industry-619f4b496b333d8f",
+            6
+          ],
+          [
+            "official-industry-17a9540aad5c19fa",
+            3
+          ],
+          [
+            "official-industry-d60be8febbae1cd6",
+            3
+          ]
+        ],
+        "unknown": 0,
+        "groups": 10
+      },
+      "same_industry": {
+        "mean": 0.5583333333333333,
+        "names": 20,
+        "no_industry": 0,
+        "unknown": 0.0
+      },
+      "same_industry_valued": 0.4602733686067019,
+      "overlap": {
+        "CE1": 0.05,
+        "BL1": 0.05,
+        "L4": 0.2,
+        "M1": 0.1,
+        "BX3": 0.2,
+        "OWN": 0.15
+      },
+      "spearman": 0.4425486105156859,
+      "spearman_n": 108
+    },
+    {
+      "signal_date": "2018-01-31",
+      "names": 20,
+      "bought": true,
+      "fillable": 20,
+      "members": 537,
+      "no_related": 397,
+      "no_return": 22,
+      "valued": 118,
+      "one": 53,
+      "two": 26,
+      "three": 39,
+      "values": 118,
+      "largest_tie": 1,
+      "largest_set": 1,
+      "siblings_only": 0,
+      "top_groups": 0.211864406779661,
+      "ages": {
+        "0": 0,
+        "1": 7,
+        "2": 1588
+      },
+      "names_one": 12,
+      "groups": 16,
+      "group_most": 3,
+      "gone": {
+        "delisted": 40,
+        "delisted_missing": 30,
+        "transferred": 0,
+        "transferred_missing": 0,
+        "joined": 23,
+        "joined_missing": 21
+      },
+      "industries": {
+        "snapshot": "2018-01-31",
+        "top": [
+          [
+            "official-industry-1858340d045a575f",
+            5
+          ],
+          [
+            "official-industry-b597d5609a60578d",
+            4
+          ],
+          [
+            "official-industry-427c8d2e58996415",
+            3
+          ]
+        ],
+        "unknown": 0,
+        "groups": 10
+      },
+      "same_industry": {
+        "mean": 0.5166666666666667,
+        "names": 20,
+        "no_industry": 0,
+        "unknown": 0.0
+      },
+      "same_industry_valued": 0.4476997578692494,
+      "overlap": {
+        "CE1": 0.1,
+        "BL1": 0.05,
+        "L4": 0.0,
+        "M1": 0.05,
+        "BX3": 0.2,
+        "OWN": 0.0
+      },
+      "spearman": 0.08291973895164324,
+      "spearman_n": 118
+    },
+    {
+      "signal_date": "2018-02-27",
+      "names": 20,
+      "bought": true,
+      "fillable": 20,
+      "members": 477,
+      "no_related": 342,
+      "no_return": 19,
+      "valued": 116,
+      "one": 51,
+      "two": 27,
+      "three": 38,
+      "values": 116,
+      "largest_tie": 1,
+      "largest_set": 1,
+      "siblings_only": 0,
+      "top_groups": 0.21551724137931033,
+      "ages": {
+        "0": 0,
+        "1": 57,
+        "2": 1539
+      },
+      "names_one": 11,
+      "groups": 16,
+      "group_most": 2,
+      "gone": {
+        "delisted": 36,
+        "delisted_missing": 25,
+        "transferred": 0,
+        "transferred_missing": 0,
+        "joined": 20,
+        "joined_missing": 18
+      },
+      "industries": {
+        "snapshot": "2018-02-27",
+        "top": [
+          [
+            "official-industry-fcee90cdbb9794f7",
+            4
+          ],
+          [
+            "official-industry-b597d5609a60578d",
+            3
+          ],
+          [
+            "official-industry-1858340d045a575f",
+            2
+          ]
+        ],
+        "unknown": 0,
+        "groups": 11
+      },
+      "same_industry": {
+        "mean": 0.555952380952381,
+        "names": 20,
+        "no_industry": 0,
+        "unknown": 0.0
+      },
+      "same_industry_valued": 0.4480295566502463,
+      "overlap": {
+        "CE1": 0.05,
+        "BL1": 0.0,
+        "L4": 0.1,
+        "M1": 0.05,
+        "BX3": 0.25,
+        "OWN": 0.0
+      },
+      "spearman": 0.352769768961673,
+      "spearman_n": 116
+    },
+    {
+      "signal_date": "2018-03-31",
+      "names": 20,
+      "bought": true,
+      "fillable": 20,
+      "members": 495,
+      "no_related": 353,
+      "no_return": 21,
+      "valued": 121,
+      "one": 59,
+      "two": 24,
+      "three": 38,
+      "values": 120,
+      "largest_tie": 2,
+      "largest_set": 1,
+      "siblings_only": 0,
+      "top_groups": 0.2066115702479339,
+      "ages": {
+        "0": 0,
+        "1": 1046,
+        "2": 560
+      },
+      "names_one": 11,
+      "groups": 16,
+      "group_most": 3,
+      "gone": {
+        "delisted": 39,
+        "delisted_missing": 28,
+        "transferred": 0,
+        "transferred_missing": 0,
+        "joined": 25,
+        "joined_missing": 21
+      },
+      "industries": {
+        "snapshot": "2018-03-30",
+        "top": [
+          [
+            "official-industry-1858340d045a575f",
+            7
+          ],
+          [
+            "official-industry-619f4b496b333d8f",
+            5
+          ],
+          [
+            "official-industry-d60be8febbae1cd6",
+            3
+          ]
+        ],
+        "unknown": 0,
+        "groups": 7
+      },
+      "same_industry": {
+        "mean": 0.7375,
+        "names": 20,
+        "no_industry": 0,
+        "unknown": 0.0
+      },
+      "same_industry_valued": 0.4810704447068083,
+      "overlap": {
+        "CE1": 0.15,
+        "BL1": 0.0,
+        "L4": 0.1,
+        "M1": 0.15,
+        "BX3": 0.0,
+        "OWN": 0.05
+      },
+      "spearman": 0.3158322579334031,
+      "spearman_n": 121
+    },
+    {
+      "signal_date": "2018-04-30",
+      "names": 20,
+      "bought": true,
+      "fillable": 20,
+      "members": 484,
+      "no_related": 345,
+      "no_return": 20,
+      "valued": 119,
+      "one": 56,
+      "two": 24,
+      "three": 39,
+      "values": 117,
+      "largest_tie": 2,
+      "largest_set": 1,
+      "siblings_only": 0,
+      "top_groups": 0.2184873949579832,
+      "ages": {
+        "0": 0,
+        "1": 1583,
+        "2": 37
+      },
+      "names_one": 7,
+      "groups": 13,
+      "group_most": 6,
+      "gone": {
+        "delisted": 37,
+        "delisted_missing": 27,
+        "transferred": 0,
+        "transferred_missing": 0,
+        "joined": 24,
+        "joined_missing": 21
+      },
+      "industries": {
+        "snapshot": "2018-04-30",
+        "top": [
+          [
+            "official-industry-17661791d0d765c5",
+            3
+          ],
+          [
+            "official-industry-51ace185d35a03ab",
+            3
+          ],
+          [
+            "official-industry-619f4b496b333d8f",
+            3
+          ]
+        ],
+        "unknown": 0,
+        "groups": 12
+      },
+      "same_industry": {
+        "mean": 0.5308333333333334,
+        "names": 20,
+        "no_industry": 0,
+        "unknown": 0.0
+      },
+      "same_industry_valued": 0.5120448179271708,
+      "overlap": {
+        "CE1": 0.15,
+        "BL1": 0.0,
+        "L4": 0.1,
+        "M1": 0.05,
+        "BX3": 0.1,
+        "OWN": 0.0
+      },
+      "spearman": 0.3015821017184583,
+      "spearman_n": 119
+    },
+    {
+      "signal_date": "2018-05-31",
+      "names": 20,
+      "bought": true,
+      "fillable": 20,
+      "members": 455,
+      "no_related": 322,
+      "no_return": 19,
+      "valued": 114,
+      "one": 53,
+      "two": 22,
+      "three": 39,
+      "values": 113,
+      "largest_tie": 2,
+      "largest_set": 1,
+      "siblings_only": 0,
+      "top_groups": 0.21929824561403508,
+      "ages": {
+        "0": 0,
+        "1": 1597,
+        "2": 26
+      },
+      "names_one": 12,
+      "groups": 11,
+      "group_most": 5,
+      "gone": {
+        "delisted": 31,
+        "delisted_missing": 22,
+        "transferred": 0,
+        "transferred_missing": 0,
+        "joined": 22,
+        "joined_missing": 19
+      },
+      "industries": {
+        "snapshot": "2018-05-31",
+        "top": [
+          [
+            "official-industry-619f4b496b333d8f",
+            7
+          ],
+          [
+            "official-industry-1858340d045a575f",
+            6
+          ],
+          [
+            "official-industry-427c8d2e58996415",
+            5
+          ]
+        ],
+        "unknown": 0,
+        "groups": 5
+      },
+      "same_industry": {
+        "mean": 0.8083333333333333,
+        "names": 20,
+        "no_industry": 0,
+        "unknown": 0.0
+      },
+      "same_industry_valued": 0.48304093567251466,
+      "overlap": {
+        "CE1": 0.1,
+        "BL1": 0.0,
+        "L4": 0.05,
+        "M1": 0.25,
+        "BX3": 0.05,
+        "OWN": 0.25
+      },
+      "spearman": 0.304049347114668,
+      "spearman_n": 114
+    },
+    {
+      "signal_date": "2018-06-29",
+      "names": 20,
+      "bought": true,
+      "fillable": 20,
+      "members": 519,
+      "no_related": 374,
+      "no_return": 21,
+      "valued": 124,
+      "one": 59,
+      "two": 22,
+      "three": 43,
+      "values": 124,
+      "largest_tie": 1,
+      "largest_set": 1,
+      "siblings_only": 0,
+      "top_groups": 0.20967741935483872,
+      "ages": {
+        "0": 0,
+        "1": 1597,
+        "2": 26
+      },
+      "names_one": 16,
+      "groups": 15,
+      "group_most": 2,
+      "gone": {
+        "delisted": 36,
+        "delisted_missing": 26,
+        "transferred": 0,
+        "transferred_missing": 0,
+        "joined": 27,
+        "joined_missing": 25
+      },
+      "industries": {
+        "snapshot": "2018-06-29",
+        "top": [
+          [
+            "official-industry-619f4b496b333d8f",
+            6
+          ],
+          [
+            "official-industry-1858340d045a575f",
+            4
+          ],
+          [
+            "official-industry-427c8d2e58996415",
+            2
+          ]
+        ],
+        "unknown": 0,
+        "groups": 9
+      },
+      "same_industry": {
+        "mean": 0.7375,
+        "names": 20,
+        "no_industry": 0,
+        "unknown": 0.0
+      },
+      "same_industry_valued": 0.45714285714285713,
+      "overlap": {
+        "CE1": 0.0,
+        "BL1": 0.05,
+        "L4": 0.05,
+        "M1": 0.2,
+        "BX3": 0.0,
+        "OWN": 0.05
+      },
+      "spearman": 0.09944153244110765,
+      "spearman_n": 124
+    },
+    {
+      "signal_date": "2018-07-31",
+      "names": 20,
+      "bought": true,
+      "fillable": 20,
+      "members": 418,
+      "no_related": 293,
+      "no_return": 19,
+      "valued": 106,
+      "one": 49,
+      "two": 19,
+      "three": 38,
+      "values": 106,
+      "largest_tie": 1,
+      "largest_set": 1,
+      "siblings_only": 0,
+      "top_groups": 0.2358490566037736,
+      "ages": {
+        "0": 0,
+        "1": 1600,
+        "2": 26
+      },
+      "names_one": 10,
+      "groups": 14,
+      "group_most": 4,
+      "gone": {
+        "delisted": 28,
+        "delisted_missing": 19,
+        "transferred": 0,
+        "transferred_missing": 0,
+        "joined": 23,
+        "joined_missing": 21
+      },
+      "industries": {
+        "snapshot": "2018-07-31",
+        "top": [
+          [
+            "official-industry-427c8d2e58996415",
+            3
+          ],
+          [
+            "official-industry-657bfca32dacb091",
+            3
+          ],
+          [
+            "official-industry-619f4b496b333d8f",
+            2
+          ]
+        ],
+        "unknown": 0,
+        "groups": 12
+      },
+      "same_industry": {
+        "mean": 0.425,
+        "names": 20,
+        "no_industry": 0,
+        "unknown": 0.0
+      },
+      "same_industry_valued": 0.45559299191374664,
+      "overlap": {
+        "CE1": 0.0,
+        "BL1": 0.05,
+        "L4": 0.1,
+        "M1": 0.0,
+        "BX3": 0.05,
+        "OWN": 0.05
+      },
+      "spearman": 0.22686349094390004,
+      "spearman_n": 106
+    },
+    {
+      "signal_date": "2018-08-31",
+      "names": 20,
+      "bought": true,
+      "fillable": 20,
+      "members": 404,
+      "no_related": 283,
+      "no_return": 18,
+      "valued": 103,
+      "one": 47,
+      "two": 18,
+      "three": 38,
+      "values": 103,
+      "largest_tie": 1,
+      "largest_set": 1,
+      "siblings_only": 0,
+      "top_groups": 0.24271844660194175,
+      "ages": {
+        "0": 0,
+        "1": 1605,
+        "2": 26
+      },
+      "names_one": 13,
+      "groups": 16,
+      "group_most": 3,
+      "gone": {
+        "delisted": 27,
+        "delisted_missing": 19,
+        "transferred": 0,
+        "transferred_missing": 0,
+        "joined": 22,
+        "joined_missing": 20
+      },
+      "industries": {
+        "snapshot": "2018-08-31",
+        "top": [
+          [
+            "official-industry-51ace185d35a03ab",
+            5
+          ],
+          [
+            "official-industry-17a9540aad5c19fa",
+            2
+          ],
+          [
+            "official-industry-1858340d045a575f",
+            2
+          ]
+        ],
+        "unknown": 0,
+        "groups": 12
+      },
+      "same_industry": {
+        "mean": 0.5,
+        "names": 20,
+        "no_industry": 0,
+        "unknown": 0.0
+      },
+      "same_industry_valued": 0.4567036523347203,
+      "overlap": {
+        "CE1": 0.0,
+        "BL1": 0.05,
+        "L4": 0.0,
+        "M1": 0.05,
+        "BX3": 0.0,
+        "OWN": 0.05
+      },
+      "spearman": 0.26044458111848173,
+      "spearman_n": 103
+    },
+    {
+      "signal_date": "2018-09-28",
+      "names": 20,
+      "bought": true,
+      "fillable": 20,
+      "members": 382,
+      "no_related": 260,
+      "no_return": 21,
+      "valued": 101,
+      "one": 48,
+      "two": 18,
+      "three": 35,
+      "values": 101,
+      "largest_tie": 1,
+      "largest_set": 1,
+      "siblings_only": 0,
+      "top_groups": 0.24752475247524752,
+      "ages": {
+        "0": 0,
+        "1": 1606,
+        "2": 26
+      },
+      "names_one": 9,
+      "groups": 13,
+      "group_most": 4,
+      "gone": {
+        "delisted": 23,
+        "delisted_missing": 16,
+        "transferred": 0,
+        "transferred_missing": 0,
+        "joined": 22,
+        "joined_missing": 20
+      },
+      "industries": {
+        "snapshot": "2018-09-28",
+        "top": [
+          [
+            "official-industry-b597d5609a60578d",
+            4
+          ],
+          [
+            "official-industry-619f4b496b333d8f",
+            3
+          ],
+          [
+            "official-industry-17a9540aad5c19fa",
+            2
+          ]
+        ],
+        "unknown": 0,
+        "groups": 11
+      },
+      "same_industry": {
+        "mean": 0.34523809523809523,
+        "names": 20,
+        "no_industry": 0,
+        "unknown": 0.0
+      },
+      "same_industry_valued": 0.473998114097124,
+      "overlap": {
+        "CE1": 0.05,
+        "BL1": 0.0,
+        "L4": 0.0,
+        "M1": 0.1,
+        "BX3": 0.3,
+        "OWN": 0.05
+      },
+      "spearman": 0.4556015601560156,
+      "spearman_n": 100
+    },
+    {
+      "signal_date": "2018-10-31",
+      "names": 20,
+      "bought": true,
+      "fillable": 20,
+      "members": 381,
+      "no_related": 259,
+      "no_return": 19,
+      "valued": 103,
+      "one": 51,
+      "two": 17,
+      "three": 35,
+      "values": 103,
+      "largest_tie": 1,
+      "largest_set": 1,
+      "siblings_only": 0,
+      "top_groups": 0.23300970873786409,
+      "ages": {
+        "0": 0,
+        "1": 1610,
+        "2": 26
+      },
+      "names_one": 14,
+      "groups": 19,
+      "group_most": 2,
+      "gone": {
+        "delisted": 23,
+        "delisted_missing": 15,
+        "transferred": 0,
+        "transferred_missing": 0,
+        "joined": 22,
+        "joined_missing": 20
+      },
+      "industries": {
+        "snapshot": "2018-10-31",
+        "top": [
+          [
+            "official-industry-b1831c6fca471e0d",
+            3
+          ],
+          [
+            "official-industry-17661791d0d765c5",
+            2
+          ],
+          [
+            "official-industry-1858340d045a575f",
+            2
+          ]
+        ],
+        "unknown": 0,
+        "groups": 14
+      },
+      "same_industry": {
+        "mean": 0.5333333333333333,
+        "names": 20,
+        "no_industry": 0,
+        "unknown": 0.0
+      },
+      "same_industry_valued": 0.4846971798428109,
+      "overlap": {
+        "CE1": 0.1,
+        "BL1": 0.05,
+        "L4": 0.15,
+        "M1": 0.05,
+        "BX3": 0.0,
+        "OWN": 0.0
+      },
+      "spearman": 0.22906353106246183,
+      "spearman_n": 102
+    },
+    {
+      "signal_date": "2018-11-30",
+      "names": 20,
+      "bought": true,
+      "fillable": 20,
+      "members": 357,
+      "no_related": 245,
+      "no_return": 17,
+      "valued": 95,
+      "one": 42,
+      "two": 15,
+      "three": 38,
+      "values": 94,
+      "largest_tie": 2,
+      "largest_set": 1,
+      "siblings_only": 0,
+      "top_groups": 0.2736842105263158,
+      "ages": {
+        "0": 0,
+        "1": 1612,
+        "2": 26
+      },
+      "names_one": 8,
+      "groups": 12,
+      "group_most": 5,
+      "gone": {
+        "delisted": 23,
+        "delisted_missing": 15,
+        "transferred": 0,
+        "transferred_missing": 0,
+        "joined": 21,
+        "joined_missing": 18
+      },
+      "industries": {
+        "snapshot": "2018-11-30",
+        "top": [
+          [
+            "official-industry-1858340d045a575f",
+            6
+          ],
+          [
+            "official-industry-619f4b496b333d8f",
+            5
+          ],
+          [
+            "official-industry-427c8d2e58996415",
+            2
+          ]
+        ],
+        "unknown": 0,
+        "groups": 8
+      },
+      "same_industry": {
+        "mean": 0.5375,
+        "names": 20,
+        "no_industry": 0,
+        "unknown": 0.0
+      },
+      "same_industry_valued": 0.46428571428571425,
+      "overlap": {
+        "CE1": 0.05,
+        "BL1": 0.1,
+        "L4": 0.1,
+        "M1": 0.1,
+        "BX3": 0.1,
+        "OWN": 0.15
+      },
+      "spearman": 0.3102345341162802,
+      "spearman_n": 95
+    },
+    {
+      "signal_date": "2018-12-28",
+      "names": 20,
+      "bought": true,
+      "fillable": 20,
+      "members": 384,
+      "no_related": 270,
+      "no_return": 16,
+      "valued": 98,
+      "one": 45,
+      "two": 17,
+      "three": 36,
+      "values": 98,
+      "largest_tie": 1,
+      "largest_set": 1,
+      "siblings_only": 0,
+      "top_groups": 0.2653061224489796,
+      "ages": {
+        "0": 0,
+        "1": 1615,
+        "2": 26
+      },
+      "names_one": 13,
+      "groups": 18,
+      "group_most": 2,
+      "gone": {
+        "delisted": 28,
+        "delisted_missing": 18,
+        "transferred": 0,
+        "transferred_missing": 0,
+        "joined": 21,
+        "joined_missing": 19
+      },
+      "industries": {
+        "snapshot": "2018-12-28",
+        "top": [
+          [
+            "official-industry-d60be8febbae1cd6",
+            4
+          ],
+          [
+            "official-industry-619f4b496b333d8f",
+            3
+          ],
+          [
+            "official-industry-1858340d045a575f",
+            2
+          ]
+        ],
+        "unknown": 0,
+        "groups": 13
+      },
+      "same_industry": {
+        "mean": 0.4208333333333333,
+        "names": 20,
+        "no_industry": 0,
+        "unknown": 0.0
+      },
+      "same_industry_valued": 0.43258017492711376,
+      "overlap": {
+        "CE1": 0.0,
+        "BL1": 0.0,
+        "L4": 0.05,
+        "M1": 0.0,
+        "BX3": 0.0,
+        "OWN": 0.05
+      },
+      "spearman": 0.38570376604249945,
+      "spearman_n": 97
+    },
+    {
+      "signal_date": "2019-01-30",
+      "names": 20,
+      "bought": true,
+      "fillable": 19,
+      "members": 359,
+      "no_related": 253,
+      "no_return": 16,
+      "valued": 90,
+      "one": 42,
+      "two": 15,
+      "three": 33,
+      "values": 90,
+      "largest_tie": 1,
+      "largest_set": 1,
+      "siblings_only": 0,
+      "top_groups": 0.25555555555555554,
+      "ages": {
+        "0": 0,
+        "1": 3,
+        "2": 1613
+      },
+      "names_one": 11,
+      "groups": 16,
+      "group_most": 3,
+      "gone": {
+        "delisted": 19,
+        "delisted_missing": 11,
+        "transferred": 0,
+        "transferred_missing": 0,
+        "joined": 19,
+        "joined_missing": 17
+      },
+      "industries": {
+        "snapshot": "2019-01-30",
+        "top": [
+          [
+            "official-industry-1858340d045a575f",
+            4
+          ],
+          [
+            "official-industry-427c8d2e58996415",
+            3
+          ],
+          [
+            "official-industry-619f4b496b333d8f",
+            3
+          ]
+        ],
+        "unknown": 0,
+        "groups": 10
+      },
+      "same_industry": {
+        "mean": 0.6041666666666667,
+        "names": 20,
+        "no_industry": 0,
+        "unknown": 0.0
+      },
+      "same_industry_valued": 0.4756613756613757,
+      "overlap": {
+        "CE1": 0.05,
+        "BL1": 0.05,
+        "L4": 0.0,
+        "M1": 0.05,
+        "BX3": 0.05,
+        "OWN": 0.0
+      },
+      "spearman": 0.15008437255628268,
+      "spearman_n": 90
+    },
+    {
+      "signal_date": "2019-02-27",
+      "names": 20,
+      "bought": true,
+      "fillable": 20,
+      "members": 410,
+      "no_related": 289,
+      "no_return": 18,
+      "valued": 103,
+      "one": 47,
+      "two": 18,
+      "three": 38,
+      "values": 102,
+      "largest_tie": 2,
+      "largest_set": 1,
+      "siblings_only": 0,
+      "top_groups": 0.2815533980582524,
+      "ages": {
+        "0": 0,
+        "1": 58,
+        "2": 1559
+      },
+      "names_one": 9,
+      "groups": 13,
+      "group_most": 6,
+      "gone": {
+        "delisted": 23,
+        "delisted_missing": 15,
+        "transferred": 0,
+        "transferred_missing": 0,
+        "joined": 21,
+        "joined_missing": 18
+      },
+      "industries": {
+        "snapshot": "2019-02-27",
+        "top": [
+          [
+            "official-industry-619f4b496b333d8f",
+            6
+          ],
+          [
+            "official-industry-1858340d045a575f",
+            5
+          ],
+          [
+            "official-industry-427c8d2e58996415",
+            3
+          ]
+        ],
+        "unknown": 0,
+        "groups": 7
+      },
+      "same_industry": {
+        "mean": 0.45476190476190476,
+        "names": 20,
+        "no_industry": 0,
+        "unknown": 0.0
+      },
+      "same_industry_valued": 0.4454461396208969,
+      "overlap": {
+        "CE1": 0.0,
+        "BL1": 0.0,
+        "L4": 0.0,
+        "M1": 0.05,
+        "BX3": 0.0,
+        "OWN": 0.0
+      },
+      "spearman": 0.288929891325239,
+      "spearman_n": 103
+    },
+    {
+      "signal_date": "2019-03-29",
+      "names": 20,
+      "bought": true,
+      "fillable": 20,
+      "members": 444,
+      "no_related": 321,
+      "no_return": 18,
+      "valued": 105,
+      "one": 54,
+      "two": 14,
+      "three": 37,
+      "values": 105,
+      "largest_tie": 1,
+      "largest_set": 1,
+      "siblings_only": 0,
+      "top_groups": 0.24761904761904763,
+      "ages": {
+        "0": 0,
+        "1": 1060,
+        "2": 570
+      },
+      "names_one": 13,
+      "groups": 14,
+      "group_most": 4,
+      "gone": {
+        "delisted": 22,
+        "delisted_missing": 17,
+        "transferred": 0,
+        "transferred_missing": 0,
+        "joined": 23,
+        "joined_missing": 22
+      },
+      "industries": {
+        "snapshot": "2019-03-29",
+        "top": [
+          [
+            "official-industry-427c8d2e58996415",
+            4
+          ],
+          [
+            "official-industry-619f4b496b333d8f",
+            4
+          ],
+          [
+            "official-industry-1858340d045a575f",
+            3
+          ]
+        ],
+        "unknown": 0,
+        "groups": 9
+      },
+      "same_industry": {
+        "mean": 0.6083333333333333,
+        "names": 20,
+        "no_industry": 0,
+        "unknown": 0.0
+      },
+      "same_industry_valued": 0.4857369614512472,
+      "overlap": {
+        "CE1": 0.15,
+        "BL1": 0.0,
+        "L4": 0.0,
+        "M1": 0.05,
+        "BX3": 0.05,
+        "OWN": 0.1
+      },
+      "spearman": 0.39998963300850093,
+      "spearman_n": 105
+    },
+    {
+      "signal_date": "2019-04-30",
+      "names": 20,
+      "bought": true,
+      "fillable": 20,
+      "members": 483,
+      "no_related": 345,
+      "no_return": 20,
+      "valued": 118,
+      "one": 57,
+      "two": 18,
+      "three": 43,
+      "values": 118,
+      "largest_tie": 1,
+      "largest_set": 1,
+      "siblings_only": 0,
+      "top_groups": 0.2457627118644068,
+      "ages": {
+        "0": 0,
+        "1": 1595,
+        "2": 51
+      },
+      "names_one": 10,
+      "groups": 13,
+      "group_most": 3,
+      "gone": {
+        "delisted": 26,
+        "delisted_missing": 18,
+        "transferred": 0,
+        "transferred_missing": 0,
+        "joined": 25,
+        "joined_missing": 23
+      },
+      "industries": {
+        "snapshot": "2019-04-30",
+        "top": [
+          [
+            "official-industry-619f4b496b333d8f",
+            6
+          ],
+          [
+            "official-industry-1858340d045a575f",
+            4
+          ],
+          [
+            "official-industry-427c8d2e58996415",
+            4
+          ]
+        ],
+        "unknown": 0,
+        "groups": 7
+      },
+      "same_industry": {
+        "mean": 0.6642857142857144,
+        "names": 20,
+        "no_industry": 0,
+        "unknown": 0.0
+      },
+      "same_industry_valued": 0.4617635189669088,
+      "overlap": {
+        "CE1": 0.05,
+        "BL1": 0.1,
+        "L4": 0.0,
+        "M1": 0.05,
+        "BX3": 0.0,
+        "OWN": 0.0
+      },
+      "spearman": 0.30015302191679977,
+      "spearman_n": 118
+    },
+    {
+      "signal_date": "2019-05-31",
+      "names": 20,
+      "bought": true,
+      "fillable": 20,
+      "members": 401,
+      "no_related": 276,
+      "no_return": 20,
+      "valued": 105,
+      "one": 54,
+      "two": 13,
+      "three": 38,
+      "values": 105,
+      "largest_tie": 1,
+      "largest_set": 1,
+      "siblings_only": 0,
+      "top_groups": 0.22857142857142856,
+      "ages": {
+        "0": 0,
+        "1": 1607,
+        "2": 43
+      },
+      "names_one": 11,
+      "groups": 14,
+      "group_most": 4,
+      "gone": {
+        "delisted": 17,
+        "delisted_missing": 13,
+        "transferred": 0,
+        "transferred_missing": 0,
+        "joined": 21,
+        "joined_missing": 19
+      },
+      "industries": {
+        "snapshot": "2019-05-31",
+        "top": [
+          [
+            "official-industry-51ace185d35a03ab",
+            3
+          ],
+          [
+            "official-industry-427c8d2e58996415",
+            2
+          ],
+          [
+            "official-industry-619f4b496b333d8f",
+            2
+          ]
+        ],
+        "unknown": 0,
+        "groups": 14
+      },
+      "same_industry": {
+        "mean": 0.40166666666666667,
+        "names": 20,
+        "no_industry": 0,
+        "unknown": 0.0
+      },
+      "same_industry_valued": 0.4780045351473923,
+      "overlap": {
+        "CE1": 0.0,
+        "BL1": 0.05,
+        "L4": 0.05,
+        "M1": 0.05,
+        "BX3": 0.05,
+        "OWN": 0.1
+      },
+      "spearman": 0.27650839726311427,
+      "spearman_n": 105
+    },
+    {
+      "signal_date": "2019-06-28",
+      "names": 20,
+      "bought": true,
+      "fillable": 20,
+      "members": 350,
+      "no_related": 241,
+      "no_return": 15,
+      "valued": 94,
+      "one": 47,
+      "two": 12,
+      "three": 35,
+      "values": 94,
+      "largest_tie": 1,
+      "largest_set": 1,
+      "siblings_only": 0,
+      "top_groups": 0.24468085106382978,
+      "ages": {
+        "0": 0,
+        "1": 1607,
+        "2": 43
+      },
+      "names_one": 10,
+      "groups": 13,
+      "group_most": 4,
+      "gone": {
+        "delisted": 13,
+        "delisted_missing": 9,
+        "transferred": 0,
+        "transferred_missing": 0,
+        "joined": 19,
+        "joined_missing": 17
+      },
+      "industries": {
+        "snapshot": "2019-06-28",
+        "top": [
+          [
+            "official-industry-1858340d045a575f",
+            5
+          ],
+          [
+            "official-industry-619f4b496b333d8f",
+            4
+          ],
+          [
+            "official-industry-427c8d2e58996415",
+            2
+          ]
+        ],
+        "unknown": 0,
+        "groups": 11
+      },
+      "same_industry": {
+        "mean": 0.35833333333333334,
+        "names": 20,
+        "no_industry": 0,
+        "unknown": 0.0
+      },
+      "same_industry_valued": 0.43948834853090174,
+      "overlap": {
+        "CE1": 0.0,
+        "BL1": 0.0,
+        "L4": 0.1,
+        "M1": 0.05,
+        "BX3": 0.05,
+        "OWN": 0.05
+      },
+      "spearman": 0.09641296102301052,
+      "spearman_n": 94
+    },
+    {
+      "signal_date": "2019-07-31",
+      "names": 20,
+      "bought": true,
+      "fillable": 20,
+      "members": 445,
+      "no_related": 315,
+      "no_return": 25,
+      "valued": 105,
+      "one": 54,
+      "two": 14,
+      "three": 37,
+      "values": 105,
+      "largest_tie": 1,
+      "largest_set": 1,
+      "siblings_only": 0,
+      "top_groups": 0.23809523809523808,
+      "ages": {
+        "0": 0,
+        "1": 1609,
+        "2": 42
+      },
+      "names_one": 13,
+      "groups": 14,
+      "group_most": 3,
+      "gone": {
+        "delisted": 20,
+        "delisted_missing": 15,
+        "transferred": 0,
+        "transferred_missing": 0,
+        "joined": 29,
+        "joined_missing": 27
+      },
+      "industries": {
+        "snapshot": "2019-07-31",
+        "top": [
+          [
+            "official-industry-619f4b496b333d8f",
+            6
+          ],
+          [
+            "official-industry-1858340d045a575f",
+            5
+          ],
+          [
+            "official-industry-657bfca32dacb091",
+            2
+          ]
+        ],
+        "unknown": 0,
+        "groups": 9
+      },
+      "same_industry": {
+        "mean": 0.7375,
+        "names": 20,
+        "no_industry": 0,
+        "unknown": 0.0
+      },
+      "same_industry_valued": 0.4826757369614513,
+      "overlap": {
+        "CE1": 0.05,
+        "BL1": 0.15,
+        "L4": 0.0,
+        "M1": 0.0,
+        "BX3": 0.05,
+        "OWN": 0.05
+      },
+      "spearman": 0.35471698113207545,
+      "spearman_n": 105
+    },
+    {
+      "signal_date": "2019-08-30",
+      "names": 20,
+      "bought": true,
+      "fillable": 20,
+      "members": 415,
+      "no_related": 292,
+      "no_return": 17,
+      "valued": 106,
+      "one": 53,
+      "two": 13,
+      "three": 40,
+      "values": 106,
+      "largest_tie": 1,
+      "largest_set": 1,
+      "siblings_only": 0,
+      "top_groups": 0.2358490566037736,
+      "ages": {
+        "0": 0,
+        "1": 1609,
+        "2": 42
+      },
+      "names_one": 11,
+      "groups": 14,
+      "group_most": 3,
+      "gone": {
+        "delisted": 19,
+        "delisted_missing": 15,
+        "transferred": 0,
+        "transferred_missing": 0,
+        "joined": 24,
+        "joined_missing": 23
+      },
+      "industries": {
+        "snapshot": "2019-08-30",
+        "top": [
+          [
+            "official-industry-d60be8febbae1cd6",
+            5
+          ],
+          [
+            "official-industry-1858340d045a575f",
+            3
+          ],
+          [
+            "official-industry-619f4b496b333d8f",
+            3
+          ]
+        ],
+        "unknown": 0,
+        "groups": 9
+      },
+      "same_industry": {
+        "mean": 0.525,
+        "names": 20,
+        "no_industry": 0,
+        "unknown": 0.0
+      },
+      "same_industry_valued": 0.46296046720575024,
+      "overlap": {
+        "CE1": 0.05,
+        "BL1": 0.2,
+        "L4": 0.0,
+        "M1": 0.05,
+        "BX3": 0.05,
+        "OWN": 0.15
+      },
+      "spearman": 0.27043353402020304,
+      "spearman_n": 106
+    },
+    {
+      "signal_date": "2019-09-27",
+      "names": 20,
+      "bought": true,
+      "fillable": 20,
+      "members": 435,
+      "no_related": 311,
+      "no_return": 21,
+      "valued": 103,
+      "one": 48,
+      "two": 18,
+      "three": 37,
+      "values": 102,
+      "largest_tie": 2,
+      "largest_set": 1,
+      "siblings_only": 0,
+      "top_groups": 0.23300970873786409,
+      "ages": {
+        "0": 0,
+        "1": 1611,
+        "2": 42
+      },
+      "names_one": 8,
+      "groups": 12,
+      "group_most": 5,
+      "gone": {
+        "delisted": 23,
+        "delisted_missing": 18,
+        "transferred": 0,
+        "transferred_missing": 0,
+        "joined": 22,
+        "joined_missing": 21
+      },
+      "industries": {
+        "snapshot": "2019-09-27",
+        "top": [
+          [
+            "official-industry-619f4b496b333d8f",
+            6
+          ],
+          [
+            "official-industry-1858340d045a575f",
+            3
+          ],
+          [
+            "official-industry-5cb7c92a21d967ab",
+            2
+          ]
+        ],
+        "unknown": 0,
+        "groups": 11
+      },
+      "same_industry": {
+        "mean": 0.5066666666666666,
+        "names": 20,
+        "no_industry": 0,
+        "unknown": 0.0
+      },
+      "same_industry_valued": 0.47078132223763286,
+      "overlap": {
+        "CE1": 0.0,
+        "BL1": 0.0,
+        "L4": 0.0,
+        "M1": 0.05,
+        "BX3": 0.05,
+        "OWN": 0.05
+      },
+      "spearman": 0.06729412696061117,
+      "spearman_n": 102
+    },
+    {
+      "signal_date": "2019-10-31",
+      "names": 20,
+      "bought": true,
+      "fillable": 20,
+      "members": 437,
+      "no_related": 309,
+      "no_return": 24,
+      "valued": 104,
+      "one": 46,
+      "two": 18,
+      "three": 40,
+      "values": 104,
+      "largest_tie": 1,
+      "largest_set": 1,
+      "siblings_only": 0,
+      "top_groups": 0.25,
+      "ages": {
+        "0": 0,
+        "1": 1611,
+        "2": 42
+      },
+      "names_one": 9,
+      "groups": 14,
+      "group_most": 3,
+      "gone": {
+        "delisted": 18,
+        "delisted_missing": 16,
+        "transferred": 0,
+        "transferred_missing": 0,
+        "joined": 24,
+        "joined_missing": 23
+      },
+      "industries": {
+        "snapshot": "2019-10-31",
+        "top": [
+          [
+            "official-industry-d60be8febbae1cd6",
+            5
+          ],
+          [
+            "official-industry-619f4b496b333d8f",
+            4
+          ],
+          [
+            "official-industry-1858340d045a575f",
+            3
+          ]
+        ],
+        "unknown": 0,
+        "groups": 10
+      },
+      "same_industry": {
+        "mean": 0.5958333333333333,
+        "names": 20,
+        "no_industry": 0,
+        "unknown": 0.0
+      },
+      "same_industry_valued": 0.4553800366300366,
+      "overlap": {
+        "CE1": 0.05,
+        "BL1": 0.0,
+        "L4": 0.0,
+        "M1": 0.05,
+        "BX3": 0.0,
+        "OWN": 0.0
+      },
+      "spearman": 0.12938760268857355,
+      "spearman_n": 103
+    },
+    {
+      "signal_date": "2019-11-29",
+      "names": 20,
+      "bought": true,
+      "fillable": 20,
+      "members": 431,
+      "no_related": 305,
+      "no_return": 21,
+      "valued": 105,
+      "one": 47,
+      "two": 18,
+      "three": 40,
+      "values": 105,
+      "largest_tie": 1,
+      "largest_set": 1,
+      "siblings_only": 0,
+      "top_groups": 0.26666666666666666,
+      "ages": {
+        "0": 0,
+        "1": 1616,
+        "2": 42
+      },
+      "names_one": 5,
+      "groups": 12,
+      "group_most": 6,
+      "gone": {
+        "delisted": 18,
+        "delisted_missing": 15,
+        "transferred": 0,
+        "transferred_missing": 0,
+        "joined": 28,
+        "joined_missing": 26
+      },
+      "industries": {
+        "snapshot": "2019-11-29",
+        "top": [
+          [
+            "official-industry-1858340d045a575f",
+            5
+          ],
+          [
+            "official-industry-5cb7c92a21d967ab",
+            3
+          ],
+          [
+            "official-industry-619f4b496b333d8f",
+            3
+          ]
+        ],
+        "unknown": 0,
+        "groups": 10
+      },
+      "same_industry": {
+        "mean": 0.32976190476190476,
+        "names": 20,
+        "no_industry": 0,
+        "unknown": 0.0
+      },
+      "same_industry_valued": 0.4504761904761905,
+      "overlap": {
+        "CE1": 0.0,
+        "BL1": 0.2,
+        "L4": 0.1,
+        "M1": 0.0,
+        "BX3": 0.05,
+        "OWN": 0.0
+      },
+      "spearman": 0.08991291727140784,
+      "spearman_n": 105
+    },
+    {
+      "signal_date": "2019-12-31",
+      "names": 20,
+      "bought": false,
+      "fillable": null,
+      "members": 450,
+      "no_related": 326,
+      "no_return": 21,
+      "valued": 103,
+      "one": 50,
+      "two": 12,
+      "three": 41,
+      "values": 103,
+      "largest_tie": 1,
+      "largest_set": 1,
+      "siblings_only": 0,
+      "top_groups": 0.27184466019417475,
+      "ages": {
+        "0": 0,
+        "1": 1621,
+        "2": 42
+      },
+      "names_one": 11,
+      "groups": 15,
+      "group_most": 4,
+      "gone": {
+        "delisted": 19,
+        "delisted_missing": 16,
+        "transferred": 0,
+        "transferred_missing": 0,
+        "joined": 23,
+        "joined_missing": 21
+      },
+      "industries": {
+        "snapshot": "2019-12-31",
+        "top": [
+          [
+            "official-industry-619f4b496b333d8f",
+            7
+          ],
+          [
+            "official-industry-1858340d045a575f",
+            5
+          ],
+          [
+            "official-industry-427c8d2e58996415",
+            3
+          ]
+        ],
+        "unknown": 0,
+        "groups": 7
+      },
+      "same_industry": {
+        "mean": 0.74,
+        "names": 20,
+        "no_industry": 0,
+        "unknown": 0.0
+      },
+      "same_industry_valued": 0.4490522422561258,
+      "overlap": {
+        "CE1": 0.1,
+        "BL1": 0.05,
+        "L4": 0.05,
+        "M1": 0.05,
+        "BX3": 0.05,
+        "OWN": 0.1
+      },
+      "spearman": 0.08609653488979675,
+      "spearman_n": 102
+    }
+  ],
+  "gone": {
+    "2014": {
+      "events": 9,
+      "members": 4388,
+      "valued": 930,
+      "delisted": 466,
+      "delisted_missing": 390,
+      "transferred": 0,
+      "transferred_missing": 0,
+      "joined": 206,
+      "joined_missing": 188
+    },
+    "2015": {
+      "events": 12,
+      "members": 5131,
+      "valued": 1175,
+      "delisted": 500,
+      "delisted_missing": 400,
+      "transferred": 0,
+      "transferred_missing": 0,
+      "joined": 228,
+      "joined_missing": 208
+    },
+    "2016": {
+      "events": 12,
+      "members": 4589,
+      "valued": 1042,
+      "delisted": 376,
+      "delisted_missing": 297,
+      "transferred": 0,
+      "transferred_missing": 0,
+      "joined": 168,
+      "joined_missing": 148
+    },
+    "2017": {
+      "events": 12,
+      "members": 5674,
+      "valued": 1341,
+      "delisted": 443,
+      "delisted_missing": 330,
+      "transferred": 0,
+      "transferred_missing": 0,
+      "joined": 267,
+      "joined_missing": 242
+    },
+    "2018": {
+      "events": 12,
+      "members": 5293,
+      "valued": 1318,
+      "delisted": 371,
+      "delisted_missing": 260,
+      "transferred": 0,
+      "transferred_missing": 0,
+      "joined": 272,
+      "joined_missing": 243
+    },
+    "2019": {
+      "events": 12,
+      "members": 5060,
+      "valued": 1241,
+      "delisted": 237,
+      "delisted_missing": 178,
+      "transferred": 0,
+      "transferred_missing": 0,
+      "joined": 278,
+      "joined_missing": 257
+    }
+  },
+  "overlap": {
+    "CE1": {
+      "days": 69,
+      "mean": 0.05652173913043478,
+      "years": {
+        "2014": {
+          "days": 9,
+          "mean": 0.03888888888888889
+        },
+        "2015": {
+          "days": 12,
+          "mean": 0.06666666666666667
+        },
+        "2016": {
+          "days": 12,
+          "mean": 0.06666666666666667
+        },
+        "2017": {
+          "days": 12,
+          "mean": 0.05833333333333334
+        },
+        "2018": {
+          "days": 12,
+          "mean": 0.0625
+        },
+        "2019": {
+          "days": 12,
+          "mean": 0.041666666666666664
+        }
+      },
+      "apart": 0
+    },
+    "BL1": {
+      "days": 69,
+      "mean": 0.04565217391304348,
+      "years": {
+        "2014": {
+          "days": 9,
+          "mean": 0.027777777777777776
+        },
+        "2015": {
+          "days": 12,
+          "mean": 0.041666666666666664
+        },
+        "2016": {
+          "days": 12,
+          "mean": 0.0625
+        },
+        "2017": {
+          "days": 12,
+          "mean": 0.041666666666666664
+        },
+        "2018": {
+          "days": 12,
+          "mean": 0.02916666666666667
+        },
+        "2019": {
+          "days": 12,
+          "mean": 0.06666666666666667
+        }
+      },
+      "apart": 0
+    },
+    "L4": {
+      "days": 69,
+      "mean": 0.06159420289855073,
+      "years": {
+        "2014": {
+          "days": 9,
+          "mean": 0.05
+        },
+        "2015": {
+          "days": 12,
+          "mean": 0.075
+        },
+        "2016": {
+          "days": 12,
+          "mean": 0.08750000000000001
+        },
+        "2017": {
+          "days": 12,
+          "mean": 0.0625
+        },
+        "2018": {
+          "days": 12,
+          "mean": 0.06666666666666667
+        },
+        "2019": {
+          "days": 12,
+          "mean": 0.025000000000000005
+        }
+      },
+      "apart": 0
+    },
+    "M1": {
+      "days": 69,
+      "mean": 0.050724637681159424,
+      "years": {
+        "2014": {
+          "days": 9,
+          "mean": 0.011111111111111112
+        },
+        "2015": {
+          "days": 12,
+          "mean": 0.049999999999999996
+        },
+        "2016": {
+          "days": 12,
+          "mean": 0.05833333333333334
+        },
+        "2017": {
+          "days": 12,
+          "mean": 0.04583333333333334
+        },
+        "2018": {
+          "days": 12,
+          "mean": 0.08750000000000001
+        },
+        "2019": {
+          "days": 12,
+          "mean": 0.041666666666666664
+        }
+      },
+      "apart": 0
+    },
+    "BX3": {
+      "days": 69,
+      "mean": 0.07608695652173914,
+      "years": {
+        "2014": {
+          "days": 9,
+          "mean": 0.061111111111111116
+        },
+        "2015": {
+          "days": 12,
+          "mean": 0.09583333333333333
+        },
+        "2016": {
+          "days": 12,
+          "mean": 0.09583333333333333
+        },
+        "2017": {
+          "days": 12,
+          "mean": 0.075
+        },
+        "2018": {
+          "days": 12,
+          "mean": 0.08750000000000001
+        },
+        "2019": {
+          "days": 12,
+          "mean": 0.0375
+        }
+      },
+      "apart": 0
+    },
+    "OWN": {
+      "days": 69,
+      "mean": 0.05869565217391304,
+      "years": {
+        "2014": {
+          "days": 9,
+          "mean": 0.022222222222222223
+        },
+        "2015": {
+          "days": 12,
+          "mean": 0.06666666666666667
+        },
+        "2016": {
+          "days": 12,
+          "mean": 0.05416666666666667
+        },
+        "2017": {
+          "days": 12,
+          "mean": 0.09166666666666667
+        },
+        "2018": {
+          "days": 12,
+          "mean": 0.05833333333333333
+        },
+        "2019": {
+          "days": 12,
+          "mean": 0.049999999999999996
+        }
+      },
+      "apart": 0
+    }
+  },
+  "spearman": {
+    "days": 69,
+    "mean": 0.21789839791184784,
+    "years": {
+      "2014": {
+        "days": 9,
+        "mean": 0.17577500319522207
+      },
+      "2015": {
+        "days": 12,
+        "mean": 0.13779566049373856
+      },
+      "2016": {
+        "days": 12,
+        "mean": 0.2405960750369297
+      },
+      "2017": {
+        "days": 12,
+        "mean": 0.25649061801468964
+      },
+      "2018": {
+        "days": 12,
+        "mean": 0.27704218421338267
+      },
+      "2019": {
+        "days": 12,
+        "mean": 0.2091599978379679
+      }
+    }
+  },
+  "same_industry": {
+    "days": 69,
+    "mean": 0.529623015873016,
+    "years": {
+      "2014": {
+        "days": 9,
+        "mean": 0.50875
+      },
+      "2015": {
+        "days": 12,
+        "mean": 0.4789484126984127
+      },
+      "2016": {
+        "days": 12,
+        "mean": 0.5102380952380953
+      },
+      "2017": {
+        "days": 12,
+        "mean": 0.5766666666666667
+      },
+      "2018": {
+        "days": 12,
+        "mean": 0.5540575396825397
+      },
+      "2019": {
+        "days": 12,
+        "mean": 0.543859126984127
+      }
+    },
+    "unknown": 0.0
+  },
+  "seconds": {
+    "plan": 13.080168437969405,
+    "links": 0.3514370751217939,
+    "group_ret": 0.5788567126728594,
+    "CE1": 2.981347789405845,
+    "BL1": 2.1819052948849276,
+    "ret_5+turnover_60": 0.62613404012518,
+    "l4_order": 1.2847473371075466,
+    "L4": 1.2969319409457967,
+    "M1": 0.9417997551499866,
+    "BX3": 0.38098974293097854,
+    "industries": 0.3413689629524015
+  },
+  "excess": {
+    "population": {
+      "days": 1394,
+      "mean": 0.00018834920722014714,
+      "annual": 0.04746400021947708,
+      "t": 1.2736785319006398
+    },
+    "valued_population": {
+      "days": 1394,
+      "mean": 8.138682651801898e-05,
+      "annual": 0.020509480282540783,
+      "t": 0.6045667046415916
+    },
+    "taiex": {
+      "days": 1394,
+      "mean": -0.0002691852616951242,
+      "annual": -0.06783468594717129,
+      "t": -1.238367890151443
+    }
+  },
+  "absolute": {
+    "days": 1394,
+    "mean": -1.3140806951820961e-05
+  },
+  "curves": {
+    "CH1": {
+      "days": 1394,
+      "total": -0.10316408125796372,
+      "annual": -0.019490731490990454,
+      "volatility": 0.18043491721307048,
+      "max_drawdown": -0.35391457328086395,
+      "invested": 0.949936454295948,
+      "turnover": 12.160383040519621
+    },
+    "population": {
+      "days": 1394,
+      "total": -0.29674721503165,
+      "annual": -0.06165701259969292,
+      "volatility": 0.15962184179607244,
+      "max_drawdown": -0.4339654587582924,
+      "invested": 0.9508897290378434,
+      "turnover": 11.897832682719311
+    },
+    "valued_population": {
+      "days": 1394,
+      "total": -0.1770679536584786,
+      "annual": -0.03461633982042667,
+      "volatility": 0.1504183531782193,
+      "max_drawdown": -0.36179580656233457,
+      "invested": 0.949886930197952,
+      "turnover": 12.084582348693882
+    },
+    "taiex": {
+      "days": 1394,
+      "total": 0.3646387849999535,
+      "annual": 0.05781030298698675,
+      "volatility": 0.1287528451681163,
+      "max_drawdown": -0.2569687319514854,
+      "invested": 1.0,
+      "turnover": 0.0
+    }
+  },
+  "win": {
+    "bought": 1357,
+    "won": 611,
+    "rate": 0.45025792188651437,
+    "unsold": 1
+  },
+  "counts": {
+    "CH1": {
+      "bought": 1357,
+      "limit_up": 3,
+      "sale_held": 2,
+      "limit_down": 1,
+      "unsold": 1
+    },
+    "population": {
+      "bought": 29651,
+      "limit_up": 28,
+      "limit_down": 12,
+      "sale_held": 68,
+      "not_tradable": 6,
+      "unsold": 25
+    },
+    "valued_population": {
+      "bought": 6933,
+      "limit_up": 9,
+      "sale_held": 12,
+      "not_tradable": 2,
+      "limit_down": 3,
+      "unsold": 4
+    }
+  },
+  "unsold_share": 0.0007369196757553427,
+  "invested": 0.949936454295948,
+  "min_t": 2.0
+}
