@@ -331,6 +331,23 @@ def test_every_adr_failing_is_a_failed_run(db, clock):
     assert "timeout" in db.scalar(select(IngestionRun.error))
 
 
+def test_a_job_stopped_at_its_limit_keeps_the_adrs_it_has(engine, db, clock):
+    """Each ADR is committed before the next is asked (#1804 review)."""
+
+    def fetch(url):
+        if "data_id=ASX" in url:
+            raise KeyboardInterrupt
+        return finmind(url)
+
+    finmind = FinMind()
+    with pytest.raises(KeyboardInterrupt):
+        collect(db, fetch)
+    db.close()
+    with Session(engine) as other:
+        kept = set(other.scalars(select(UsAdrDaily.symbol)))
+    assert finmind.asked == ["TSM", "UMC"] and kept == {"TSM", "UMC"}
+
+
 # --- the 08:11 job -----------------------------------------------------------------------
 
 

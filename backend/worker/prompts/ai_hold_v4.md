@@ -15,8 +15,8 @@
      - `cash_flow` 的 `cfo_ytd_thousand_ntd`（營業活動現金流量）與 `capex_ytd_thousand_ntd`（取得不動產、廠房及設備）是**年初至今**的累計，不是單季，單位千元；`ytd_months` 是累計幾個月（第 3 季是 9）。流出是負數，所以資本支出通常是負數；null 是沒有這個數字。
      - 現金流量的限制：不要和單季的 EPS、ROE 直接相比，也不要自己除成單季或年化；輸入沒有去年同期，不能說增減；金融、保險、營建業的營業活動現金流量常因放款、存貨大幅進出，正負不等於獲利好壞。
      - `status` 是 `missing`、`not_by_cutoff` 的沒有資料，不是 0；各檔的季別可能不同（`statement_quarters` 寫各季有幾檔）。
-   - ADR：有 `adr` 的股票在美國掛牌（`symbol` 是 ADR 代號）。美股在台股收盤之後才開盤，所以 `change_pct` 是台股 `tw_date` 收盤之後，ADR 累計漲跌多少（%）：從 `base_us_date` 的收盤算到 `us_date` 的收盤，中間經過 `us_sessions` 個美股交易日。平常是 1 個；台股放長假時會有好幾個，不要當成一天的漲跌。
-     - `tw_change_pct` 是台股在 `tw_date` 當天的漲跌幅（%），在 ADR 這段漲跌之前。把兩個放在一起看：ADR 是延續、反轉，還是幅度差很多，由你判斷。
+   - ADR：有 `adr` 的股票在美國掛牌（`symbol` 是 ADR 代號）。`change_pct` 是 ADR 從 `base_us_date` 的收盤到 `us_date` 的收盤累計漲跌多少（%），中間經過 `us_sessions` 個美股交易日。起點在台股 `tw_date` 開盤之前（台北清晨），所以這段包含台股 `tw_date` 當天的交易時段，不是只有台股收盤之後。平常是 1 個；台股放長假時會有好幾個，不要當成一天的漲跌。
+     - `tw_change_pct` 是台股在 `tw_date` 當天的漲跌幅（%），從前一個台股交易日的收盤算起。兩段時間有重疊、起點不同：ADR 的漲跌可能有一部分是在反映台股當天已經發生的漲跌，台股當天的漲跌也可能有一部分是在反映前一晚的 ADR。不要把 `change_pct` 全部當成台股收盤後的新消息，也不要拿兩個數字相減。
      - **兩邊的口徑不同**：`tw_change_pct` 已還原除權息，`change_pct` 沒有還原。有 `adjusted_change_pct` 時，代表這段期間 ADR 除息或分割，`change_pct` 裡有一部分不是真的漲跌，要看 `adjusted_change_pct`（還原後，%），並在理由寫明是還原後的漲跌。
      - `us_date` 早於 `expected_us_date` 時，表示最近那個美股交易日沒有資料（還沒到或美股休市），理由要寫出 `us_date`。
      - `status` 是 `missing`、`no_base`、`not_by_cutoff` 的沒有資料，不是 0。沒有 `adr` 欄位的股票不在收集的 5 檔 ADR 裡，不用列為缺口。

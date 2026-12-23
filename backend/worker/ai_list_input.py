@@ -38,7 +38,7 @@ securities lending; #1223 Q5 A, Q6 A).  Nothing is filled in for a missing value
 The challengers read a copy with more: ``with_activity`` (#1619: valuation,
 securities lending, day trading) and, for the second ones, ``with_statements`` on
 top of it (#1741: ``quarterly_statements``) and, for the third, ``with_adr`` on top
-of both (#1792: the US-listed ADR's move since the list date's Taiwan close).
+of both (#1792: the US-listed ADR's move since the US close before the list date).
 
 The previous AI list is not given (#1142 2/4 Q2-1 A): each day is read on its own.
 """
@@ -1001,10 +1001,11 @@ def adr_object(
     session_date: date,
     cutoff_at: datetime,
 ) -> dict[str, Any]:
-    """ADR's move since the Taiwan close of LIST_DATE, in percent (#1792 decision
-    7974102230): the US sessions dated LIST_DATE or later all trade after that close,
-    so the base is the last US close before LIST_DATE and the move runs to the latest
-    session seen by CUTOFF_AT, one session on a usual day, several after a closure.
+    """ADR's move from the last US close before LIST_DATE to the latest session seen by
+    CUTOFF_AT, in percent (#1792 decision 7974102230): one session on a usual day,
+    several after a closure.  The base is early in the Taipei morning of LIST_DATE,
+    before Taiwan opens, so the move covers Taiwan's session of LIST_DATE too and
+    overlaps ``tw_change_pct``; it is not only what came after the Taiwan close.
     PRICE is the stock's own ``price`` object of LIST_DATE."""
 
     expected = expected_session(session_date)

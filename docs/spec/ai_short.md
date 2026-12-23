@@ -1,4 +1,4 @@
-<!-- owns: ai_short_v1、ai_short_v2、ai_short_v3 的短線差異、AI 短線名單的輸入、同題材的記錄、horizon_end -->
+<!-- owns: ai_short_v1、ai_short_v2、ai_short_v3、ai_short_v4 的短線差異、AI 短線名單的輸入、同題材的記錄、horizon_end -->
 # AI 短線名單（ai_short_v1）
 
 AI 短線名單：每個交易日 D 08:21（台北），從[短線池](short_pool.md)挑最多 5 檔、排名次，每檔給判讀方式、理由、進場區、停損、目標與有效期，程式核對後存檔，存了不改。看 1～5 個交易日（D 是第 1 天），第 5 個交易日收盤到期。名單與價位是 **AI 推論，未經驗證**，不是下單指示；「到期」是對答案的時間出場，不是出場指示。

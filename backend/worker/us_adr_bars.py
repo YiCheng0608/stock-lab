@@ -28,7 +28,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from functools import partial
-from typing import Any, Callable, Iterable
+from typing import Any, Callable, Iterable, Iterator
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -217,20 +217,19 @@ def _fetch(
     session: date,
     fetch: Callable[[str], Any],
     late: Callable[[], bool],
-) -> list[_Fetched]:
-    """GET and parse each ADR, no database access; after a refusal (401/402/403)
-    or once LATE, the rest is not asked."""
+) -> Iterator[_Fetched]:
+    """GET and parse each ADR as the caller takes it, no database access; after a
+    refusal (401/402/403) or once LATE, the rest is not asked."""
 
     start, end = request_window(session)
-    out: list[_Fetched] = []
     stop: str | None = None
     for adr in adrs:
         item = _Fetched(adr, us.request_url(adr, start, end))
-        out.append(item)
         if stop is None and late():
             stop = f"past {LAST_REQUEST:%H:%M}"
         if stop is not None:
             item.error = f"not asked: {stop}"
+            yield item
             continue
         item.asked = True
         try:
@@ -239,6 +238,7 @@ def _fetch(
             item.error = exc
             if isinstance(exc, us.FinMindRefused):
                 stop = str(exc)
+            yield item
             continue
         try:
             item.bars = parse_bars(payload, adr, start=start, end=end)
@@ -252,7 +252,7 @@ def _fetch(
             {"dataset": us.DATASET, "data_id": adr.symbol, "answer": payload},
             item.bars[-1].trading_date.isoformat() if item.bars else None,
         )
-    return out
+        yield item
 
 
 def _error_text(error: Exception | str | None) -> str:
@@ -305,7 +305,8 @@ def collect_us_adrs(
     Only an ADR without the session SESSION expects (``us.expected_session``) is
     asked, unless FORCE.  ``already_complete`` asks nothing; ``success`` when every
     ADR asked has that session now, ``failed`` when every one failed, else
-    ``partial``.  Each ADR is its own savepoint."""
+    ``partial``.  Each ADR is written and committed before the next is asked, so a
+    job stopped at its time limit keeps those it has."""
 
     from app.models import IngestionRun
 
@@ -350,13 +351,14 @@ def collect_us_adrs(
         if not wanted:
             return finish("already_complete")
         db.commit()  # only reads: end the transaction before the HTTP calls
-        fetched = _fetch(wanted, session, fetch, late)
+        requests = 0
         adrs: dict[str, dict[str, Any]] = {
             adr.symbol: {"status": "already_complete", "expected": expected.isoformat()}
             for adr in ADRS
             if adr not in wanted
         }
-        for item in fetched:
+        for item in _fetch(wanted, session, fetch, late):
+            requests += item.asked
             try:
                 with db.begin_nested():
                     entry = _write(db, run, item, expected, _upsert_raw_payload)
@@ -367,6 +369,7 @@ def collect_us_adrs(
                     "error": _error_text(exc),
                 }
             adrs[item.adr.symbol] = entry
+            db.commit()  # and no transaction during the next HTTP call
         asked = [adrs[adr.symbol] for adr in wanted]
         states = {entry["status"] for entry in asked}
         status = (
@@ -380,7 +383,7 @@ def collect_us_adrs(
             run.error = "; ".join(entry["error"] for entry in asked)[:2000]
         return finish(
             status,
-            requests=sum(1 for item in fetched if item.asked),
+            requests=requests,
             records=sum(
                 entry["counts"]["inserted"] + entry["counts"]["revised"]
                 for entry in asked

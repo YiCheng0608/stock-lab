@@ -1,6 +1,6 @@
 """The third challengers ``ai_hold_v4`` and ``ai_short_v4`` (#1792): v3's input with the
-US-listed ADR's move since the list date's Taiwan close, read last in the run, and only
-when a candidate has an ADR with data.
+US-listed ADR's move since the last US close before the list date, read last in the
+run, and only when a candidate has an ADR with data.
 
 The DB is test_ai_challenger's (D = Tuesday 2026-11-24, L = Monday 2026-11-23, the
 cutoff D 08:15; 2330, 2412 and 3711 are candidates with an ADR), so the expected US
@@ -50,9 +50,16 @@ from test_premarket_ai import (
     linux_only,
     tpe,
 )
+from test_quant_review import BEFORE_OPEN, _hold_pool, _tiers
 
 from app.models import AiListPick, UsAdrDaily
-from worker import ai_list, ai_list_input, ai_list_reading, ai_short_input, ai_short_reading
+from worker import (
+    ai_list,
+    ai_list_input,
+    ai_list_reading,
+    ai_short_input,
+    ai_short_reading,
+)
 from worker import quant_review
 
 HOLD_V4 = "ai_hold_v4"
@@ -129,7 +136,7 @@ def adr_gaps(shot):
 # --- the input ------------------------------------------------------------------------
 
 
-def test_the_move_since_the_taiwan_close(db, world):
+def test_the_move_since_the_us_close_before_the_list_date(db, world):
     usual(db)
     shot = with_all(db)
     item = _item(shot, "2330")
@@ -331,11 +338,16 @@ def _versions(db):
 @linux_only
 def test_v4_is_read_last_after_the_review(hold_env, monkeypatch):
     monkeypatch.setattr(quant_review, "ENABLED", True)
+    monkeypatch.setattr(ai_list_reading, "utcnow", lambda: BEFORE_OPEN)
+    _hold_pool(hold_env)
     usual(hold_env.db)
     cli = FakeCli(ok, ok, ok, ok, ok)
     code, _ = hold_job(hold_env, cli)
-    assert code == 0
-    assert _versions(hold_env.db)[-1] == ("challenger", HOLD_V4, "done")
+    assert code == 0 and len(cli.prompts) == 5
+    assert _versions(hold_env.db)[-2:] == [
+        ("quant_review", "ai_hold_v1", "done"),
+        ("challenger", HOLD_V4, "done"),
+    ]
     log = _log(hold_env)
     assert log.index("--- quant_review ") < log.index(
         f"--- challenger input prompt_version={HOLD_V4} "
@@ -435,8 +447,14 @@ def test_v4_failing_leaves_every_row_before_it(
     starts, and their rows and picks are the same after it failed."""
 
     monkeypatch.setattr(quant_review, "ENABLED", True)
+    monkeypatch.setattr(ai_list_reading, "utcnow", lambda: BEFORE_OPEN)
     env = request.getfixturevalue(f"{kind}_env")
     run, prefix = (hold_job, "ai-list") if kind == "hold" else (short_job, "ai-short")
+    # The evening pool the review reads, with 2330 (the one ``ok`` picks) in tier 5.
+    if kind == "hold":
+        _hold_pool(env)
+    else:
+        _tiers(env.db, env.world.short_run, {env.world.listed[0].id: 5})
     usual(env.db)
 
     def rows(roles_before=None):

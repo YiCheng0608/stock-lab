@@ -263,7 +263,7 @@ holder="$scheduler"
 [ -n "$holder" ] || holder="$(service scheduler "")"
 
 # --- the morning window (#1618), before the locks and the build -----------------------------
-# morning REFUSE: on a Taipei trading day between 08:15 and 08:50 refuse with REFUSE (refuse,
+# morning REFUSE: on a Taipei trading day between 08:10 and 08:50 refuse with REFUSE (refuse,
 # or refuse_built after the build: then the checkout is on the tag, and any failure here goes
 # through REFUSE too, never die). The holder's answer is kept for the day; it gets
 # DEPLOY_LOCK_WAIT seconds, as the locks do, and no answer in time counts as a trading day.
