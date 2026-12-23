@@ -296,6 +296,18 @@ def test_a_version_1_line_without_ver_is_unknown():
 # --- the job ----------------------------------------------------------------------------------------------------------
 
 
+def test_version_2_and_3_lines_of_a_day_are_summed_together():
+    """#1794 adds proc_cpu_ms and proc_majflt; the day of the deploy has both kinds of line."""
+    old = [line(utc(DAY, 10, i), total=100.0) for i in range(20)]
+    new = [
+        {**line(utc(DAY, 11, i), total=200.0), "v": 3, "proc_cpu_ms": 9.5, "proc_majflt": 4}
+        for i in range(20)
+    ]  # fmt: skip
+    (row,) = perf_trend.rollup_rows(old + new, [], DAY)
+    assert (row["samples"], row["ok"]) == (40, 40)
+    assert row["total_median_ms"] == 150.0 and row["total_p95_ms"] == 200.0
+
+
 def test_a_day_is_replaced_as_a_whole_and_torn_lines_are_skipped(session, tmp_path):
     logs = tmp_path / "perf"
     write_log(

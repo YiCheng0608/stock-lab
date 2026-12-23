@@ -54,7 +54,10 @@ empty directory; the model is ``sonnet``.  docs/spec/ai_list.md is the contract.
   ROE and year-to-date cash flow (``statement_inputs``,
   ``ai_list_input.with_statements``).  CHALLENGER_VERSIONS (and
   ``ai_short_reading.CHALLENGER_VERSIONS``) are read after the champion in the same
-  run, in that order; an empty tuple reads none.
+  run, in that order; an empty tuple reads none.  ``ai_hold_v4`` and ``ai_short_v4``
+  (#1792) are v3 with the ADRs (``adr_inputs``, ``ai_list_input.with_adr``), the
+  LATE_CHALLENGER_VERSIONS: read last, after the quant plus AI review, so they take
+  no time from the comparisons already running.
 """
 
 from __future__ import annotations
@@ -116,9 +119,14 @@ SHORT_V2 = "ai_short_v2"
 # (``ai_list_input.with_statements``); against v2 they show what those add.
 HOLD_V3 = "ai_hold_v3"
 SHORT_V3 = "ai_short_v3"
+# The third challengers (#1792): v3 with the ADRs (``ai_list_input.with_adr``).
+HOLD_V4 = "ai_hold_v4"
+SHORT_V4 = "ai_short_v4"
 PROMPT_VERSION = HOLD_V1
 # In the order they run; empty runs no challenger.
 CHALLENGER_VERSIONS: tuple[str, ...] = (HOLD_V2, HOLD_V3)
+# After the quant plus AI review (#1686); empty runs none.
+LATE_CHALLENGER_VERSIONS: tuple[str, ...] = (HOLD_V4,)
 PROMPT_DIR = Path(__file__).with_name("prompts")
 # Pinned hashes of the prompt texts (LF line endings).
 PROMPTS = {
@@ -129,6 +137,8 @@ PROMPTS = {
     SHORT_V2: "c61ebb7f8f6a6491c045b23750755e5c1f3bacf0b523e27c12a9fd0868b7e0fb",
     HOLD_V3: "1c150f7abc259c9ac1e54618af0df5466b2c7bc5ed5f04bf0c474c6c4e7aaf59",
     SHORT_V3: "ff7325f4ef1a868f0b6d8d7e865deadb97f350fad72c225967fe2c3b1f2e98dd",
+    HOLD_V4: "a0f6d45e225b890a41bd1f668cebc900dd0e6f023871f9769275d623260ab143",
+    SHORT_V4: "8b8311f418dcae0ff49b3c783ce4596cd81fe7ba5977a965ee2bc43090540aae",
 }
 HOLD = "hold"
 SHORT = "short"
@@ -349,6 +359,8 @@ class Profile:
     activity_inputs: bool = False
     # The quarterly statements' ROE and cash flow (#1741).
     statement_inputs: bool = False
+    # The US-listed ADRs (#1792).
+    adr_inputs: bool = False
 
     @property
     def schema_sha256(self) -> str:
@@ -414,6 +426,11 @@ PROFILES = {
 PROFILES |= {
     v3: replace(PROFILES[v2], version=v3, statement_inputs=True)
     for v2, v3 in ((HOLD_V2, HOLD_V3), (SHORT_V2, SHORT_V3))
+}
+# The third challengers (#1792): v3's checks, its input with_adr.
+PROFILES |= {
+    v4: replace(PROFILES[v3], version=v4, adr_inputs=True)
+    for v3, v4 in ((HOLD_V3, HOLD_V4), (SHORT_V3, SHORT_V4))
 }
 
 

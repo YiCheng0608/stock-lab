@@ -12,6 +12,10 @@ times, the SQL count and time, the cache field, the program version and a correl
 ``X-Request-Id`` (nginx's random ``$request_id``) when it is 32 lowercase hex digits, else a fresh random one; it says
 nothing about who asked. No query string, header, body, account, holding or setting is read into a line.
 
+``proc_cpu_ms`` and ``proc_majflt`` say why a page was slow (#1794): the CPU time and the major page faults (memory read
+back from disk) of the whole api process between the request's start and end. Requests sent together share them, so
+they are not one request's own.
+
 The SQL listeners count the statements a request's own context sends (a ``ContextVar`` that the threadpool running sync
 handlers and dependencies copies), so the scheduler or another request on the same engine is not counted.
 """
@@ -30,6 +34,11 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+try:
+    import resource
+except ImportError:  # Windows, where only the tests run
+    resource = None
+
 from sqlalchemy import event
 from sqlalchemy.engine import Engine
 
@@ -37,8 +46,8 @@ REQUEST_ID_HEADER = b"x-request-id"
 REQUEST_ID = re.compile(r"[0-9a-f]{32}")
 UNMATCHED_ROUTE = "(unmatched)"
 LOG_KIND = "api_timing"
-# 2 (#1668): ``ver``, the program version.
-LOG_VERSION = 2
+# 2 (#1668): ``ver``, the program version. 3 (#1794): ``proc_cpu_ms``, ``proc_majflt``.
+LOG_VERSION = 3
 # Where the lines are kept for the trend: <data>/logs/perf (app.perf_trend reads, the perf-rollup job deletes).
 PERF_LOG_SUBDIR = ("logs", "perf")
 API_LOG_PREFIX = "api-"
@@ -54,6 +63,12 @@ class RequestTiming:
     sql_seconds: float = 0.0
     # None until a later task's cache says hit (True) or miss (False) (#1663～#1666).
     cache: bool | None = None
+
+
+def process_usage() -> tuple[float, int | None]:
+    """(CPU seconds, major page faults) of this process so far; the faults are None where the system does not say."""
+    faults = resource.getrusage(resource.RUSAGE_SELF).ru_majflt if resource else None
+    return time.process_time(), faults
 
 
 _current: ContextVar[RequestTiming | None] = ContextVar(
@@ -236,6 +251,8 @@ def record_line(
     ttfb,
     total,
     timing: RequestTiming,
+    proc_cpu: float | None = None,
+    proc_majflt: int | None = None,
     now=None,
     version: str = "dev",
 ) -> str:
@@ -256,6 +273,8 @@ def record_line(
             "total_ms": _ms(total),
             "sql_count": timing.sql_count,
             "sql_ms": _ms(timing.sql_seconds),
+            "proc_cpu_ms": _ms(proc_cpu),
+            "proc_majflt": proc_majflt,
             "cache": timing.cache,
             "ver": version,
         },
@@ -281,6 +300,7 @@ class PerfTiming:
             return
         scope[TIMED_SCOPE_KEY] = True
         started = time.perf_counter()
+        cpu_before, faults_before = process_usage()
         rid = request_id(scope.get("headers") or ())
         timing = RequestTiming()
         state = {"status": None, "ttfb": None, "done": None, "disconnected": False}
@@ -326,6 +346,7 @@ class PerfTiming:
                 status = 500
             if outcome == "ok" and isinstance(status, int) and status >= 500:
                 outcome = "error"
+            cpu_after, faults_after = process_usage()
             try:
                 self.emit(
                     record_line(
@@ -337,6 +358,10 @@ class PerfTiming:
                         ttfb=state["ttfb"],
                         total=total,
                         timing=timing,
+                        proc_cpu=cpu_after - cpu_before,
+                        proc_majflt=None
+                        if faults_after is None or faults_before is None
+                        else faults_after - faults_before,
                         version=self.version,
                     )
                 )

@@ -10,7 +10,8 @@ defaults 8080 and 8000 and whatever stock-lab-web-1 / stock-lab-api-1 publish, r
              ETag). With --overlap-command the same rounds are repeated while that command (a read load on the
              same DB copy) runs. Writes samples.jsonl, summary.json and summary.md to --out; besides each request,
              each page of requests.json's ``pages`` gets its readable time (#1666 AC-4: the slowest of the page's
-             requests in the same round and visit). Like regress, it checks the host before and after every round
+             requests in the same round and visit). Then, after --cold-command again and --idle-command, the requests
+             of ``parallel_page`` are sent all at once, as a browser does (#1794: visit "parallel"). Like regress, it checks the host before and after every round
              (#1730): other containers running (production's services, --project's own and, in the overlap rounds,
              --overlap-container aside) are waited for, a round that ends under load is measured again, and past
              --load-wait minutes it exits 5 without a summary.
@@ -22,8 +23,8 @@ defaults 8080 and 8000 and whatever stock-lab-web-1 / stock-lab-api-1 publish, r
              samples not judged).
              Exit 1 regressed, 3 nothing could be judged, 0 otherwise. Report only: it never stops a deploy.
   regress    The pre-deploy check (#1668): extracts the baseline and the candidate git ref (git archive), builds their
-             api and web in a test project on the project's DB copy and runs the first and revisit rounds without
-             overlap, then `compare`. When both refs have the same migration head the two versions take turns in
+             api and web in a test project on the project's DB copy and runs the first, revisit and parallel visits
+             without overlap (the parallel page after tools/perf/idle.py), then `compare`. When both refs have the same migration head the two versions take turns in
              blocks of 5 rounds (ABBA, #1699), else the baseline's rounds come first. Before and after every round
              it checks that no other container runs (production's services and its own project aside), waits up to
              --load-wait minutes, else exits 5. Writes regress-<candidate>.json.
@@ -40,13 +41,16 @@ import argparse
 import http.client
 import json
 import os
+import shlex
 import statistics
 import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.parse
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -58,6 +62,10 @@ from app import perf_compare  # noqa: E402
 
 DEFAULT_REQUESTS = HERE / "requests.json"
 VISITS = ("first", "revisit")
+# #1794: the requests of requests.json's ``parallel_page`` sent at once, as a browser opening the page does.
+PARALLEL = "parallel"
+ALL_VISITS = (*VISITS, PARALLEL)
+VISIT_LABEL = {"first": "首次", "revisit": "回訪", PARALLEL: "整頁並行"}
 OVERLAPS = ("no", "yes")
 # The production project's published ports (docker-compose.yml defaults) and the containers they are read from:
 # ``run`` refuses a --base-url on any of them (母單 #1661 共通規則 1: no benchmark against production).
@@ -105,6 +113,23 @@ def load_pages(path):
                 "%s: page %s must name requests of the list" % (path, page)
             )
     return pages
+
+
+def load_parallel_page(path):
+    """The page whose requests are also sent all at once (#1794), or None (a file without ``parallel_page``)."""
+    page = _request_file(path).get("parallel_page")
+    if page is not None and page not in load_pages(path):
+        raise SystemExit("%s: parallel_page %r is not one of pages" % (path, page))
+    return page
+
+
+def parallel_requests(requests, pages, page):
+    """The page's requests in its own order; none when ``--only`` left one of them out."""
+    by_name = {item["name"]: item for item in requests}
+    members = pages.get(page) or []
+    if not all(name in by_name for name in members):
+        return []
+    return [by_name[name] for name in members]
 
 
 def fetch(base, path, timeout, headers=None):
@@ -158,7 +183,7 @@ def shell(command):
 def summarize_samples(samples, requests):
     rows = []
     for overlap in OVERLAPS:
-        for visit in VISITS:
+        for visit in ALL_VISITS:
             for item in requests:
                 group = [
                     s
@@ -193,7 +218,7 @@ def summarize_pages(samples, pages):
     """
     rows = []
     for overlap in OVERLAPS:
-        for visit in VISITS:
+        for visit in ALL_VISITS:
             for page, members in pages.items():
                 rounds = {}
                 for s in samples:
@@ -246,7 +271,7 @@ def page_markdown(rows):
             "| %s | %s | %s | %d | %d | %s | %s | %d/%d | %d/%d |"
             % (
                 "重疊" if r["overlap"] == "yes" else "不重疊",
-                "首次" if r["visit"] == "first" else "回訪",
+                VISIT_LABEL[r["visit"]],
                 r["page"],
                 r["requests"],
                 r["n"],
@@ -272,7 +297,7 @@ def markdown(rows, header_lines):
             "| %s | %s | %s | %d | %s | %s | %s | %s | %d/%d | %d/%d |"
             % (
                 "重疊" if r["overlap"] == "yes" else "不重疊",
-                "首次" if r["visit"] == "first" else "回訪",
+                VISIT_LABEL[r["visit"]],
                 r["name"],
                 r["n"],
                 r["total_ms"]["median"],
@@ -352,6 +377,43 @@ def measure_round(base_url, requests, round_no, overlap, visits, opts):
     return samples
 
 
+def measure_parallel(base_url, requests, round_no, overlap, opts):
+    """One page opened by a browser (#1794): --cold-command, the ready path, --idle-command, then REQUESTS at once.
+
+    Each request has its own thread and connection, released together; its total therefore includes what it waited for
+    the others. OPTS is measure_round's plus ``idle_command`` (what makes the api look left alone for a while, e.g.
+    tools/perf/idle.py; it runs last because the restart and the ready checks read files of their own).
+    """
+    if opts.cold_command:
+        shell(opts.cold_command)
+    wait_ready(base_url, opts.ready_path, opts.ready_timeout)
+    if opts.idle_command:
+        shell(opts.idle_command)
+    barrier = threading.Barrier(len(requests))
+
+    def send(item):
+        barrier.wait()
+        return fetch(base_url, item["path"], opts.timeout)
+
+    with ThreadPoolExecutor(max_workers=len(requests)) as pool:
+        samples = list(pool.map(send, requests))
+    for item, sample in zip(requests, samples):
+        sample.pop("etag", None)
+        sample.update(overlap=overlap, visit=PARALLEL, round=round_no, name=item["name"])  # fmt: skip
+    return samples
+
+
+def measure_visits(base_url, requests, together, round_no, overlap, visits, opts):
+    """A round's serial visits, then the parallel page (TOGETHER, its requests; empty: none), each from its own cold."""
+    samples = []
+    serial = [visit for visit in visits if visit in VISITS]
+    if serial:
+        samples += measure_round(base_url, requests, round_no, overlap, serial, opts)
+    if PARALLEL in visits and together:
+        samples += measure_parallel(base_url, together, round_no, overlap, opts)
+    return samples
+
+
 def write_run_files(out, samples, requests, pages, meta, header, load=None):
     """summary.json and summary.md of one benchmark (samples.jsonl is the caller's); returns the summary.
 
@@ -384,6 +446,13 @@ def run_header(
     return header
 
 
+def parallel_line(page, idle_command):
+    return "- 整頁並行：`%s` 的請求同時送，送出前：`%s`" % (
+        page,
+        idle_command or "（無）",
+    )
+
+
 def run(args, ports=None, gate=None):
     refusal = project_refusal(args.project) or production_refusal(
         args.base_url, production_ports() if ports is None else ports
@@ -400,8 +469,14 @@ def run(args, ports=None, gate=None):
             raise SystemExit("--only matched no request name")
     overlaps = args.overlap.split(",")
     visits = args.visits.split(",")
-    if not set(overlaps) <= set(OVERLAPS) or not set(visits) <= set(VISITS):
-        raise SystemExit("--overlap takes no,yes; --visits takes first,revisit")
+    if not set(overlaps) <= set(OVERLAPS) or not set(visits) <= set(ALL_VISITS):
+        raise SystemExit(
+            "--overlap takes no,yes; --visits takes first,revisit,parallel"
+        )
+    parallel_page = load_parallel_page(args.requests)
+    together = parallel_requests(requests, pages, parallel_page)
+    if visits == [PARALLEL] and not together:
+        raise SystemExit("--visits parallel needs every request of the parallel_page")
     if "yes" in overlaps and not args.overlap_command:
         raise SystemExit("--overlap yes needs --overlap-command")
     gate = gate or LoadGate(args.project, args.load_wait * 60.0)
@@ -440,9 +515,10 @@ def run(args, ports=None, gate=None):
                     discarded = False
                     while True:
                         gate.before(overlap, round_no, discarded)
-                        kept = measure_round(
-                            args.base_url, requests, round_no, overlap, visits, args
-                        )
+                        kept = measure_visits(
+                            args.base_url, requests, together, round_no, overlap,
+                            visits, args,
+                        )  # fmt: skip
                         if gate.after(overlap, round_no):
                             break
                         discarded = True
@@ -470,6 +546,8 @@ def run(args, ports=None, gate=None):
         "project": args.project,
         "rounds": args.rounds,
         "cold_command": args.cold_command,
+        "idle_command": args.idle_command,
+        "parallel_page": parallel_page,
         "overlap_command": args.overlap_command,
         "note": args.note,
         "started_at": started_at,
@@ -481,6 +559,8 @@ def run(args, ports=None, gate=None):
         args.base_url, args.rounds, args.cold_command, args.overlap_command,
         started_at, finished_at, args.note,
     )  # fmt: skip
+    if together and PARALLEL in visits:
+        header.append(parallel_line(parallel_page, args.idle_command))
     load = gate.record()
     header.append(load_line(load))
     summary, md = write_run_files(
@@ -712,7 +792,7 @@ def compare_markdown(result, baseline_label, candidate_label, header_lines=()):
                 % (
                     kind,
                     "重疊" if r["overlap"] == "yes" else "不重疊",
-                    "首次" if r["visit"] == "first" else "回訪",
+                    VISIT_LABEL[r["visit"]],
                     r[label],
                     before.get("median", "-"),
                     after.get("median", "-"),
@@ -1093,6 +1173,14 @@ def regress(args, ports=None, runner=None, gate=None):
     return _regress_result(args, out, summaries, labels, order, gate.record())
 
 
+def idle_command(project):
+    """tools/perf/idle.py of this checkout run in PROJECT's api container (over stdin: the older ref may lack it)."""
+    return "docker exec -i %s-api-1 python - < %s" % (
+        project,
+        shlex.quote(str(HERE / "idle.py")),
+    )
+
+
 class _Side:
     """One ref of the check: its extracted source, compose env and samples."""
 
@@ -1105,6 +1193,8 @@ class _Side:
             os.environ,
             STOCK_GIT_HEAD=self.sha,
             STOCK_PERF_TIMING="on",
+            # Else a round's last requests may find answers computed ahead, and a slower computation goes unseen (#1794).
+            STOCK_HOME_PREWARM="off",
             WEB_PORT=str(args.web_port),
             API_PORT=str(args.api_port),
             STOCK_RELEASE_TAG=REGRESS_TAGS[name],
@@ -1124,6 +1214,8 @@ def _regress_sides(args, work, out, ports, runner, gate):
         requests = [item for item in requests if item["name"] in wanted]
         if not requests:
             raise SystemExit("--only matched no request name")
+    parallel_page = load_parallel_page(args.requests)
+    together = parallel_requests(requests, pages, parallel_page)
     sides = {
         name: _Side(name, getattr(args, name), args, work)
         for name in ("baseline", "candidate")
@@ -1143,6 +1235,7 @@ def _regress_sides(args, work, out, ports, runner, gate):
     base_url = "http://127.0.0.1:%d" % args.web_port
     opts = argparse.Namespace(
         cold_command="docker restart %s-api-1 >/dev/null" % args.project,
+        idle_command=idle_command(args.project),
         ready_path="/api/health",
         ready_timeout=args.ready_timeout,
         timeout=args.timeout,
@@ -1159,8 +1252,8 @@ def _regress_sides(args, work, out, ports, runner, gate):
             discarded = False
             while True:
                 gate.before(side.name, side.rounds, discarded)
-                samples = measure_round(
-                    base_url, requests, side.rounds, "no", VISITS, opts
+                samples = measure_visits(
+                    base_url, requests, together, side.rounds, "no", ALL_VISITS, opts
                 )
                 if gate.after(side.name, side.rounds):
                     break
@@ -1223,11 +1316,14 @@ def _regress_sides(args, work, out, ports, runner, gate):
         )
         meta = {
             "base_url": base_url, "rounds": args.rounds, "cold_command": opts.cold_command,
+            "idle_command": opts.idle_command, "parallel_page": parallel_page,
             "overlap_command": None, "note": note, "started_at": side.started_at,
             "finished_at": finished_at, "requests": requests, "pages": pages,
         }  # fmt: skip
         header = run_header(base_url, args.rounds, opts.cold_command, None,
                             side.started_at, finished_at, note)  # fmt: skip
+        if together:
+            header.append(parallel_line(parallel_page, opts.idle_command))
         summaries[name], _ = write_run_files(
             side_out, side.samples, requests, pages, meta, header
         )
@@ -1358,9 +1454,16 @@ def main(argv=None):
     p.add_argument("--requests", default=str(DEFAULT_REQUESTS))
     p.add_argument("--only", help="comma-separated request names")
     p.add_argument("--rounds", type=int, default=30)
-    p.add_argument("--visits", default="first,revisit")
+    p.add_argument("--visits", default=",".join(ALL_VISITS))
     p.add_argument("--overlap", default="no,yes")
-    p.add_argument("--cold-command", help="shell command before each round")
+    p.add_argument(
+        "--cold-command",
+        help="shell command before each round's serial visits, and again before its parallel page",
+    )
+    p.add_argument(
+        "--idle-command",
+        help="shell command right before the parallel page's requests (tools/perf/idle.py)",
+    )
     p.add_argument(
         "--overlap-command", help="shell command run during the overlap rounds"
     )

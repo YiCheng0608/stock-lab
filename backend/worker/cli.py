@@ -168,7 +168,7 @@ DAILY_EXIT_CODES = {
     "non_trading_unconfirmed": 0,
     "partial": 2,
 }
-# index-bars us-collect (#568): a skip and a run that found D − 1 stored are no failure.
+# index-bars us-collect (#568) and adr-collect (#1792): a skip and a run that found D − 1 stored are no failure.
 US_COLLECT_EXIT_CODES = {
     "success": 0,
     "already_complete": 0,
@@ -2113,6 +2113,26 @@ def main() -> None:
         "--trigger", choices=("scheduler", "manual"), default="manual"
     )
     index_bars_us_parser.add_argument("--skip-reason", help=argparse.SUPPRESS)
+    index_bars_adr_parser = index_bars_subparsers.add_parser(
+        "adr-collect",
+        help=(
+            "5 檔台股 ADR（TSM、UMC、ASX、CHT、IMOS）抓到台北前一天，存進 us_adr_daily："
+            "還沒有那天的每檔 1 個 FinMind 請求，往前 30 天（#1792）"
+        ),
+    )
+    index_bars_adr_parser.add_argument(
+        "--date", help="台北日期 YYYY-MM-DD，抓到它的前一天；預設今天（台北）"
+    )
+    index_bars_adr_parser.add_argument(
+        "--force", action="store_true", help="已存到前一個平日的也照樣請求"
+    )
+    index_bars_adr_parser.add_argument(
+        "--trigger",
+        choices=("scheduler", "manual"),
+        default="manual",
+        help="scheduler 在當天台北 08:14 起不再送請求（預設 manual）",
+    )
+    index_bars_adr_parser.add_argument("--skip-reason", help=argparse.SUPPRESS)
     index_bars_futures_parser = index_bars_subparsers.add_parser(
         "futures-history",
         help="台指期近月從期交所網站 futDataDown 回補 DB 沒有的日子（不含今天）：每月 1 個請求、間隔 3 秒（#563、#586）",
@@ -3080,6 +3100,15 @@ def _run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> N
             trigger=args.trigger,
             skip_reason=args.skip_reason,
         )
+    elif args.command == "index-bars" and args.index_bars_command == "adr-collect":
+        from .us_adr_bars import run_adr_collect
+
+        result = run_adr_collect(
+            session=date.fromisoformat(args.date) if args.date else None,
+            force=args.force,
+            trigger=args.trigger,
+            skip_reason=args.skip_reason,
+        )
     elif args.command == "index-bars" and args.index_bars_command == "futures-history":
         result = run_futures_history(args.from_month, args.to_month, force=args.force)
     elif args.command == "index-bars" and args.index_bars_command == "futures-collect":
@@ -3195,7 +3224,10 @@ def _run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> N
         and result.get("status") != "success"
     ):
         raise SystemExit(2 if result.get("status") == "partial" else 1)
-    if args.command == "index-bars" and args.index_bars_command == "us-collect":
+    if args.command == "index-bars" and args.index_bars_command in (
+        "us-collect",
+        "adr-collect",
+    ):
         sys.exit(US_COLLECT_EXIT_CODES.get(str(result.get("status")), 1))
     if args.command == "quarterly-statements":
         sys.exit(QUARTERLY_STATEMENTS_EXIT_CODES.get(str(result.get("status")), 1))

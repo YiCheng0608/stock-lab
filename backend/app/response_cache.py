@@ -21,6 +21,11 @@ process, the scheduler's daily included, moves one of them) plus a count of this
 same engine (the only signal an in-memory database has). The data date is the navbar's (``/api/data-date``), read once
 per stamp. The program version is ``STOCK_GIT_HEAD``, else ``STOCK_IMAGE_TAG``, else ``dev``.
 
+Requests for the same key that come while one is computing wait for its answer (#1794); when it fails, or its answer is
+not one to keep, each computes its own. ``HomePrewarm`` asks this app for the home page's shared answers once the
+database has been quiet for a moment, through the same route, handler and key as a browser's request, so the page
+opens on a hit; it is off unless ``STOCK_HOME_PREWARM`` is on (docker-compose.yml turns it on).
+
 Off (``STOCK_API_CACHE=0``) every request is computed again and no shared header is sent (the rollback of #1666);
 personal routes still say ``no-store``. ``STOCK_API_CACHE_TTL_SECONDS`` (default 300) bounds how long an entry lives even
 when nothing changed, for the few views that read the clock; ``STOCK_API_CACHE_MAX_ENTRIES`` (default 512) and
@@ -30,7 +35,10 @@ Both are read on every request, so a test or an operator can turn the cache off 
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import hashlib
+import logging
 import os
 import threading
 import time
@@ -51,6 +59,8 @@ from starlette.responses import Response
 
 from . import perf_timing
 from .clock import utcnow
+
+logger = logging.getLogger("stock_lab.cache")
 
 ENABLED_ENV = "STOCK_API_CACHE"
 TTL_ENV = "STOCK_API_CACHE_TTL_SECONDS"
@@ -119,6 +129,35 @@ PERSONAL_ROUTES = frozenset(
 # A shared route asked with one of these (any value but false) answers for this user's watchlist: personal.
 PERSONAL_QUERY = frozenset({"watchlist_only", "held_only"})
 FALSE_VALUES = frozenset({"", "0", "false", "False", "no", "off"})
+
+# A request waits this long for the one computing the same answer, then computes its own: longer than the slowest opening
+# seen (11 s), so it only ends a wait for a computation that is stuck.
+FLIGHT_WAIT_SECONDS = 20.0
+
+# ---- the home page's answers computed ahead (#1794) ----
+PREWARM_ENV = "STOCK_HOME_PREWARM"
+PREWARM_ON = ("on", "1", "true", "yes")
+PREWARM_OFF = ("", "off", "0", "false", "no")
+# The shared requests of the home page, exactly as the browser sends them (tools/perf/requests.json's ``home`` page).
+HOME_SHARED_REQUESTS = (
+    "/api/data-date",
+    "/api/home/summary",
+    "/api/candidates",
+    "/api/themes?board=industry&limit=5",
+)
+PREWARM_POLL_SECONDS = 2.0
+# The write stamp must have stood still this long: a daily commits again and again.
+PREWARM_SETTLE_SECONDS = 6.0
+# Two rounds never start closer than this, whatever is written.
+PREWARM_MIN_INTERVAL_SECONDS = 30.0
+# With nothing written, a round again at this share of the TTL, before the entries expire; a round leaves alone an entry
+# younger than PREWARM_FRESH_SHARE, which then lasts past the next round (0.2 + 0.7 < 1).
+PREWARM_REFRESH_SHARE = 0.7
+# While rounds keep failing the pause doubles from the shortest interval up to this.
+PREWARM_MAX_BACKOFF_SECONDS = 600.0
+PREWARM_FRESH_SHARE = 0.2
+# Set in the ASGI scope of a prewarm request, never from a header.
+PREWARM_SCOPE_KEY = "stock_lab.home_prewarm"
 
 WRITE_VERBS = ("INSERT", "UPDATE", "DELETE", "REPLACE", "CREATE", "DROP", "ALTER")
 
@@ -262,6 +301,12 @@ class ResponseCache:
             self._entries.move_to_end(key)
             return entry
 
+    def age(self, key: str) -> float | None:
+        """Seconds since KEY was stored, or None; does not count as a use."""
+        with self._lock:
+            entry = self._entries.get(key)
+            return None if entry is None else time.monotonic() - entry.stored
+
     def put(
         self, key: str, entry: Entry, max_entries: int, max_bytes: int | None = None
     ) -> None:
@@ -324,6 +369,42 @@ def route_class(path: str, query: Iterable[tuple[str, str]] = ()) -> str:
 
 def _hash(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+# Per event loop (the api has one; each TestClient its own): the answers being computed, by cache key.
+_flights: weakref.WeakKeyDictionary[
+    asyncio.AbstractEventLoop, dict[str, asyncio.Future]
+] = weakref.WeakKeyDictionary()
+
+
+def _loop_flights() -> dict[str, asyncio.Future]:
+    return _flights.setdefault(asyncio.get_running_loop(), {})
+
+
+async def _computed_by_another(key: str) -> Entry | None:
+    """The answer of the request already computing KEY, once it is done; None without one, when it gave none, or when
+    it is not done within FLIGHT_WAIT_SECONDS."""
+    running = _loop_flights().get(key)
+    if running is None:
+        return None
+    # wait, not await: a waiter that is cancelled must not cancel the future the others wait for.
+    done, _ = await asyncio.wait({running}, timeout=FLIGHT_WAIT_SECONDS)
+    return running.result() if done else None
+
+
+@contextlib.contextmanager
+def _flight(key: str):
+    """Announce that this request computes KEY; whatever happens, the ones waiting are let go."""
+    flights = _loop_flights()
+    future = asyncio.get_running_loop().create_future()
+    leads = flights.setdefault(key, future) is future
+    try:
+        yield future
+    finally:
+        if leads:
+            del flights[key]
+        if not future.done():
+            future.set_result(None)
 
 
 def cache_key(
@@ -394,6 +475,14 @@ class CacheContext:
             generator.close()
 
 
+def _refreshes(request: Request, key: str, ttl: float) -> bool:
+    """A prewarm request computes again an entry that would expire before the next round; others never do."""
+    if not request.scope.get(PREWARM_SCOPE_KEY):
+        return False
+    age = CACHE.age(key)
+    return age is not None and age > ttl * PREWARM_FRESH_SHARE
+
+
 def build_route_class(context: CacheContext) -> type[APIRoute]:
     install_write_listeners()
 
@@ -429,7 +518,12 @@ def build_route_class(context: CacheContext) -> type[APIRoute]:
                         data_version,
                         "revalidated",
                     )
-                entry = CACHE.get(key, _number(TTL_ENV, DEFAULT_TTL_SECONDS))
+                ttl = _number(TTL_ENV, DEFAULT_TTL_SECONDS)
+                entry = None
+                if not _refreshes(request, key, ttl):
+                    entry = CACHE.get(key, ttl)
+                if entry is None:
+                    entry = await _computed_by_another(key)
                 if entry is not None:
                     perf_timing.mark_cache(True)
                     response = Response(content=entry.body, media_type=entry.media_type)
@@ -437,26 +531,181 @@ def build_route_class(context: CacheContext) -> type[APIRoute]:
                         response, entry.etag, entry.data_date, entry.data_version, "hit"
                     )
                 perf_timing.mark_cache(False)
-                response = await handler(request)
-                body = getattr(response, "body", None)
-                if response.status_code != 200 or not isinstance(body, bytes):
-                    return response
-                media_type = response.media_type or "application/json"
-                CACHE.put(
-                    key,
-                    Entry(
+                with _flight(key) as flight:
+                    response = await handler(request)
+                    body = getattr(response, "body", None)
+                    if response.status_code != 200 or not isinstance(body, bytes):
+                        return response
+                    media_type = response.media_type or "application/json"
+                    entry = Entry(
                         body,
                         media_type,
                         etag,
                         data_date,
                         data_version,
                         time.monotonic(),
-                    ),
-                    int(_number(MAX_ENTRIES_ENV, DEFAULT_MAX_ENTRIES)),
-                    int(_number(MAX_BYTES_ENV, DEFAULT_MAX_BYTES)),
-                )
+                    )
+                    CACHE.put(
+                        key,
+                        entry,
+                        int(_number(MAX_ENTRIES_ENV, DEFAULT_MAX_ENTRIES)),
+                        int(_number(MAX_BYTES_ENV, DEFAULT_MAX_BYTES)),
+                    )
+                    flight.set_result(entry)
                 return _shared_headers(response, etag, data_date, data_version, "miss")
 
             return cached_handler
 
     return CachedRoute
+
+
+# ---- the home page's shared answers, computed ahead (#1794) ----
+
+
+def prewarm_enabled(environ=os.environ) -> bool:
+    """STOCK_HOME_PREWARM; unset is off (tests, a bare uvicorn), an unknown value stops the API, naming it."""
+    raw = environ.get(PREWARM_ENV, "").strip().lower()
+    if raw in PREWARM_ON:
+        return True
+    if raw in PREWARM_OFF:
+        return False
+    raise ValueError(
+        f"{PREWARM_ENV}: {environ.get(PREWARM_ENV)!r} is not one of on, off, 1, 0, true, false, yes, no"
+    )
+
+
+class HomePrewarm:
+    """Keeps the home page's shared answers in the cache while nobody asks (docs/spec/api_cache.md 首頁預先算好).
+
+    A round sends HOME_SHARED_REQUESTS one after another to APP itself, as GETs: the route, the handler, the key and the
+    session (closed at the end of each) are a browser request's. A round starts when the write stamp (or the Taipei
+    day) is new and has stood still for SETTLE_SECONDS, or when the entries near their TTL, and never sooner than
+    MIN_INTERVAL_SECONDS after the last one. A failed round is one warning; the next try is a later round, and while
+    they keep failing the pause doubles and only the first warning carries the traceback.
+    """
+
+    def __init__(self, app, engine: Engine) -> None:
+        self.app = app
+        self.engine = engine
+        self._seen: tuple | None = None
+        self._seen_at = 0.0
+        self._warmed: tuple | None = None
+        self._last_round: float | None = None
+        self._failed_rounds = 0
+        self._turn_failing = False
+
+    async def run(self) -> None:
+        while True:
+            await asyncio.sleep(PREWARM_POLL_SECONDS)
+            try:
+                await self.tick()
+            except Exception:  # noqa: BLE001 - without it the page is computed on request, as before
+                # A turn comes every two seconds: one warning until a turn works again.
+                if not self._turn_failing:
+                    logger.warning("home prewarm skipped a turn", exc_info=True)
+                self._turn_failing = True
+            else:
+                self._turn_failing = False
+
+    async def tick(self) -> bool:
+        """One look at the write stamp; True when it ran a round."""
+        if not enabled():
+            return False
+        now = time.monotonic()
+        state = (await run_in_threadpool(write_stamp, self.engine), taipei_day())
+        if state != self._seen:
+            self._seen, self._seen_at = state, now
+        if now - self._seen_at < PREWARM_SETTLE_SECONDS:
+            return False
+        if self._last_round is not None:
+            since = now - self._last_round
+            if since < self._pause():
+                return False
+            ttl = _number(TTL_ENV, DEFAULT_TTL_SECONDS)
+            if state == self._warmed and since < ttl * PREWARM_REFRESH_SHARE:
+                return False
+        self._last_round = now
+        self._warmed = state if await self.round() else None
+        return True
+
+    def _pause(self) -> float:
+        """Seconds between two rounds: the shortest interval, doubled for each failure in a row after the first."""
+        doubled = PREWARM_MIN_INTERVAL_SECONDS * 2 ** min(
+            max(self._failed_rounds - 1, 0), 10
+        )
+        return max(
+            PREWARM_MIN_INTERVAL_SECONDS, min(doubled, PREWARM_MAX_BACKOFF_SECONDS)
+        )
+
+    async def round(self) -> bool:
+        """Every request once; False (one warning) when any of them gave no answer to keep."""
+        failed: list[str] = []
+        error: Exception | None = None
+        for target in HOME_SHARED_REQUESTS:
+            try:
+                status = await self._get(target)
+            except Exception as exc:  # noqa: BLE001 - one bad answer must not cost the others
+                failed.append(target)
+                error = error or exc
+            else:
+                if status != 200:
+                    failed.append(f"{target} ({status})")
+        if failed:
+            logger.warning(
+                "home prewarm failed: %s",
+                ", ".join(failed),
+                exc_info=None if self._failed_rounds else error,
+            )
+            self._failed_rounds += 1
+        else:
+            self._failed_rounds = 0
+        return not failed
+
+    async def _get(self, target: str) -> int | None:
+        path, _, query = target.partition("?")
+        status: list[int] = []
+
+        async def receive():
+            return {"type": "http.request", "body": b"", "more_body": False}
+
+        async def send(message):
+            if message["type"] == "http.response.start":
+                status.append(message["status"])
+
+        await self.app(
+            {
+                "type": "http",
+                "asgi": {"version": "3.0", "spec_version": "2.3"},
+                "http_version": "1.1",
+                "method": "GET",
+                "scheme": "http",
+                "path": path,
+                "raw_path": path.encode("ascii"),
+                "query_string": query.encode("ascii"),
+                "root_path": "",
+                "headers": [(b"host", b"127.0.0.1")],
+                "client": ("127.0.0.1", 0),
+                "server": ("127.0.0.1", 0),
+                # Not a page someone opened: no timing line (docs/ops/PERF_TIMING.md).
+                perf_timing.TIMED_SCOPE_KEY: True,
+                PREWARM_SCOPE_KEY: True,
+            },
+            receive,
+            send,
+        )
+        return status[0] if status else None
+
+
+@contextlib.asynccontextmanager
+async def home_prewarm(app, engine: Engine):
+    """Runs HomePrewarm while the API is up; nothing when it or the cache is off."""
+    if not prewarm_enabled() or not enabled():
+        yield None
+        return
+    task = asyncio.create_task(HomePrewarm(app, engine).run())
+    try:
+        yield task
+    finally:
+        task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await task

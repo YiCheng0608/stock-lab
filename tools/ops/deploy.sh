@@ -23,8 +23,8 @@
 #     kept until the new containers are up, so no job starts meanwhile; a held one refuses the
 #     deploy. With none of them running no job can hold a lock, and none is taken. A scheduler
 #     of an image before #340 does not know --keep-stdin: exit 2, stop it first;
-#   - a Taipei trading day between 08:15:00 and 08:50:00, both included (#1618): the morning
-#     list and its message run then (night 08:15, preopen 08:20, premarket-ai, ai-list and
+#   - a Taipei trading day between 08:10:00 and 08:50:00, both included (#1618): the morning
+#     list and its message run then (adr 08:11, night 08:15, preopen 08:20, premarket-ai, ai-list and
 #     ai-short 08:21, notify 08:45); each takes a lock of its own, none of them the daily,
 #     news, watchdog or statements lock checked above, so that check does not see them, and recreating
 #     the scheduler kills them (12/16, #1603). The clock is the host's in Taipei (DEPLOY_NOW,
@@ -263,7 +263,7 @@ holder="$scheduler"
 [ -n "$holder" ] || holder="$(service scheduler "")"
 
 # --- the morning window (#1618), before the locks and the build -----------------------------
-# morning REFUSE: on a Taipei trading day between 08:15 and 08:50 refuse with REFUSE (refuse,
+# morning REFUSE: on a Taipei trading day between 08:10 and 08:50 refuse with REFUSE (refuse,
 # or refuse_built after the build: then the checkout is on the tag, and any failure here goes
 # through REFUSE too, never die). The holder's answer is kept for the day; it gets
 # DEPLOY_LOCK_WAIT seconds, as the locks do, and no answer in time counts as a trading day.
@@ -306,7 +306,7 @@ morning() {
     timeout) note="（容器 ${holder:0:12} 在 $lock_wait 秒內沒有回答休市表，當交易日）" ;;
     *) note="（容器 ${holder:0:12} 讀不到休市表，當交易日）" ;;
   esac
-  "$1" "台北交易日 $day 08:15～08:50 是早上的名單與通知時段（night 08:15、preopen 08:20、AI 判讀與名單 08:21、notify 08:45），部署會殺掉跑到一半的 job$note；下一個可部署時間：台北 ${reopen/T/ } 起"
+  "$1" "台北交易日 $day 08:10～08:50 是早上的名單與通知時段（adr 08:11、night 08:15、preopen 08:20、AI 判讀與名單 08:21、notify 08:45），部署會殺掉跑到一半的 job$note；下一個可部署時間：台北 ${reopen/T/ } 起"
 }
 morning refuse
 
