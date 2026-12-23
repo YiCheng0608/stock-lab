@@ -53,6 +53,8 @@ BACKEND_READ_FILES: frozenset[str] = frozenset(
         # round8_research (#918) and round9_research (#926) sections;
         # test_round58_research.py the 第五十八輪 numbers (#1606).
         "docs/spec/evidence.md",
+        # backend/tests/test_round65_definitions.py compares the US patent tables' rows (#1810).
+        "docs/ops/RESEARCH_DB.md",
         # backend/tests/test_backtest_baseline.py checks the inventory items and sources (#1604).
         "docs/spec/backtest_data.md",
         # backend/tests/test_ai_list_score.py pins the 對答案 section (#1147).
