@@ -141,8 +141,8 @@ patrol 寫心跳檔、讀自己的計數檔與換手標記，不讀排程日誌�
 - **等外部（不算）**：宣告的寫法留在手冊。本機 HEAD 不是宣告的 sha、工作樹有改動、之後有 `提問：` 或沒有統籌標記的其他 `回報：`、或已過預計時點，就失效、算進名額。
 - **其餘都算**：開發中（沒有 PR）、review 中、有必修、CI 紅；讀不到的（git status 失敗、留言或 commit 超過一頁）算進名額並印「判定不了（原因）」。GitHub 沒讀到（gh 失敗、`--max-gh 0`）時每張都是判定不了，名額行標「未查完」，不判定空額。
 - **待辦與依賴**：有空額時列看板「待辦」（project 1 的看板位置順序，milestone 只印出；只列 open 的 `[任務]`、還沒有 task worktree 的）前幾張。GitHub blocked-by 有 open 的單，或本文「依賴的任務／資料：」那一行在等 open 的 Issue 或 PR（同一句裡（以「。」「；」「;」切）出現在「後」之前、和「後」之間有「合併」「完成」「結案」「驗收」其一的 `#n`，例如「#725（登記）合併後派」；只是參考的「#721（規格改版）」與「#729 拿掉…標示後的版本」不算），就印「有依賴，等 #…」、不算可派。依賴行裡有一句（同樣以「。」「；」「;」切）標「（外部）」或「(外部)」，是 GitHub 外的事件，例如 #927 的「櫃買中心公告實施日（外部）」，也印「有依賴，等 外部（本文）：<那一句>」（超過 60 字截斷）、不算可派；待辦只剩這類單時不印「請派工」、不 exit 11（#987）。外部事件發生後由統籌改掉那一句的標記，例如改成「（已公告：<連結>）」，單就回到可派；沒有另外的解除語法。
-- **會失敗**：有空額而待辦有可派的單時，最後一行印「名額空缺 M 個，請派工：#n」、exit 11。換手條件同時成立時它印在換手那行之前、exit 10；有本 session 的換手標記時只印出、exit 0；台北 21:30～23:30 daily 時段也只印出，exit 0，但同時有 #1 漏同步時是 exit 12（#807）。
-- **研究單不足**（#1582）：有空額、待辦沒有可派的單、open 的 `research-loop` 單少於 2 張、又不在 daily 時段時，最後一行印「研究單 n／2 張，名額空 m 個，待辦沒有可派的單：照 research-loop 開研究單（patrol exit 13）」、exit 13。處理：照 [research-loop skill](../../.claude/skills/research-loop/SKILL.md) 開研究單。
+- **會失敗**：有空額而待辦有可派的單時，最後一行印「名額空缺 M 個，請派工：#n」、exit 11。換手條件同時成立時它印在換手那行之前、exit 10；有本 session 的換手標記時只印出、exit 0；台北 21:30～23:30 daily 時段[放行](#daily-時段的放行)前也只印出，exit 0，但同時有 #1 漏同步時是 exit 12（#807）。
+- **研究單不足**（#1582）：有空額、待辦沒有可派的單、open 的 `research-loop` 單少於 2 張、又不在 daily 時段（或已[放行](#daily-時段的放行)）時，最後一行印「研究單 n／2 張，名額空 m 個，待辦沒有可派的單：照 research-loop 開研究單（patrol exit 13）」、exit 13。處理：照 [research-loop skill](../../.claude/skills/research-loop/SKILL.md) 開研究單。
   - 張數用同一次 GraphQL 的 `research` 別名（`totalCount`）數，不多打 gh。讀不到時印「研究單：未查完」、不當 0 張、不 exit 13。
   - 先後：換手 10、名額 11、#1 漏同步 12 都在它之前。同時有漏同步時，研究單那行照印、最後一行是 12 的。換手條件成立時印在換手那行之前（不開單）；有換手標記時只印出、exit 0。
   - 名額判定之後的每條結束路徑（含 `--overview`、`--done`、exit 10）都以暫存檔加 rename 寫 `logs/slots-verdict.json`。名額判定之前就結束的不寫：exit 3（心跳屬於別的 session）、`--heartbeat-only`、exit 2／64。
@@ -151,6 +151,24 @@ patrol 寫心跳檔、讀自己的計數檔與換手標記，不讀排程日誌�
     - monitor 依它每小時提醒一次，見 [MONITOR 名額提醒](MONITOR.md)。
 - **blocked-by 的設法**（手冊「待辦隊列」）：`gh api -X POST repos/YiCheng0608/stock-lab/issues/<n>/dependencies/blocked_by -F issue_id=<被依賴的 Issue 的 id>`。
 - **待辦沒有可派的單**：照 [research-loop skill](../../.claude/skills/research-loop/SKILL.md) 從研究候選清單 [#1314](https://github.com/YiCheng0608/stock-lab/issues/1314) 開研究單，同時最多 2 張，留 1 個名額給產品單與急件（#1 [7451678848](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7451678848)）。研究單加 `research-loop` label；patrol 用這個 label 數張數，少於 2 張時 exit 13（上面「研究單不足」）。
+
+## daily 時段的放行
+
+判斷只寫在 [`daily_gate.py`](../../tools/ops/daily_gate.py)（#1838），依據是當天的 daily 日誌：
+
+| 台北時間 | 能不能起跑 |
+| --- | --- |
+| 21:15～21:30 | 不起跑；已在跑而會自己停的，21:30 才停。派工到 21:30 才停 |
+| 21:30 起，那輪還沒成功 | 不行 |
+| 那輪成功後～22:50 | 可以。中途停不下來的，要估計能在 22:50 前結束 |
+| 22:50 起，23:00 那輪還沒跑完 | 不行；會自己停的在 22:50 停 |
+| 23:00 那輪 `exit=0` 結束後 | 可以，不看估計時間 |
+| 23:30 起 | 可以，不看日誌 |
+
+- **成功**：排程的那一輪（`trigger=scheduler`、21:30 以後起跑）`exit=0`，而且印出的結果是 `"status": "success"`。只看 `exit=0` 不夠：因記憶體不足或維護模式跳過、休市日也是 0。部分成功不放行，那晚 23:00 才是真的在補。
+- **照舊禁到 23:30**：失敗、還在跑、有一輪因 `already_running` 跳過（另一輪可能還沒跑完）、日誌讀不到或看不懂、日期不是今天、23:00 那輪不是 `exit=0`。
+- **起跑前問**：`python3.12 tools/ops/daily_gate.py check --minutes <估計分鐘>`，可以是 exit 0，不行是 exit 1 並印原因。研究容器的參數見 [RESEARCH_DB「回補怎麼跑」](RESEARCH_DB.md#回補怎麼跑)。可用記憶體的檢查照舊。接近 22:50 不要起跑：會自己停的工具到 22:49 都還能起跑，但離 23:00 那輪只剩約 10 分鐘。
+- **不放行的**：承諾的 `--due`（登記時還不知道那晚會不會成功）、磁碟清理、`chips short-balance --apply`（它 21:25～23:30 自己會停），以及對外抓資料的時段。
 
 ## monitor 與看門狗的留言
 

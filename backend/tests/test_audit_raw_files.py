@@ -20,6 +20,7 @@ sys.path.insert(0, str(ROOT / "tools" / "audit"))
 sys.path.insert(0, str(ROOT / "tools" / "research"))
 
 import raw_files  # noqa: E402
+from test_daily_gate import no_real_log  # noqa: E402, F401
 
 
 def _database(tmp_path: Path) -> Path:

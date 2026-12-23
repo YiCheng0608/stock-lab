@@ -205,12 +205,17 @@ log() { # log EVENT TEXT
 host="${HOSTNAME:-$(uname -n)}"
 token="$$ $(date +%s%N)$RANDOM $host"
 alive_limit=$((2 * call_timeout + 30 + 60))
-owns_lock() { [ "$(cat "$lock_dir/pid" 2>/dev/null)" = "$token" ]; }
+owns_lock() { # no $(...): the EXIT trap runs it in the main shell (#1829)
+  local owner=""
+  { IFS= read -r owner <"$lock_dir/pid"; } 2>/dev/null
+  [ "$owner" = "$token" ]
+}
 alive() { owns_lock && date -u +%s >"$lock_dir/alive" 2>/dev/null; return 0; }
-keep_lock() {
+keep_lock() { # in a step: ends it when the monitor is to stop or its lock is another's
+  end_if_stopping
   owns_lock && { alive; return 0; }
   log lock_lost "pid=$$ owner=$(cat "$lock_dir/pid" 2>/dev/null)"
-  exit 0
+  exit "$lock_lost"
 }
 held_by="" # the owner take_lock last logged already_running for
 take_lock() { # 0 when this monitor took the lock, 1 when another holds it (logged once)
@@ -258,6 +263,30 @@ print(beat, alive)
   mkdir "$lock_dir" 2>/dev/null || die "取不到 $lock_dir" 2
   log lock_stale_removed "pid=${owner:-?} host=${owner_host:-$host} beat_age_s=$beat_age alive_age_s=$alive_age"
 }
+# code_sums: "crc size name" of each file of this directory a poll runs (the scripts, the
+# Python modules with the event sources, the settings); a resident monitor compares it
+# before each poll with what it started with (#1509).
+code_sums() {
+  local f
+  for f in "$script_dir"/*.sh "$script_dir"/*.py "$script_dir"/*.json; do
+    [ -f "$f" ] || continue
+    printf '%s %s\n' "$(cksum <"$f" | tr -s ' \t' '  ')" "${f##*/}"
+  done
+}
+# code_changed: the names whose line differs (changed, added or removed), at most 5.
+code_changed() {
+  diff <(printf '%s\n' "$code_start") <(printf '%s\n' "$1") | sed -n 's/^[<>] [^ ]* [^ ]* //p' |
+    sort -u | head -n 5 | tr '\n' ' ' | sed 's/ $//'
+}
+code_same() { # a step: 1 when the files changed since the start, logged
+  local now
+  now="$(code_sums)"
+  [ "$now" = "$code_start" ] && return 0
+  log code_changed "files=$(code_changed "$now")"
+  return 1
+}
+[ "$once" = 1 ] || code_start="$(code_sums)"
+
 # Resident, a held lock is tried again every MONITOR_LOCK_RETRY seconds (7: not a
 # multiple of the minute a --once of the other host starts on), not left to the
 # runner's restart, which would meet the same --once minute after minute (#1509 review).
@@ -270,11 +299,45 @@ if ! take_lock; then
 fi
 printf '%s\n' "$token" >"$lock_dir/pid"
 alive
-trap 'owns_lock && rm -rf "$lock_dir"' EXIT
-trap 'exit 143' INT TERM
+
+# --- stopping (#1829). bash 5.2 runs a pending trap as it starts to parse a $(...) it
+# expands, with ")" already set as the end of the input: the trap's own text is then a
+# syntax error ("trap: line 2: unexpected EOF while looking for matching `)'"), so
+# `exit 143` never ran and the monitor ended with 1, or went on with its lock. So from here
+# on this shell expands no $(...): what needs one is a step, a subshell this shell only
+# waits for (a subshell has no trap). A TERM during a step lets it end its current call, as
+# the step looks for stop_mark before its next gh or waker call, while it waits for the
+# listings and before the queue (end_if_stopping); once the queue is written, only the waker
+# is left out. A TERM between steps or in the sleep ends the monitor at once. A step whose
+# monitor was killed (KILL runs no trap) ends at the same places.
+in_step="" stopping="" stop_mark="$lock_dir/stop.$$" lock_lost=75
+# A second TERM must not end the EXIT trap before it has removed the lock.
+end_by_term() { trap '' INT TERM; exit 143; }
+on_term() {
+  [ -n "$in_step" ] || end_by_term
+  stopping=1
+  : >"$stop_mark"
+} 2>/dev/null
+end_if_stopping() { [ ! -e "$stop_mark" ] && kill -0 "$$" 2>/dev/null || exit 0; }
+step() { # step CMD...: CMD's exit code
+  local pid rc
+  in_step=1
+  "$@" &
+  pid=$!
+  wait "$pid"
+  rc=$?
+  # The trap ended the wait, not the step: the lock is held until the step has ended.
+  while [ -n "$stopping" ] && kill -0 "$pid" 2>/dev/null; do wait "$pid"; done
+  in_step=""
+  [ -z "$stopping" ] || end_by_term
+  return "$rc"
+}
+trap 'trap "" INT TERM; owns_lock && rm -rf "$lock_dir"' EXIT
+trap on_term INT TERM
 
 gh_call() { # gh_call OUT ARGS...: one gh call of this poll, within the timeout
   local out="$1" err label status name
+  end_if_stopping
   shift
   gh_calls=$((gh_calls + 1))
   err="$work/gh-$gh_calls.err"
@@ -299,6 +362,7 @@ gh_call() { # gh_call OUT ARGS...: one gh call of this poll, within the timeout
 
 run_waker() { # run_waker TERMINAL TEXT: the waker's exit code (124 when it hung)
   local runner=()
+  end_if_stopping
   case "$waker" in *.sh) runner=(bash) ;; esac
   [ "$orca_exe" = none ] || export ORCA_EXE="$orca_exe"
   alive
@@ -399,6 +463,11 @@ poll() {
   if [ "$orca_exe" = none ]; then
     notes="$notes worktrees=skipped"
   else
+    # Not one long wait: this step has no trap to end it, and past 20 seconds launchd kills
+    # the monitor, which leaves its lock (#1829 review).
+    for name in "${lists[@]}"; do
+      while kill -0 "$name" 2>/dev/null; do end_if_stopping; sleep 0.5; done
+    done
     wait "${lists[@]}"
     for name in worktrees terminals; do
       if [ "$(cat "$work/$name.rc" 2>/dev/null)" = 0 ]; then
@@ -479,22 +548,6 @@ poll() {
   echo "poll $(iso "$now") gh_calls=$gh_calls ${summary}${notes}"
 }
 
-# code_sums: "crc size name" of each file of this directory a poll runs (the scripts, the
-# Python modules with the event sources, the settings); a resident monitor compares it
-# before each poll with what it started with (#1509).
-code_sums() {
-  local f
-  for f in "$script_dir"/*.sh "$script_dir"/*.py "$script_dir"/*.json; do
-    [ -f "$f" ] || continue
-    printf '%s %s\n' "$(cksum <"$f" | tr -s ' \t' '  ')" "${f##*/}"
-  done
-}
-# code_changed: the names whose line differs (changed, added or removed), at most 5.
-code_changed() {
-  diff <(printf '%s\n' "$code_start") <(printf '%s\n' "$1") | sed -n 's/^[<>] [^ ]* [^ ]* //p' |
-    sort -u | head -n 5 | tr '\n' ' ' | sed 's/ $//'
-}
-
 # The disk cleanup (#1760), where the project has it: in the background, as a cleanup takes
 # minutes; disk_guard.py decides whether one is due and lets one run at a time. Killed with
 # this monitor (launchd ends its whole group), it has written nothing and is due again.
@@ -548,29 +601,28 @@ tabs_tick() {
 
 # A stop file left from before this start was meant for an earlier monitor.
 stop_file="$logs/monitor.stop"
-[ -e "$stop_file" ] && rm -f "$stop_file" && log stop_file_removed "" >/dev/null
+[ -e "$stop_file" ] && rm -f "$stop_file" && step log stop_file_removed "" >/dev/null
 who=" host=$host"
 [ -z "$runner" ] || who=" runner=$runner$who"
-log start "interval_s=$interval pid=$$$who" >/dev/null
-[ "$once" = 1 ] || code_start="$(code_sums)"
+step log start "interval_s=$interval pid=$$$who" >/dev/null
+poll_step() { poll; exit 0; }
 while :; do
   disk_tick
   health_tick
   tabs_tick
-  poll
+  step poll_step
+  status=$?
+  [ "$status" != "$lock_lost" ] || exit 0
+  [ "$status" = 0 ] || exit "$status"
   [ "$once" = 1 ] && break
   # In the background, so a TERM ends the monitor now, not after the sleep.
   sleep "$sleep_s" &
   wait $!
   if [ -e "$stop_file" ]; then
     rm -f "$stop_file"
-    log stopped "by=$stop_file"
+    step log stopped "by=$stop_file"
     break
   fi
   # Changed on disk: end before the poll, and the runner starts the new version.
-  code_now="$(code_sums)"
-  if [ "$code_now" != "$code_start" ]; then
-    log code_changed "files=$(code_changed "$code_now")"
-    break
-  fi
+  step code_same || break
 done

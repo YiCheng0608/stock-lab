@@ -69,7 +69,7 @@ export PYTHONPATH="$WT/backend<分隔字元><發佈 checkout 的 venv 套件目�
 ### 1. 前置
 
 1. **停止條件**（任一成立就不跑，直接回覆原因）：
-   - 台北時間 21:30～23:30（排程 `daily` 時段：21:30 與 23:00 的重試，#466；不碰正式 DB）：`TZ=UTC-8 date +%H%M` 在 `2130`～`2330` 之間（POSIX 寫法的 UTC+8；Git Bash 沒有時區資料庫，`Asia/Taipei` 會被當成 UTC）。
+   - 台北時間 21:30～23:30（排程 `daily` 時段：21:30 與 23:00 的重試，#466；不碰正式 DB）：`TZ=UTC-8 date +%H%M` 在 `2130`～`2330` 之間（POSIX 寫法的 UTC+8；Git Bash 沒有時區資料庫，`Asia/Taipei` 會被當成 UTC）。當晚 daily 成功後[提早放行](../../../docs/ops/COORDINATOR_REFERENCE.md#daily-時段的放行)：`python3.12 tools/ops/daily_gate.py check --minutes <估計分鐘>` 是 exit 0 就可以跑。
    - 目前分支是 `master`（`git rev-parse --abbrev-ref HEAD`）：管理 checkout 不跑，請在任務 worktree 執行。
    - `--g7` 只屬於已結束的 V1 G7 窗口（要求工作樹乾淨且 HEAD 等於 `origin/release/v1`，不符合就 exit 2、不跑任何檢查；[RELEASE 的 V1 發佈隔離（歷史）](../../../docs/RELEASE.md#v1-發佈隔離歷史)），現行的真資料驗證不加。
 2. **變數**（Bash 工具不保留 shell 狀態，每個命令開頭重設；`<…>` 換成[本機路徑](../../../docs/ops/LOCAL.md)的值）：
