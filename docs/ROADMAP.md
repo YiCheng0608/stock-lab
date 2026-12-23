@@ -102,6 +102,22 @@
 
 使用者 2026-11-15 決定不做（[#1 6888509471](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-6888509471)）：08:45 通知加「我的追蹤觸發」（要的是上面的盤中即時版）、「資料或排程異常」通知、實際交易紀錄。
 
+### 回測與選股驗證的排程
+
+使用者 2026-12-23 交代排入。四項都只出報告，不改正式名單、08:45 通知與既有判定標準；要換由使用者在 [#1](https://github.com/YiCheng0608/stock-lab/issues/1) 決定。
+
+| 順位 | 項目 | 已有的 | 要補的 | 開始條件 |
+| --- | --- | --- | --- | --- |
+| P0 一 | 60／120 日歷史滾動回測，和前瞻驗證並行 | 滾動基線（[#1604](https://github.com/YiCheng0608/stock-lab/issues/1604)）、持有期網格（[#1697](https://github.com/YiCheng0608/stock-lab/issues/1697)）；三區向前紀錄從 2026-12-21 起（[#1712](https://github.com/YiCheng0608/stock-lab/issues/1712)，每月進 [#699](https://github.com/YiCheng0608/stock-lab/issues/699)） | 互不重疊的窗、獨立樣本與資料缺口（[#1832](https://github.com/YiCheng0608/stock-lab/issues/1832)） | 名額空出就開工 |
+| P0 二 | 同池比較持有 5、10、20 日與現行基準 | 勝率、扣成本含滑價的報酬、最大回撤、成交率（[#1697](https://github.com/YiCheng0608/stock-lab/issues/1697)）；AI、純量化、量化加 AI 複核的同池比較（[#1608](https://github.com/YiCheng0608/stock-lab/issues/1608)） | 持有期彼此的配對差（[#1832](https://github.com/YiCheng0608/stock-lab/issues/1832)，同一張單）；規則照 [#1695](https://github.com/YiCheng0608/stock-lab/issues/1695) | 同上 |
+| P1 三 | 熱門族群命中率、漏選強勢股的原因與追蹤 | 族群覆蓋率與漏選原因的月報（[#1609](https://github.com/YiCheng0608/stock-lab/issues/1609)） | 熱門排名本身的命中率、每天的漏選追蹤（[#1833](https://github.com/YiCheng0608/stock-lab/issues/1833)） | [#1824](https://github.com/YiCheng0608/stock-lab/issues/1824) 結案，磁碟放得下新的 DB 副本 |
+| P1 四 | V2 進出場、停損停利、資金配置分階段測試 | 出場規則（[#673](https://github.com/YiCheng0608/stock-lab/issues/673)）、組合回測（[#682](https://github.com/YiCheng0608/stock-lab/issues/682)）都沒有差異；張數換算（[#1508](https://github.com/YiCheng0608/stock-lab/issues/1508)） | 計畫與分期（[#1834](https://github.com/YiCheng0608/stock-lab/issues/1834)） | [#1832](https://github.com/YiCheng0608/stock-lab/issues/1832) 結案，而且 [#1827](https://github.com/YiCheng0608/stock-lab/issues/1827) 的結果由使用者定案 |
+
+- **前瞻門檻不降**：獨立推薦要同時符合 [#1695](https://github.com/YiCheng0608/stock-lab/issues/1695) 的四個決策條件，包含凍結後至少 60 個交易日的向前紀錄（最早約 2027 年 3 月下旬）。
+- **樣本外只有兩個來源**：登記後只跑一次的驗證段，以及凍結後的向前紀錄。滾動窗是同一段歷史裡的描述，不算。
+- **判定標準**：現行兩段判定抓不抓得到真的優勢由 [#1827](https://github.com/YiCheng0608/stock-lab/issues/1827) 量測；結果出來前照舊。
+- **流程 P0：統籌交接精簡**（[#1836](https://github.com/YiCheng0608/stock-lab/issues/1836)，使用者 2026-12-23 指定）：接手後的 context 中位數從約 70K 降到 50K 以下，檢查一項不少；排在 #1832 之後派工。
+
 ### 未排入的候選方向
 
 排入前各自先開單評估；要不要做照 [AGENTS「角色」](../AGENTS.md#角色)，由統籌先做、在 #1 留 `決定：`：
