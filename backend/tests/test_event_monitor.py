@@ -881,23 +881,33 @@ def test_a_monitor_taken_over_mid_poll_does_not_comment_again(mon: Harness) -> N
     assert events[-4:] == ["lock_stale_removed", "start", "poll", "lock_lost"]
 
 
+def _sleep_between_polls(h: Harness, script: str) -> None:
+    """A fake sleep that runs `script` for the wait between polls (MONITOR_SLEEP="77"); a
+    poll sleeps too while its listings run (#1829), so one is slow and that sleep is real.
+    """
+    h.write("orca_worktree_list.hook", "/bin/sleep 3\n")
+    fake = h.bin / "sleep"
+    fake.write_text(
+        '#!/usr/bin/env bash\n[ "$1" = 77 ] || exec /bin/sleep "$@"\n' + script,
+        encoding="utf-8",
+        newline="\n",
+    )
+    fake.chmod(0o755)
+
+
 def test_a_monitor_taken_over_between_polls_leaves_the_new_one_alone(
     mon: Harness,
 ) -> None:
     """Review S-a: the lock is taken over while A sleeps between polls. A's next poll
     stops at its start: no gh call, the new owner's lock and work directory stay."""
     lock = mon.data / "logs" / "monitor.lock"
-    fake_sleep = mon.bin / "sleep"
-    fake_sleep.write_text(
-        "#!/usr/bin/env bash\n"
+    _sleep_between_polls(
+        mon,
         f'printf "1 other\\n" >"{(lock / "pid").as_posix()}"\n'
         f'mkdir -p "{(lock / "work.1").as_posix()}"\n'
         f'touch "{(lock / "work.1" / "keep").as_posix()}"\n',
-        encoding="utf-8",
-        newline="\n",
     )
-    fake_sleep.chmod(0o755)
-    result = mon.run("monitor.sh", MONITOR_CALL_TIMEOUT="30")
+    result = mon.run("monitor.sh", MONITOR_CALL_TIMEOUT="30", MONITOR_SLEEP="77")
     assert result.returncode == 0, result.stdout + result.stderr
     log = (mon.data / "logs" / "monitor.log").read_text(encoding="utf-8")
     assert [w for line in log.splitlines() if (w := line.split()[1]) != "calls"] == [
@@ -1059,14 +1069,8 @@ def test_a_stop_file_ends_the_loop_after_its_poll(mon: Harness) -> None:
     stop = logs / "monitor.stop"
     stop.write_text("", encoding="utf-8")  # left for an earlier monitor: removed
     # The fake sleep asks the monitor to stop while it waits for the next poll.
-    fake_sleep = mon.bin / "sleep"
-    fake_sleep.write_text(
-        f'#!/usr/bin/env bash\ntouch "{stop.as_posix()}"\n',
-        encoding="utf-8",
-        newline="\n",
-    )
-    fake_sleep.chmod(0o755)
-    result = mon.run("monitor.sh")
+    _sleep_between_polls(mon, f'touch "{stop.as_posix()}"\n')
+    result = mon.run("monitor.sh", MONITOR_SLEEP="77")
     assert result.returncode == 0, result.stdout + result.stderr
     log = (logs / "monitor.log").read_text(encoding="utf-8")
     assert [w for line in log.splitlines() if (w := line.split()[1]) != "calls"] == [
