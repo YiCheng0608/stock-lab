@@ -32,7 +32,7 @@ month's ``--previous`` reads.  The whole ``<out>`` goes to pr-assets/699's
 ``--month`` is a cutoff: the copy's last session on or before the month's
 last day is every entry's ``--cutoff``／``--end``, so a copy taken on the 2nd
 still reports the month.  Read only, and refused as forward_watch is (the
-production database, Taipei 21:30～23:30, too little free memory) before any
+production database, Taipei 21:15～23:30, too little free memory) before any
 entry runs.
 """
 
