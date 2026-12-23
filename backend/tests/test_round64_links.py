@@ -73,7 +73,13 @@ def test_a_name_is_the_whole_normalized_name():
     names = tool.Names([entry("台灣虛構股份有限公司", "ZX1")])
     assert names.match("臺灣虛構 股份有限公司", T) == ({"ZX1"}, False)
     assert names.match("台灣虛構（股）公司", T) == ({"ZX1"}, False)
-    for other in ("台灣虛構", "台灣虛構股份有限公司台中廠", "虛構股份有限公司", "", None):
+    for other in (
+        "台灣虛構",
+        "台灣虛構股份有限公司台中廠",
+        "虛構股份有限公司",
+        "",
+        None,
+    ):
         assert names.match(other, T) == (set(), False), other
 
 

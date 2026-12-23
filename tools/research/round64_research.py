@@ -1696,7 +1696,15 @@ def portfolio_markdown(result: dict[str, Any], header: dict[str, Any]) -> str:
                  _pct(c.get("max_drawdown")), *held]
             )  # fmt: skip
         w, counts = result["win"], result["counts"][name]
-        head = ["組合", "日數", "年化報酬", "年化波動", "最大回撤", "平均投入", "年化換手"]
+        head = [
+            "組合",
+            "日數",
+            "年化報酬",
+            "年化波動",
+            "最大回撤",
+            "平均投入",
+            "年化換手",
+        ]
         lines += [
             *table_lines(head, rows),
             "",

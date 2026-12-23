@@ -114,9 +114,7 @@ def plan_ctx(tables, returns, volumes=None, statuses=None, gone=(), late=(), sto
 
 def plan(ctx, monkeypatch, lists=None, **kwargs):
     lists = lists or {}
-    monkeypatch.setattr(
-        tool, "ce1_names", lambda *a: set(lists.get("ce1_names", ()))
-    )
+    monkeypatch.setattr(tool, "ce1_names", lambda *a: set(lists.get("ce1_names", ())))
     for name in ("m1_names", "bl1_names", "l4_names", "bx3_names"):
         found = set(lists.get(name, ()))
         monkeypatch.setattr(r61, name, lambda *a, found=found: found)
@@ -207,7 +205,9 @@ def test_a_list_without_a_next_month_end_is_held_past_the_end(monkeypatch):
 
 
 def test_fewer_than_20_leave_cash_and_a_name_not_bought_is_not_replaced(monkeypatch):
-    returns = {i: 0.0 for i in range(1, 26)} | {100 + i: 0.001 * i for i in range(1, 26)}
+    returns = {i: 0.0 for i in range(1, 26)} | {
+        100 + i: 0.001 * i for i in range(1, 26)
+    }
     thin = {100 + i: 1000.0 for i in range(1, 26)}
     planned = plan(plan_ctx(pairs_of(25), returns, thin), monkeypatch)
     absent, stopped, locked = planned.picks[AT][:3]
@@ -301,7 +301,9 @@ def test_ce1s_list_is_round61s(monkeypatch):
     ctx = plan_ctx({}, returns)
     codes = ("H01L", "G06F", "A61K")
     counts = {i: {codes[i % 3]: 1 + i % 4, codes[(i + 1) % 3]: i % 2 + 1} for i in ids}
-    tech = r61.Technology(date(2013, 6, 28), (T, T), counts, r61.similarities(counts), 0, 0)
+    tech = r61.Technology(
+        date(2013, 6, 28), (T, T), counts, r61.similarities(counts), 0, 0
+    )
     monkeypatch.setattr(r61, "technology_on", lambda ctx, ends, day: tech)
     for name in ("m1_names", "bl1_names", "l4_names", "bu1_names", "bx3_names"):
         monkeypatch.setattr(r61, name, lambda *a: set())
@@ -338,7 +340,9 @@ def asked(monkeypatch, checks=None, days=0, drop=0, change=None):
 
 def test_the_registered_counts_ask_nothing(monkeypatch):
     q = asked(monkeypatch)
-    assert q["ask"] is False and [r["year"] for r in q["rows"]] == list(range(2014, 2020))
+    assert q["ask"] is False and [r["year"] for r in q["rows"]] == list(
+        range(2014, 2020)
+    )
     row = q["rows"][0]
     for k, key in enumerate(tool.REGISTERED_KEYS):
         if key not in ("least", "most"):

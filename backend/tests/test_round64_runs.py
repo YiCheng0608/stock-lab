@@ -136,7 +136,16 @@ def copy_of(db: Path, tmp_path: Path) -> Path:
 
 
 def run(db: Path, out: Path, segment: str, *extra: str) -> int:
-    argv = ["--db", str(db), "--out", str(out), "--min-free-gb", "0", "--segment", segment]
+    argv = [
+        "--db",
+        str(db),
+        "--out",
+        str(out),
+        "--min-free-gb",
+        "0",
+        "--segment",
+        segment,
+    ]
     return base.one_process(lambda: tool.main([*argv, *extra]))
 
 
@@ -431,7 +440,9 @@ def test_coverage_only_has_no_return_and_the_explorations_counts(
     }  # fmt: skip
     assert set(row["seconds"]) >= {"plan", "links", "group_ret", *tool.OVERLAPS[:-1]}
     checks = part["checks"]
-    assert {k: checks[k] for k in tool.ASKED_CHECKS} == dict.fromkeys(tool.ASKED_CHECKS, 0)
+    assert {k: checks[k] for k in tool.ASKED_CHECKS} == dict.fromkeys(
+        tool.ASKED_CHECKS, 0
+    )
     # 12 filers' ids, 28 and 31 one; 1's own rows of 3 in two parts
     assert (checks["tables"], checks["twins"], checks["rounded"]) == (11, 1, 1)
     held = sum(o >= 0.2 for i, h in HOLDINGS.items() if i != OLD for o in h.values())
@@ -558,7 +569,9 @@ def test_every_function_the_verdict_runs_is_in_the_hash(copied, tmp_path, monkey
                 ran.add((Path(code.co_filename).stem, code.co_qualname))
 
     def traced():
-        inputs = tool.Inputs(copied, ms.members_path(copied), tool.name_map_path(copied))
+        inputs = tool.Inputs(
+            copied, ms.members_path(copied), tool.name_map_path(copied)
+        )
         ctx = inputs.load("exploration", tmp_path / "raw")
         return tool.run_portfolio(ctx, copied, "CH1", "exploration")
 
