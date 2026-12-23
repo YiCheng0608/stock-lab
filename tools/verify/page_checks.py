@@ -16,6 +16,9 @@ page also gets an ``API`` check comparing its APIs with
 ``fixture_data.NO_DATA_STOCK``.  It imports ``fixture_data``, so ``backend/``'s
 requirements must be installed.
 
+Each page also gets a ``回應`` check (Issue #1824): no ``/api/`` answer of any of its
+screenshots, those a retake replaced included, was a 5xx or took over SLOW_API_S.
+
 Each check ends 通過, 失敗 or 無法判定 (Issue #251): 無法判定 when an API was not
 200, a screenshot was not ready, or an upstream check (``OWNERS``, ``after``)
 did not pass; 無法判定 is never counted as 失敗.  The stocks checks run on E/S
@@ -132,6 +135,8 @@ def known_problems(
 API_ATTEMPTS = 3
 API_TIMEOUT_S = 30
 SHOT_ATTEMPTS = 2
+# A page's /api/ answer over this fails the page's 回應 check (#1824); 10 s itself does not.
+SLOW_API_S = 10
 SHOT_TIMEOUT_S = 240
 # Screenshots taken at once when --jobs is not given (#609): the fixture database answers
 # fast, but four browsers on a real-data copy can exhaust the API's connection pool when
@@ -371,6 +376,40 @@ def api_5xx(meta: dict) -> list[tuple[int, str]]:
     return hits
 
 
+API_URL = re.compile(r"^https?://[^/]+/api/(\S+)$")
+
+
+def bad_answers(meta: dict) -> list[str]:
+    """One screenshot width's ``/api/`` answers that were a 5xx or took over SLOW_API_S (#1824).
+
+    ``apiRequests`` has the slowest requests whatever became of them and ``pendingRequests``
+    those the wait gave up on; a 5xx past the end of ``apiRequests`` is still in ``httpErrors``."""
+
+    found: list[str] = []
+    named: set[str] = set()
+
+    def add(path: str, status: int | None, seconds: float | None) -> None:
+        named.add(path)
+        found.append(
+            f"/api/{path} {status or '沒有回應'}"
+            + (f" {seconds:g} 秒" if seconds is not None else "（耗時未列）")
+        )
+
+    for request in meta.get("apiRequests") or []:
+        match = API_URL.match(request["url"])
+        status, seconds = request["status"], request["seconds"]
+        if match and ((status or 0) >= 500 or seconds > SLOW_API_S):
+            add(match[1], status, seconds)
+    for request in meta.get("pendingRequests") or []:
+        match = API_URL.match(request["url"])
+        if match and match[1] not in named and request["seconds"] > SLOW_API_S:
+            add(match[1], None, request["seconds"])
+    for status, path in api_5xx(meta):
+        if path not in named:
+            add(path, status, None)
+    return found
+
+
 def http_complete(meta: dict) -> bool:
     """Whether ``httpErrors`` lists every failed response (screenshot.cjs caps the list
     and reports ``httpErrorCount``); a cut list may hide a 404 or a broken URL."""
@@ -453,6 +492,10 @@ class Run:
         self.rechecked: dict[str, int] = {}
         # A retaken shot that came back clean: the first take's other problems, for the summary.
         self.replaced: dict[str, list[str]] = {}
+        # #1824: every width of every screenshot.cjs call, those a retry or a retake replaced
+        # included (shot -> [(which call, width's JSON line)]), and the shots of each page.
+        self.takes: dict[str, list[tuple[int, dict]]] = {}
+        self.page_shots: dict[str, list[str]] = {}
         # Off with --fixture: no other container competes there, so a 5xx is a signal
         # and fails as before (#609 review).
         self.env_checks = True
@@ -549,10 +592,13 @@ class Run:
             with open(shots_dir / f"{shot.name}.jsonl", "a", encoding="utf-8") as log:
                 log.write(stdout)
             results = {}
+            takes = self.takes.setdefault(shot.name, [])
+            take = takes[-1][0] + 1 if takes else 1
             for line in stdout.splitlines():
                 if line.startswith("{"):
                     meta = json.loads(line)
                     results[meta["width"]] = meta
+                    takes.append((take, meta))
             for width in shot.widths:
                 results.setdefault(
                     width,
@@ -5869,12 +5915,53 @@ PAGE_SHOTS: dict[str, Callable[[Run, list[Stock]], list[Shot]]] = {
 def prefetch(run: Run, pages: list[str], stocks: list[Stock], jobs: int) -> None:
     """Take every screenshot the pages need, ``jobs`` browsers at a time."""
 
-    shots = {
-        shot.name: shot for page in pages for shot in PAGE_SHOTS[page](run, stocks)
-    }
+    shots = {}
+    for page in pages:
+        page_shots = PAGE_SHOTS[page](run, stocks)
+        run.page_shots[page] = [shot.name for shot in page_shots]
+        shots.update({shot.name: shot for shot in page_shots})
     with ThreadPoolExecutor(max_workers=max(1, jobs)) as pool:
         list(pool.map(run.shoot, shots.values()))
     run.retake(list(shots.values()))
+
+
+def answers_check(run: Run, page: str) -> Result:
+    """The page's 回應 check (#1824): 失敗 for an ``/api/`` 5xx or an answer over SLOW_API_S in any take.
+
+    Apart from #609 on purpose: a clean retake or a direct GET that answers 200 excuses the checks
+    that read the page, not the wait or the error a reader had.  A shot outside every page's list
+    (taken by a check) counts on each page run after it."""
+
+    listed = {name for names in run.page_shots.values() for name in names}
+    names = [*run.page_shots.get(page, []), *sorted(set(run.takes) - listed)]
+    takes = [(name, *take) for name in names for take in run.takes.get(name, [])]
+    problems = [
+        f"{name}-{meta['width']} 第 {take} 次截圖：{'、'.join(found)}"
+        for name, take, meta in takes
+        if (found := bad_answers(meta))
+    ]
+    if problems:
+        return Result(page, "回應", FAIL, "；".join(problems))
+    unmeasured = [
+        f"{name}-{meta['width']}"
+        for name, _, meta in takes
+        if meta.get("apiRequests") is None
+    ]
+    silent = [name for name in names if not run.takes.get(name)]
+    if unmeasured or silent or not takes:
+        missing = "、".join(dict.fromkeys(unmeasured + silent)) or "這一頁沒有截圖"
+        return Result(page, "回應", UNDETERMINED, f"沒有 apiRequests 量測：{missing}")
+    slowest = max(
+        (request["seconds"] for *_, meta in takes for request in meta["apiRequests"]),
+        default=0,
+    )
+    total = sum(meta.get("apiRequestCount", 0) for *_, meta in takes)
+    return Result(
+        page,
+        "回應",
+        PASS,
+        f"{len(takes)} 張截圖的 {total} 個 /api/ 回應沒有 5xx，最慢 {slowest:g} 秒（上限 {SLOW_API_S} 秒）",
+    )
 
 
 def default_jobs(jobs: int | None, fixture: bool) -> int:
@@ -6204,6 +6291,7 @@ def main(argv: list[str] | None = None) -> int:
                 detail, state = str(error), FAIL
             results.append(Result(page, "API", state, detail))
         results += run_page(run, page, stocks)
+        results.append(answers_check(run, page))
         for r in (r for r in results if r.page == page):
             print(
                 f"{page} {r.label} {r.status} {r.detail}"

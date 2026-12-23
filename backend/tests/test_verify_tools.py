@@ -1195,6 +1195,12 @@ READY_PAGES = {
     "/pending": HEAD + "<p>page</p><script>fetch('/hang', { method: 'POST' })</script>",
     "/busy": HEAD + '<div aria-busy="true">loading</div>',
     "/skeleton": HEAD + '<div class="skeleton">loading</div>',
+    # Issue 1824: a slow answer, a 5xx and one the page cancels; /api/hang never answers.
+    "/calls": HEAD
+    + "<p>page</p><script>fetch('/api/slow?n=1'); fetch('/api/broken'); fetch('/style.css');"
+    " const c = new AbortController(); fetch('/api/hang', { signal: c.signal }).catch(() => {});"
+    " setTimeout(() => c.abort(), 300)</script>",
+    "/waits": HEAD + "<p>page</p><script>fetch('/api/hang')</script>",
 }
 
 
@@ -1207,7 +1213,7 @@ def _ready_handler(release: threading.Event) -> type[BaseHTTPRequestHandler]:
     class Handler(BaseHTTPRequestHandler):
         def _answer(self) -> None:
             path = self.path.split("?")[0]
-            if path == "/hang":
+            if path in ("/hang", "/api/hang"):
                 release.wait(60)
                 body = b"late"
             elif path == "/resize":
@@ -1215,10 +1221,13 @@ def _ready_handler(release: threading.Event) -> type[BaseHTTPRequestHandler]:
                 time.sleep(0.5)
                 body = READY_PAGES[path].encode()
             else:
+                if path == "/api/slow":
+                    time.sleep(1.0)
                 body = READY_PAGES.get(path, "missing").encode()
+            found = path in ("/hang", "/api/slow") or path in READY_PAGES
             try:
                 self.send_response(
-                    200 if path == "/hang" or path in READY_PAGES else 404
+                    502 if path == "/api/broken" else 200 if found else 404
                 )
                 self.send_header("Content-Type", "text/html; charset=utf-8")
                 self.send_header("Content-Length", str(len(body)))
@@ -1304,6 +1313,60 @@ def test_screenshot_does_not_wait_for_the_previous_widths_requests(
         (1280, True, []),
         (390, True, []),
     ]
+
+
+@needs_node
+@pytest.mark.skipif(_browser() is None, reason="Edge or Chrome is required")
+def test_screenshot_times_every_api_request(tmp_path: Path) -> None:
+    # Issue 1824: 49 to 62 s answers left no trace, because only failed responses were reported.
+    code, lines = _shoot(tmp_path, "/calls", "1280,390")
+    assert code == 0, lines
+    for line in lines:  # the second width reports its own requests only
+        found = {
+            r["url"].split("/api/")[1]: (r["status"], r["seconds"])
+            for r in line["apiRequests"]
+        }
+        assert line["apiRequestCount"] == len(line["apiRequests"]) == 3
+        assert found["slow?n=1"][0] == 200 and 1 <= found["slow?n=1"][1] < 10
+        assert found["broken"][0] == 502
+        # Cancelled by the page: no status, and still timed.
+        assert found["hang"][0] is None and 0.2 < found["hang"][1] < 10
+        assert line["apiRequests"][0]["url"].endswith("/api/slow?n=1")
+    # A request the wait gave up on counts with the time it had waited.
+    code, [line] = _shoot(tmp_path, "/waits", "390")
+    assert code == 1
+    [waiting] = line["apiRequests"]
+    assert waiting["status"] is None and 1 < waiting["seconds"] < 30
+
+
+@needs_node
+def test_screenshot_keeps_the_slowest_api_requests() -> None:
+    out = _node_eval(
+        """
+const watch = { inflight: new Map(), apiRequests: [] }
+const send = (id, url, timestamp) =>
+  m.trackRequest(watch, 'Network.requestWillBeSent', { requestId: id, timestamp, request: { url, method: 'GET' } })
+for (let n = 1; n <= 25; n += 1) {
+  send(n, `http://h:1/api/n${n}`, 100)
+  m.trackRequest(watch, 'Network.responseReceived', { requestId: n, response: { status: 200 } })
+  m.trackRequest(watch, 'Network.loadingFinished', { requestId: n, timestamp: 100 + n })
+}
+send('redirect', 'http://h:1/api/old', 100)
+send('redirect', 'http://h:1/api/new', 130)
+m.trackRequest(watch, 'Network.loadingFailed', { requestId: 'redirect', timestamp: 140 })
+send('page', 'http://h:1/themes/api/x', 0)
+m.trackRequest(watch, 'Network.loadingFinished', { requestId: 'page', timestamp: 500 })
+console.log(JSON.stringify(m.apiRequests(watch)))
+"""
+    )
+    assert out["apiRequestCount"] == 26
+    assert len(out["apiRequests"]) == 20
+    assert out["apiRequests"][0] == {
+        "url": "http://h:1/api/new",
+        "status": None,
+        "seconds": 40,
+    }
+    assert [r["seconds"] for r in out["apiRequests"][1:]] == list(range(25, 6, -1))
 
 
 # ---- push_pr_assets.sh ----
