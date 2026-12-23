@@ -1261,7 +1261,7 @@ def _named_quarters(*names: str) -> list[dict]:
 
 def test_a_slip_of_a_few_quarters_is_the_companys_usual_name():
     def names(*given: str) -> list[str]:
-        found = pg.filing_names(_named_quarters(*given), {"1111"})["1111"]
+        found = pg.filing_names(_named_quarters(*given), {"1111"})[0]["1111"]
         return [found[q] for q in sorted(found)]
 
     usual = "和甲建設股份有限公司"
@@ -1278,6 +1278,60 @@ def test_a_slip_of_a_few_quarters_is_the_companys_usual_name():
     # The home may be all that parts a -KY from its subsidiary: never dropped.
     home = "英屬開曼群島商" + usual
     assert names(*[usual] * 7, home)[-1] == home
+
+
+def _self_entries(factory, listed: str, heads: list[dict]) -> set[tuple]:
+    with factory() as db:
+        instrument(db, "1111")
+        listing = [{"公司代號": "1111", "公司名稱": listed}]
+        _capture(db, sources.TWSE_LISTED_ENDPOINT, listing)
+        _capture(db, sources.TPEX_LISTED_ENDPOINT, [])
+        db.commit()
+        built = pg.build_name_map(db, heads=heads)
+    return {(e["name"], e["valid_from"], e["valid_to"]) for e in built["entries"]}
+
+
+@pytest.mark.parametrize("whole", [0, 3])
+def test_a_name_whose_first_character_the_file_lost(factory, whole):
+    # A few quarters whole, then "?" for the rare character: the whole name's,
+    # from today's list when no quarter has it.
+    name = "円星科技股份有限公司"
+    heads = _named_quarters(*[name] * whole, *["?" + name[1:]] * 8)
+    assert _self_entries(factory, name, heads) == {(name, None, None)}
+    # Known nowhere: no name rather than the rest of one.
+    assert pg.filing_names(heads[whole:], {"1111"}) == ({}, {})
+
+
+def test_the_notes_name_before_the_company_was_limited_by_shares(factory):
+    name, former = "甲設計股份有限公司", "甲設計有限公司"
+    heads = _named_quarters(*[name] * 6)
+    note = f"<p>{name} 公鑒：</p><p>{former}（以下稱「本公司」）設立於台北市。</p>"
+    heads[0] |= pg.filing_head(note)
+    assert _self_entries(factory, name, heads) == {
+        (name, None, None),
+        (former, None, "2015-09-30"),
+    }
+    # Another company of the notes stays out, whatever the form.
+    other = note.replace(former, "乙設計有限公司")
+    heads[0] |= pg.filing_head(other)
+    assert pg.filing_names(heads, {"1111"})[1] == {}
+
+
+def test_a_name_with_the_english_one_stuck_before_it(factory):
+    name = "臻鼎科技控股股份有限公司"
+    stuck = "ZhenDingTechnologyHoldingLimited" + name
+    assert _self_entries(factory, name, _named_quarters(*[stuck] * 8)) == {
+        (stuck, None, None),
+        (name, None, None),
+        (name, "2016-10-01", None),  # today's list
+    }
+
+
+def test_the_rest_of_a_latin_name_is_no_name_unless_it_is_the_companys(factory):
+    heads = _named_quarters(*["ABC光電股份有限公司"] * 8)
+    assert _self_entries(factory, "ABC光電股份有限公司", heads) == {
+        ("ABC光電股份有限公司", None, None)
+    }
 
 
 def test_the_listing_without_the_home_dates_as_the_filings_name(factory, tmp_path):

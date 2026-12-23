@@ -1408,9 +1408,9 @@ def _head_runs(head: dict[str, Any]) -> list[tuple[str, str, bool]]:
     return runs
 
 
-def head_name(head: dict[str, Any]) -> tuple[str | None, str | None]:
-    """(the company's full name, of ``HEAD_KINDS``) of a ``filing_head``; (None,
-    None) when no place gives a Chinese name (an English one)."""
+def head_names(head: dict[str, Any]) -> dict[str, str]:
+    """{of ``HEAD_KINDS``: the company's full name there} of a ``filing_head``,
+    in that order; no place without a Chinese name (an English one)."""
 
     names: dict[str, Counter[str]] = {kind: Counter() for kind in HEAD_KINDS}
     for run, kind, starts in _head_runs(head):
@@ -1432,10 +1432,30 @@ def head_name(head: dict[str, Any]) -> tuple[str | None, str | None]:
         if free:
             twice = [name for count, name in free if count > 1]
             names[kind][twice[0] if twice else free[0][1]] += 1
-    for kind, found in names.items():
-        if found:
-            return normalize(found.most_common(1)[0][0]), kind
+    return {
+        kind: normalize(found.most_common(1)[0][0])
+        for kind, found in names.items()
+        if found
+    }
+
+
+def head_name(head: dict[str, Any]) -> tuple[str | None, str | None]:
+    """(the company's full name, of ``HEAD_KINDS``): the first place's."""
+
+    for kind, name in head_names(head).items():
+        return name, kind
     return None, None
+
+
+def _glyph_lost(head: dict[str, Any], name: str) -> bool:
+    """Whether NAME stands after a "?": the file lost the rare character it
+    starts with."""
+
+    arounds = [around for _count, around in head["notes"].values()]
+    return any(
+        f"?{name}" in normalize(text)
+        for text in (*head["addressed"], *head["own"], *arounds)
+    )
 
 
 def filing_name(text: str) -> str | None:
@@ -1546,24 +1566,54 @@ def _slip(name: str, other: str) -> bool:
     return extra not in (longer, "") and not _HOME.fullmatch(extra)
 
 
-def filing_names(
-    heads: Iterable[dict[str, Any]], symbols: set[str]
-) -> dict[str, dict[tuple[int, int], str]]:
-    """{symbol: {(year, quarter): full name}}, of a quarter's filings the first
-    that gives a name.  A name of at most ``SLIP_QUARTERS`` quarters that is
-    another of the company's names with something stuck before it or its start
-    lost, that other seen more than three times as often, is a slip of the
-    file: that other name.  Not the name of the latest quarter: it may be a new
-    one."""
+Quarters = dict[tuple[int, int], str]
 
-    names: dict[str, dict[tuple[int, int], str]] = defaultdict(dict)
+
+def filing_names(
+    heads: Iterable[dict[str, Any]],
+    symbols: set[str],
+    listed: dict[str, str] | None = None,
+) -> tuple[dict[str, Quarters], dict[str, Quarters]]:
+    """({symbol: {(year, quarter): full name}}, the same of the names before
+    有限公司 became 股份有限公司).
+
+    Of a quarter's filings the first that gives a name.
+
+    - A name whose first character the file lost (``_glyph_lost``) is the name
+      one character longer the company has in another quarter or on today's
+      list (``listed``), else none.
+    - A name of at most ``SLIP_QUARTERS`` quarters that is another of the
+      company's names with something stuck before it or its start lost, that
+      other seen more than three times as often, is a slip of the file: that
+      other name.  Not the name of the latest quarter: it may be a new one.
+    - The notes may still call the company 甲有限公司 when the report is
+      addressed to 甲股份有限公司: that quarter has both."""
+
+    names: dict[str, Quarters] = defaultdict(dict)
+    short: dict[str, Quarters] = defaultdict(dict)
+    formers: dict[str, Quarters] = defaultdict(dict)
     for head in heads:
         symbol, quarter = head["symbol"], (head["year"], head["quarter"])
         if symbol not in symbols or quarter in names[symbol]:
             continue
-        found, _kind = head_name(head)
-        if found:
-            names[symbol][quarter] = found
+        places = head_names(head)
+        if not places:
+            continue
+        found = next(iter(places.values()))
+        if _glyph_lost(head, found):
+            short[symbol].setdefault(quarter, found)
+            continue
+        names[symbol][quarter] = found
+        own = places.get("own", found)
+        if own != found and own.replace("有限公司", "股份有限公司") == found:
+            formers[symbol][quarter] = own
+    for symbol, quarters in short.items():
+        full = Counter(names[symbol].values())
+        full[(listed or {}).get(symbol, "")] += 1
+        for quarter, name in quarters.items():
+            whole = [n for n in full if len(n) == len(name) + 1 and n.endswith(name)]
+            if whole and quarter not in names[symbol]:
+                names[symbol][quarter] = max(whole, key=lambda n: full[n])
     for quarters in names.values():
         seen = Counter(quarters.values())
         for name, count in seen.items():
@@ -1578,7 +1628,7 @@ def filing_names(
                 right = max(others, key=lambda n: seen[n])
                 for quarter in [q for q, n in quarters.items() if n == name]:
                     quarters[quarter] = right
-    return {s: q for s, q in names.items() if q}
+    return {s: q for s, q in names.items() if q}, dict(formers)
 
 
 def name_runs(
@@ -1716,6 +1766,26 @@ def manual_items(path: Path, section: str = "patent_grants") -> list[dict[str, A
     return list(data.get(section) or [])
 
 
+def _former_runs(
+    formers: Quarters, quarters: Quarters
+) -> list[tuple[str, date | None, date | None]]:
+    """``name_runs`` of the names before 股份有限公司: each has an end, and no start
+    when it is of the company's first quarter."""
+
+    runs = []
+    for name in dict.fromkeys(formers.values()):
+        of = sorted(q for q, n in formers.items() if n == name)
+        # Between two others, for a run's start and end.
+        ends = {(1, 1): "", of[0]: name, of[-1]: name, (9000, 1): ""}
+        _name, start, end = name_runs(ends)[1]
+        runs.append((name, None if of[0] == min(quarters) else start, end))
+    return runs
+
+
+# An English name stuck before the Chinese one.
+_LATIN = re.compile(r"^[A-Za-z0-9.,&'() -]+")
+
+
 def build_name_map(
     db: Session,
     manual: Path | None = None,
@@ -1731,6 +1801,8 @@ def build_name_map(
       filings (``head_name``; ``heads`` when read before, else the archives), a
       run of quarters of one name dated as ``name_runs`` says: former names and
       delisted companies' names.
+      Also the name before 股份有限公司 the notes still give (``filing_names``), and
+      the company's name without the English one stuck before it.
     - ``exact`` ``investees`` and ``mainland_investees`` (relation
       ``subsidiary``): investees and mainland China investees over half owned
       in a company's Q4 filing, by year.
@@ -1754,7 +1826,7 @@ def build_name_map(
     listed, listing_day = listing_names(db)
     if heads is None:
         heads = archive_heads(db, known, log)
-    filed = filing_names(heads, known)
+    filed, formers = filing_names(heads, known, listed)
     entries: list[NameEntry] = []
     # The latest filing name against today's list: how far the two sources agree.
     agree = Counter(
@@ -1763,6 +1835,11 @@ def build_name_map(
         if filed.get(s) and s in listed
     )
     for symbol in sorted(known):
+        if symbol in formers:
+            for name, start, end in _former_runs(formers[symbol], filed[symbol]):
+                entries.append(
+                    NameEntry(name, symbol, start, end, "exact", "self", "xbrl")
+                )
         runs = name_runs(filed.get(symbol, {}))
         for name, start, end in runs:
             entries.append(NameEntry(name, symbol, start, end, "exact", "self", "xbrl"))
@@ -1784,6 +1861,15 @@ def build_name_map(
             entries.append(
                 NameEntry(today, symbol, start, None, "exact", "self", "listing")
             )
+    names_of: dict[str, set[str]] = defaultdict(set)
+    for entry in entries:
+        names_of[entry.symbol].add(entry.name)
+    entries += [
+        replace(entry, name=name)
+        for entry in entries
+        if (name := _LATIN.sub("", entry.name)) != entry.name
+        and name in names_of[entry.symbol]
+    ]
     entries += subsidiary_entries(db, symbols)
     manual_entries: list[NameEntry] = []
     excluded: set[str] = set()
