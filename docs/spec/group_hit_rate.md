@@ -32,7 +32,8 @@ python tools/research/group_hit_rate.py --db <copy_db.py 的副本> --out <目�
 
 - **題材榜**：`theme_heat_runs.computed_at` 早於截止時間，否則是「事後重算」。
 - **產業榜**，依序：
-  1. 列裡的 `catalyst_inputs.events_through_id`（計算當下事件表的最大 id）小於截止時間之後才收進的第一筆事件的 id，而且那天 daily 的 analyze 在截止時間前成功、之後沒有再成功過一次。
+  1. 列裡的 `catalyst_inputs.events_through_id`（計算當下事件表的最大 id）小於日期（`event_date`）在 D 之後的第一筆事件的 id，而且那天 daily 的 analyze 在截止時間前成功、之後沒有再成功過一次。
+     用事件日期、不用 `collected_at`：collect 不收日期晚於目標日的事件，所以日期在 D 之後的都是 D 當晚之後才收進的；`collected_at` 在重讀舊事件時會改寫（TPEx 暫停交易歷史每天整份重讀）。
   2. 否則用 `workbench_flows` 裡 `computed_at` 早於截止時間的最後一份快照。
   3. 否則不算：事件 id 或之後的 analyze 顯示是後來算的，是「事後重算」；沒有證據的是「無法判定」。兩者只計天數。
 - 兩個來源都有的日子比對名次，不同就列出。
@@ -43,8 +44,8 @@ python tools/research/group_hit_rate.py --db <copy_db.py 的副本> --out <目�
 - **窗**：D＋1 開盤到第 K 根收盤，K＝5、10、20，還原價、不扣成本（`perf_panel.window_returns`）。第 K 根在副本裡才算成熟。
 - **成員**：D 當天有效的 `group_memberships`（`role = member`，`stock`／`ipo`）。族群報酬是有報酬成員的等權平均，至少 3 檔才算。
 - **命中**：族群報酬大於同榜所有算得出報酬的族群的中位數，等於不算。每天的命中率是前 5 名裡命中的比例，每個名單日權重相同。
-- 前 5 名裡不足 3 檔有報酬的族群不遞補，從分母拿掉並計數。
-- **另列**：前 5 名平均報酬減中位數；減加權指數（D＋1 開盤到第 K 根收盤，沒有開盤價就留空並計數）；贏加權指數的比例。
+- 前 5 名裡不足 3 檔有報酬的族群不遞補，從分母拿掉並計數；5 個都不足的名單日整天不算，另外計數。
+- **另列**：前 5 名平均報酬減中位數；減加權指數（D＋1 開盤到第 K 根收盤；沒有開盤價，或開盤價是用收盤填的 `twse_index` 列，就留空並計數）；贏加權指數的比例。加權指數不含股利，族群報酬用還原價，所以這兩欄對族群略有利。
 
 ## 對照組
 
@@ -64,7 +65,7 @@ python tools/research/group_hit_rate.py --db <copy_db.py 的副本> --out <目�
 
 ## 限制
 
-- **開盤後、下一批事件收進來之前的重算分不出來**。那段時間有 `backtest`、`industry_repair`、`instrument_repair`、`corporate_action_sync`、`corporate_action_reprice` 或 `capital_reduction_factors` 的 run 時，列出日期與種類，仍計入。這只是旁證：`corporate-actions rebuild` 自己不留 run，沒列出不代表沒重算。
+- **開盤後、第一批日期在 D 之後的事件收進來之前，重算分不出來**。那段時間有 `backtest`、`industry_repair`、`instrument_repair`、`corporate_action_sync`、`corporate_action_reprice` 或 `capital_reduction_factors` 的 run 時，列出日期與種類，仍計入。這只是旁證：`corporate-actions rebuild` 自己不留 run，沒列出不代表沒重算。
 - **當晚的證據會被蓋掉**：`workbench_flows` 不受族群重算影響，但 `workbench-flow --since`（重算上游後的[標準步驟](../ops/SCHEDULING.md#選股工作台族群資金流)）會換掉同版本的列，`theme-heat --since` 也會換掉題材的列。換掉之後那天就不再算「當天存下的」，樣本會變少。[#1848](https://github.com/YiCheng0608/stock-lab/issues/1848) 會把兩榜當晚的名次另存一份不再改的紀錄。
 - `group_memberships` 沒有寫入時間，事後補上、生效日填在過去的成員看不出來。成員數和存下的列不同的日子會列出。
 - 名單日之後才下市的股票沒有第 K 根收盤，不進族群平均。

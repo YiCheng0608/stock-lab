@@ -446,6 +446,39 @@ def test_a_review_of_version_3_is_still_a_previous(copy_db, tmp_path):
     assert "group_hit_rate" not in json.dumps(found, ensure_ascii=False)
 
 
+def test_a_version_3_previous_gives_the_same_filled_lists(tmp_path):
+    """The two lists with something in them, against a stored version 3."""
+
+    def stored(version):
+        folder = tmp_path / str(version)
+        folder.mkdir()
+        old = made_review(
+            features=verdicts(
+                features={"short_change_5": {"5": "weak"}},
+                conditions={"margin_ok": {"5": "evidence"}},
+            )
+        )
+        old.update(format=mr.REVIEW_FORMAT, version=version, month="2026-11")
+        (folder / "review.json").write_text(json.dumps(old), encoding="utf-8")
+        previous, problem = mr.read_previous(folder)
+        assert problem is None
+        return previous
+
+    current = made_review(
+        features=verdicts(
+            features={"short_change_5": {"5": "evidence"}},
+            conditions={"margin_ok": {"5": "reversed"}},
+        )
+    )
+    used = {"margin_ok": ["a live strategy"]}
+    old, new = stored(3), stored(mr.VERSION)
+    worse, better = mr.worse(current, old), mr.better(current, old, used)
+    assert names(worse) == ["margin_ok:T+5"]
+    assert names(better) == ["short_change_5:T+5"]
+    assert worse == mr.worse(current, new)
+    assert better == mr.better(current, new, used)
+
+
 def test_a_failing_group_hit_rate_is_its_section_only(copy_db, tmp_path, monkeypatch):
     fwt.no_window(monkeypatch)
 

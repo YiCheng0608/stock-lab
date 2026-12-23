@@ -24,6 +24,7 @@ than ``MIN_INDEPENDENT`` independent samples is 樣本不足.
 from __future__ import annotations
 
 import argparse
+import bisect
 import csv
 import json
 import statistics
@@ -42,6 +43,8 @@ import evidence_lib as lib  # noqa: E402
 import perf_panel as pp  # noqa: E402
 import portfolio_research as pr  # noqa: E402
 import same_pool_compare as sp  # noqa: E402
+
+from app.indicators import is_synthetic_bar  # noqa: E402
 
 VERSION = 1
 DESIGN = "1833"
@@ -237,14 +240,18 @@ def score_days(con, sessions: Sequence[date], end: date | None = None):
     """The industry board of every date with ``group_daily_scores`` rows.
 
     1. The rows are D's own when the largest event id they read is below the
-       first event collected after the cutoff, a daily analyze of D finished
-       before the cutoff and none after it.
+       first event dated after D, a daily analyze of D finished before the
+       cutoff and none after it.  A collect keeps no event dated after its
+       target day, so those events came in after D's evening.  Their date and
+       not ``collected_at`` picks them: a re-read event (the TPEx suspension
+       history, every day) keeps its id and gets a new ``collected_at``.
     2. Else the evening's snapshot (``flow_snapshots``).
     3. Else the day is out: ``RECOMPUTED`` when the ids or a later analyze
        show it, ``UNKNOWN`` without evidence.
 
-    What 1 cannot see is a recompute after the open and before the next event
-    came in: the runs of ``RESCORE_RUN_TYPES`` in that hole are listed."""
+    What 1 cannot see is a recompute after the open and before the first of
+    those events came in: the runs of ``RESCORE_RUN_TYPES`` in that hole are
+    listed (a re-read can only make the hole look longer)."""
 
     tables = bb._tables(con)
     rows: dict[date, dict[str, Group]] = {}
@@ -268,7 +275,10 @@ def score_days(con, sessions: Sequence[date], end: date | None = None):
             seen[day] = max(seen.get(day, 0), int(through))
     limits = cutoffs(rows, sessions)
     events = [
-        (_time(at), i) for i, at in con.execute("select id, collected_at from events")
+        (_day(dated), i, _time(at))
+        for i, dated, at in con.execute(
+            "select id, event_date, collected_at from events"
+        )
     ]
     runs = [
         (_time(at), kind)
@@ -283,8 +293,8 @@ def score_days(con, sessions: Sequence[date], end: date | None = None):
     out = []
     for day in sorted(rows):
         limit = limits[day]
-        later = [(at, i) for at, i in events if at is not None and at >= limit]
-        first_id = min((i for _at, i in later), default=None)
+        later = [(i, at) for dated, i, at in events if dated > day]
+        first_id = min((i for i, _at in later), default=None)
         through = seen.get(day)
         by_events = None if through is None else first_id is None or through < first_id
         times = analyzed.get(day, [])
@@ -293,7 +303,9 @@ def score_days(con, sessions: Sequence[date], end: date | None = None):
         if by_events and not again and any(at < limit for at in times):
             item.status, item.source = SAVED, "group_daily_scores"
             item.groups = rows[day]
-            until = min((at for at, _i in later), default=datetime.max)
+            until = min(
+                (at for _i, at in later if at is not None), default=datetime.max
+            )
             item.gap_runs = sorted(
                 kind for at, kind in runs if at is not None and limit <= at < until
             )
@@ -477,13 +489,20 @@ def closed_days(con) -> set[date]:
 
 
 def ready_date(
-    positions: Sequence[int], last: int, last_day: date, hold: int, closed: set[date]
+    positions: Sequence[int],
+    cut: int,
+    last: int,
+    last_day: date,
+    hold: int,
+    closed: set[date],
 ) -> date:
     """About when the independent samples reach ``MIN_INDEPENDENT``, if every
-    session after the copy's last is a usable list date.  ``positions`` are
-    the usable list dates' session indexes; a year whose holidays are not
-    published yet counts its weekdays."""
+    session after ``cut`` is a usable list date.  ``positions`` are the usable
+    list dates' session indexes, read up to ``cut`` (``--end``, else the
+    copy's last session ``last``); a year whose holidays are not published yet
+    counts its weekdays."""
 
+    positions = [*positions, *range(cut + 1, last + 1)]
     need, ahead = MIN_INDEPENDENT * hold, 0
     while True:
         at = last + ahead
@@ -595,14 +614,18 @@ def misses_of(
 
 
 def index_opens(con) -> dict[date, float]:
+    """TAIEX's published opens: a close-only row's open is its close."""
+
     return {
         _day(day): float(value)
-        for day, value in con.execute(
-            "select mb.trading_date, mb.open from market_bars mb "
+        for day, value, source, reason in con.execute(
+            "select mb.trading_date, mb.open, mb.source, mb.turnover_reason "
+            "from market_bars mb "
             "join instruments i on i.id = mb.instrument_id "
             "where i.instrument_type = 'index' and i.symbol = 'TAIEX' "
             "and mb.open > 0"
         )
+        if not is_synthetic_bar(source, reason)
     }
 
 
@@ -669,6 +692,7 @@ def run(
         }
     finally:
         con.close()
+    cut = end if end_day is None else bisect.bisect_right(sessions, end_day) - 1
     boards_out: dict[str, Any] = {}
     group_rows: list[dict[str, Any]] = []
     for board, days in board_days.items():
@@ -744,7 +768,7 @@ def run(
             part["no_group"] = no_group
             part["immature"] = sum(1 for p in spots if p + hold > end)
             part["ready_about"] = ready_date(
-                spots, end, sessions[-1], hold, closed
+                spots, cut, end, sessions[-1], hold, closed
             ).isoformat()
             counted["holds"][str(hold)] = part
         boards_out[board] = counted
@@ -968,6 +992,8 @@ def markdown(result: Mapping[str, Any], miss_days: Sequence[Mapping[str, Any]]) 
             + "、".join(
                 f"{h} 日 {p['top_dropped']}" for h, p in entry["holds"].items()
             ),
+            "- 前 5 名全都不足 3 檔有報酬、整天不算的名單日："
+            + "、".join(f"{h} 日 {p['no_group']}" for h, p in entry["holds"].items()),
             "- 前 5 名和只看 20 日漲幅的前 5 名平均重疊："
             + "、".join(
                 f"{h} 日 {_num(p['overlap'])}" for h, p in entry["holds"].items()

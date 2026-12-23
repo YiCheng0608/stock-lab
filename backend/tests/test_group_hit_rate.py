@@ -215,6 +215,21 @@ def test_a_ranking_recomputed_later_is_left_out(db):
     assert item.status == tool.RECOMPUTED and item.groups == {}
 
 
+def test_an_old_event_read_again_later_is_no_later_event(db):
+    """The TPEx suspension history is re-read every day: the stored row keeps
+    its id and event_date and gets a new collected_at (PR #1847 review)."""
+
+    db.add(Event(id=100, instrument_id=1, event_date=date(2020, 1, 2),
+                 event_type="suspension", title="old", source="test",
+                 collected_at=at(DAYS[-1], 13, 31)))  # fmt: skip
+    db.get(Event, 1).collected_at = at(DAYS[-1], 13, 31)
+    found = boards(db)
+    assert {found[("industry", day)].status for day in DAYS} == {tool.SAVED}
+    # recomputed days later: still seen
+    recompute(db, D, through=100)
+    assert boards(db)[("industry", D)].status == tool.RECOMPUTED
+
+
 def test_a_recompute_before_the_open_is_still_known(db):
     """12-08 of #1357: recomputed at 00:46, before the next open."""
 
@@ -396,10 +411,24 @@ def test_when_the_samples_are_enough():
     # 3 usable list dates, the copy's last session is index 9; K = 1 needs 10
     # matured: two are, the third matures next session, then one a session
     last = date(2026, 12, 24)
-    ready = tool.ready_date([7, 8, 9], 9, last, 1, {date(2026, 12, 25)})
+    ready = tool.ready_date([7, 8, 9], 9, 9, last, 1, {date(2026, 12, 25)})
     # 8 more sessions; 12-25 is a holiday
     assert ready == date(2027, 1, 6)
-    assert tool.ready_date(range(20), 30, last, 1, set()) == last
+    assert tool.ready_date(range(20), 30, 30, last, 1, set()) == last
+    # --end two sessions earlier: the two after it are list dates to come
+    assert tool.ready_date([7], 7, 9, last, 1, {date(2026, 12, 25)}) == ready
+
+
+def test_a_filled_index_open_is_none(db):
+    db.add(Instrument(id=99, exchange="TWSE", symbol="TAIEX", name="TAIEX",
+                      instrument_type="index", status="active"))  # fmt: skip
+    rows = (("twse_index_ohlcv", None), ("twse_index", None),
+            ("test", "synthetic_index"))  # fmt: skip
+    for day, (source, reason) in zip(DAYS, rows):
+        db.add(MarketBar(instrument_id=99, trading_date=day, open=100, high=101,
+                         low=99, close=100, adj_close=100, volume=0, source=source,
+                         turnover_reason=reason))  # fmt: skip
+    assert tool.index_opens(raw(db)) == {DAYS[0]: 100.0}
 
 
 # --- the misses -------------------------------------------------------------------------
@@ -513,6 +542,14 @@ def test_the_command_reads_to_the_end_only(copy_db, tmp_path, monkeypatch):
     # the returns still read past it: all five are matured
     assert tables["boards"]["industry"]["holds"]["5"]["matured"] == 5
     assert tables["misses"]["short"]["holds"]["5"]["matured"] == 5
+    # the sessions between --end and the copy's last count as list dates to come
+    at_ = [tpp.SESSIONS.index(day) for day in tpp.LIST_DATES[:5]]
+    end = len(tpp.SESSIONS) - 1
+    ready = tool.ready_date(at_, at_[-1], end, tpp.SESSIONS[-1], 5, set())
+    industry = tables["boards"]["industry"]["holds"]["5"]
+    assert industry["ready_about"] == ready.isoformat()
+    summary = (out / "summary.md").read_text(encoding="utf-8")
+    assert "整天不算的名單日：5 日 0、10 日 0、20 日 0" in summary
     assert max(row["list_date"] for row in tpp.rows_of(out / "misses.csv")) == (
         last.isoformat()
     )
