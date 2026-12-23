@@ -456,8 +456,8 @@ def test_the_research_cli_runs_regime_strategies_on_the_fixture(fixture_db, tmp_
         encoding="utf-8",
         timeout=300,
     )
-    if research.daily_window_problem(datetime.now(timezone.utc)):
-        assert result.returncode == 2 and "21:30-23:30" in result.stdout
+    if research.daily_window_problem(datetime.now(timezone.utc), stops=True):
+        assert result.returncode == 2 and "(daily job)" in result.stdout
         return
     assert result.returncode == 0, result.stderr
     report = json.loads(result.stdout)

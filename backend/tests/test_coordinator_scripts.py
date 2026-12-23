@@ -50,6 +50,8 @@ SCRIPTS = (
     "close_task.sh",
     "patrol.sh",
     "event_queue.py",
+    # #1838: whether the evening's daily has opened the daily window
+    "daily_gate.py",
     # #1460: stock-lab's event source, workflow.json event_sources
     "stock_lab_events.py",
     # #1740: the CLI versions line of patrol.sh

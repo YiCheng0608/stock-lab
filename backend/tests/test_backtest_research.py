@@ -14,6 +14,8 @@ from pathlib import Path
 
 import pytest
 
+from test_daily_gate import no_real_log  # noqa: E402, F401
+
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "tools" / "research" / "backtest_research.py"
 
@@ -69,7 +71,9 @@ def test_the_production_database_is_refused(tmp_path):
     [
         # #466: the daily runs at 21:30 and 23:00.
         ((10, 30), False),  # 18:30 Taipei
-        ((13, 29), False),  # 21:29 Taipei
+        # #1838: nothing starts from 21:15, and here no log says the daily is done.
+        ((13, 14), False),  # 21:14 Taipei
+        ((13, 15), True),
         ((13, 30), True),
         ((15, 29), True),
         ((15, 30), False),  # 23:30 Taipei
@@ -156,8 +160,8 @@ def test_a_run_on_the_fixture_database_reports_each_strategy(tmp_path):
         encoding="utf-8",
         timeout=300,
     )
-    if research.daily_window_problem(datetime.now(timezone.utc)):
-        assert result.returncode == 2 and "21:30-23:30" in result.stdout
+    if research.daily_window_problem(datetime.now(timezone.utc), stops=True):
+        assert result.returncode == 2 and "(daily job)" in result.stdout
         return
     assert result.returncode == 0, result.stderr
     report = json.loads(result.stdout)

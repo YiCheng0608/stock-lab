@@ -205,7 +205,7 @@ daily 在主流族群前 20 之後，另算一份「H2 名單」（`explore_rese
   - `recent_picks`：`sessions`（60）、`days`（窗口內有存名單的天數，回補前會少於 60）、`since`（其中最早一天）與 `items`。每檔 `instrument`、`count`（入選天數）、`first_date`、`last_date`（窗口內第一次與最後一次）、`today_rank`（這份名單的名次，不在是 null）；依 `count` 多者先、`last_date` 晚者先、代號排。這份名單的每檔另有 `recent_picks`（`count`、`first_date`、`last_date`）。那天沒有名單（`missing`）時是 null。
   - 只陳述哪天入選、入選幾次，不算權重或部位。
 - **重算**：在 api 或 scheduler 容器裡跑 `python -c 'import datetime, worker.h2_list as h; print(h.run_h2_list(datetime.date(2026, 11, 20)))'`（日期換成要重算的那天）。一次只算一天：catchup 補抓的日子、migration 0034 降級後再升回時，舊日期都要逐日跑（0035 的升降級會搬列，不必重算）。
-- **回補**（#1021）：`python -m worker.cli strategy-lists backfill [--strategy h2|x4|all] [--sessions 60] [--until YYYY-MM-DD] [--force]`（[CLI](CLI.md#現有-worker-cli)）把最近 60 個交易日的名單由舊到新逐日寫進表（每天一個 commit，同 daily 的那一步）。已有名單的日子不重算（daily 存下的名單不被改寫），重跑只補還沒有的日子；`--force` 才整段重算。某天算不出來就記在 `failed`、接著算下一天，`status` 是 `failed`（exit 1）。起跑時持有[維護模式](#維護模式)，台北 21:15～23:30 拒絕起跑（exit 75）；正式 DB 也避開偶數整點。
+- **回補**（#1021）：`python -m worker.cli strategy-lists backfill [--strategy h2|x4|all] [--sessions 60] [--until YYYY-MM-DD] [--force]`（[CLI](CLI.md#現有-worker-cli)）把最近 60 個交易日的名單由舊到新逐日寫進表（每天一個 commit，同 daily 的那一步）。已有名單的日子不重算（daily 存下的名單不被改寫），重跑只補還沒有的日子；`--force` 才整段重算。某天算不出來就記在 `failed`、接著算下一天，`status` 是 `failed`（exit 1）。起跑時持有[維護模式](#維護模式)，台北 21:15～23:30 拒絕起跑（exit 75；daily 成功後[提早放行](COORDINATOR_REFERENCE.md#daily-時段的放行)，要帶 `STOCK_RUN_MINUTES`）；正式 DB 也避開偶數整點。
 - **實測**（2026-11-21，正式 DB 副本，2026-11-20）：計算 8.2～9.6 秒，母體 586 檔（有值 584）；`/api/h2` 讀取 0.01 秒。2026-11-13 在研究 DB 上，研究工具與本模組的 20 檔逐檔相同。
 
 ## X4 名單

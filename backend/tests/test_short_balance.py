@@ -690,11 +690,14 @@ def test_the_apply_holds_maintenance_mode_and_the_dry_run_does_not():
 def test_the_start_is_refused_from_21_15_to_23_30_taipei(taipei, inside):
     hour, minute = taipei
     moment = datetime(2026, 11, 13, hour, minute, tzinfo=pipeline.TAIPEI)
-    assert cli.in_daily_window(moment.astimezone(timezone.utc)) is inside
+    problem = cli.daily_window_problem(
+        "chips short-balance --apply", moment.astimezone(timezone.utc)
+    )
+    assert (problem is not None) is inside
 
 
 def test_the_apply_is_refused_in_the_daily_window(monkeypatch, capsys):
-    monkeypatch.setattr(cli, "in_daily_window", lambda: True)
+    monkeypatch.setattr(cli, "daily_window_problem", lambda command: "closed")
     called = []
     monkeypatch.setattr(cli, "run_command", lambda *args: called.append(args))
     monkeypatch.setattr(

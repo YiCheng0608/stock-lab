@@ -26,6 +26,7 @@ sys.path.insert(0, str(ROOT / "tools" / "research"))
 
 import raw_compress  # noqa: E402
 import raw_files  # noqa: E402
+from test_daily_gate import no_real_log  # noqa: E402, F401
 
 TAIPEI = timezone(timedelta(hours=8))
 # 15:30 Taipei: outside the daily job and away from an even hour.
@@ -326,7 +327,8 @@ def test_sources_limit_the_directories(tmp_path):
 @pytest.mark.parametrize(
     "hour, minute, refused",
     [
-        (21, 29, False),
+        (21, 14, False),
+        (21, 15, True),
         (21, 30, True),
         (23, 29, True),
         (23, 30, False),
@@ -347,7 +349,8 @@ def test_the_daily_and_news_windows_are_refused(tmp_path, hour, minute, refused)
     _fixture_raw(raw)
     before = _snapshot(raw)
     moment = datetime(2026, 12, 10, hour, minute, tzinfo=TAIPEI)
-    assert (raw_compress.window_problem(moment) is not None) == refused
+    problem = raw_compress.window_problem(moment, starting=True)
+    assert (problem is not None) == refused
     code = raw_compress.main(["--raw-dir", str(raw)], now=lambda: moment)
     if refused:
         assert code == 2
