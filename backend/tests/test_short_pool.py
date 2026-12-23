@@ -426,8 +426,8 @@ def test_the_daily_writes_the_short_pool_after_the_candidate_pool(short, monkeyp
     ]
     rows, by_run = runs(short)
     step = by_run[rows[0].id]["short_pool"]
-    assert (step.status, step.sequence) == ("success", 18)
-    assert by_run[rows[0].id]["candidate_pool"].sequence == 17
+    assert (step.status, step.sequence) == ("success", 19)
+    assert by_run[rows[0].id]["candidate_pool"].sequence == 18
     assert "short_pool" in schedule_runs.NON_BLOCKING_STEPS
 
 

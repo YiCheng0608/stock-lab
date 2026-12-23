@@ -3161,6 +3161,10 @@ OMITTED_TABLES: dict[str, str] = {
         "選股工作台族群資金流的存表（#1717）：頁面還沒上線（#1711），五頁 API 不讀；"
         "端點在表裡沒有那一天時照現算；由後端 test_workbench_flow_store 驗"
     ),
+    "group_rank_snapshots": (
+        "兩榜當晚名次的存檔（#1848）：只給命中率工具（#1833）讀，畫面與五頁 API 不讀；"
+        "由後端 test_rank_snapshot 驗"
+    ),
     "perf_rollups": (
         "API 計時的每日彙總（#1668）：只由 perf-rollup job 寫，只有系統頁「效能」讀，"
         "五頁 API 不讀；由後端 test_perf_trend 驗"

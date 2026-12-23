@@ -853,7 +853,7 @@ def test_the_daily_writes_the_evening_last(factory, monkeypatch):
     ]
     rows, by_run = runs(factory)
     step = by_run[rows[0].id]["candidate_pool"]
-    assert (step.status, step.sequence) == ("success", 17)
+    assert (step.status, step.sequence) == ("success", 18)
     assert step.records == result["candidate_pool"]["records"] > 0
     with factory() as db:
         assert db.scalar(select(func.count()).select_from(CandidatePoolRun)) == 1

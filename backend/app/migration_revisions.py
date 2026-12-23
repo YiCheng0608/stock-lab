@@ -133,6 +133,8 @@ REVISIONS = (
     "0086_finmind_institutional",
     # 0087 (#1792): us_adr_daily.
     "0087_us_adr_daily",
+    # 0088 (#1848): group_rank_snapshots.
+    "0088_group_rank_snapshots",
 )
 # The instrument identity gates match 0002 onward and never 0001.
 INSTRUMENT_IDENTITY_REVISIONS = REVISIONS[1:]
