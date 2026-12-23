@@ -131,6 +131,7 @@ from .news import (
     ensure_news_projection,
     is_verified_theme,
 )
+from .news_theme_filter import theme_news_condition
 from .news_candidate_check import (
     CANDIDATE_CHECK_VERSION,
     check_candidate,
@@ -1081,8 +1082,8 @@ _NEWS_TIME_BASIS_RANK = {
 _NEWS_TIME_PRECISION_RANK = {"datetime": 2, "date": 1, "none": 0}
 
 
-def _news_time_view(db: Session, item: NewsItem) -> tuple[datetime | None, str, str]:
-    """Return the persisted immutable display-time fields.
+def _news_time_view(db: Session, item: Any) -> tuple[datetime | None, str, str]:
+    """Return the persisted immutable display-time fields of an item or a list row.
 
     Rows written before the temporal migration may not have the derived
     columns.  Those rows use the same conservative fallback until the
@@ -1119,7 +1120,7 @@ def _news_time_view(db: Session, item: NewsItem) -> tuple[datetime | None, str, 
     return None, "unverified", "none"
 
 
-def _news_sort_key(db: Session, item: NewsItem) -> tuple[Any, ...]:
+def _news_sort_key(db: Session, item: Any) -> tuple[Any, ...]:
     display_time, time_basis, time_precision = _news_time_view(db, item)
     return (
         display_time or datetime.min,
@@ -2123,16 +2124,39 @@ def news(
         query = query.where(NewsItem.source_kind == source_kind)
     if impact_direction:
         query = query.where(NewsItem.impact_direction == impact_direction)
-    rows = db.scalars(
-        query.outerjoin(Event, NewsItem.event_id == Event.id).order_by(
-            *_news_order_by()
-        )
-    ).all()
+    if theme_id:
+        query = query.where(theme_news_condition(db, theme_id))
     needle = q.strip().casefold() if q and q.strip() else None
     symbol_needle = symbol.strip().casefold() if symbol and symbol.strip() else None
+    # The whole list is walked for the filters, the deduplication and the total, so it
+    # is read as the columns those need; only the page is loaded as items (#1824).
+    columns: list[Any] = [
+        NewsItem.id,
+        NewsItem.canonical_key,
+        NewsItem.dedupe_cluster_id,
+        NewsItem.content_hash,
+        NewsItem.display_time,
+        NewsItem.time_basis,
+        NewsItem.time_precision,
+        NewsItem.published_at,
+        NewsItem.event_at,
+        # _news_time_view falls back to the event's date; here without a query per row.
+        func.coalesce(NewsItem.event_date, Event.event_date).label("event_date"),
+        NewsItem.event_id,
+        NewsItem.collected_at,
+    ]
+    if needle or symbol_needle or verified_only or watchlist_only:
+        columns.append(NewsItem.symbols_json)
+    if needle:
+        columns += [NewsItem.title, NewsItem.summary, NewsItem.source_name]
+    rows = db.execute(
+        query.outerjoin(Event, NewsItem.event_id == Event.id)
+        .order_by(*_news_order_by())
+        .with_only_columns(*columns, maintain_column_froms=True)
+    ).all()
     # The watchlist is read once for the whole list, never per item (#523).
     watch_keys = _watchlist_symbol_keys(db) if watchlist_only else set()
-    filtered: list[NewsItem] = []
+    filtered: list[Any] = []
     seen_keys: set[str] = set()
     for item in rows:
         identity_keys = {
@@ -2166,8 +2190,6 @@ def news(
             str(value) in watch_keys for value in item.symbols_json
         ):
             continue
-        if theme_id and theme_id not in _news_theme_ids(db, item):
-            continue
         seen_keys.update(identity_keys)
         filtered.append(item)
     # Use the persisted/derived immutable key for both ordering and paging.
@@ -2181,8 +2203,13 @@ def news(
         after_cursor = [
             item for item in filtered if _news_sort_key(db, item) < cursor_key
         ]
-    page = after_cursor[:limit]
-    has_more = len(after_cursor) > len(page)
+    page_ids = [item.id for item in after_cursor[:limit]]
+    has_more = len(after_cursor) > len(page_ids)
+    items_by_id = {
+        item.id: item
+        for item in db.scalars(select(NewsItem).where(NewsItem.id.in_(page_ids)))
+    }
+    page = [items_by_id[item_id] for item_id in page_ids if item_id in items_by_id]
     run, _as_of = latest_official_as_of(db)
     ai_by_id = news_ai_map(db, page)
     return {
