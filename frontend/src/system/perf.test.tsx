@@ -108,6 +108,10 @@ check(!shown.includes('同時載入') && shown.includes('首頁 首次') && show
 const unknownVisit = { ...parallelRow, visit: 'prefetch' } as unknown as PerfRegressRow
 const withUnknown = text(render(<PerfView perf={{ ...perf, regress: [{ ...perf.regress[0], pages: [unknownVisit] }] }} />))
 check(withUnknown.includes('首頁 prefetch 540.3'), `沒見過的造訪顯示原文: ${withUnknown}`)
+// #1813: the market page has its navigation name; an unknown page shows as it is
+const withMarket = text(render(<PerfView perf={{ ...perf, regress: [{ ...perf.regress[0], pages: [{ ...parallelRow, visit: 'first', page: 'market' }, { ...parallelRow, page: 'themes' }] }] }} />))
+check(withMarket.includes('大盤 首次 540.3') && !withMarket.includes('market'), `market 頁寫大盤: ${withMarket}`)
+check(withMarket.includes('themes 同時載入 540.3'), `沒見過的頁面顯示原文: ${withMarket}`)
 // no explanation sentences on the page (PRODUCT_SPEC 頁面原則): every text is a title, a header, a value or a badge
 check(!/。/.test(shown), `頁面不放說明文字（沒有句號）: ${shown}`)
 
