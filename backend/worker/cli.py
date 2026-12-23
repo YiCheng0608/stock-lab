@@ -1553,6 +1553,18 @@ def main() -> None:
     patent_map_parser.add_argument(
         "--out", help="對照表的路徑（預設 DIR/name_map.json）"
     )
+    patent_map_parser.add_argument(
+        "--heads-out",
+        help="只讀整包，把每份申報的抬頭與附註候選存成這個檔（.jsonl.gz），不產生對照表",
+    )
+    patent_map_parser.add_argument(
+        "--part", help="配 --heads-out：k/n，只讀第 k 份（例 1/2，可和 2/2 同時跑）"
+    )
+    patent_map_parser.add_argument(
+        "--heads",
+        action="append",
+        help="由 --heads-out 的檔產生對照表，不讀整包（分幾份就給幾次）",
+    )
     patent_apply_parser = patent_subparsers.add_parser(
         "apply",
         help="讀已存的 raw 寫 patent_grants（0 個請求）：已寫的期 unchanged，可得日"
@@ -2986,7 +2998,13 @@ def _run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> N
         )
     elif args.command == "patent-gazette" and args.patent_gazette_command == "name-map":
         result = run_patent_name_map(
-            args.dir, manual=args.manual, out=args.out, db_path=DB_PATH
+            args.dir,
+            manual=args.manual,
+            out=args.out,
+            heads=args.heads,
+            heads_out=args.heads_out,
+            part=args.part,
+            db_path=DB_PATH,
         )
     elif (
         args.command == "commodity-prices"

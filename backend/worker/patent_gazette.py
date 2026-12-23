@@ -48,6 +48,7 @@ research DB knows it, filled by a later ``apply`` with no request.
 from __future__ import annotations
 
 import ftplib
+import gzip
 import hashlib
 import html
 import io
@@ -57,6 +58,7 @@ import re
 import shutil
 import socket
 import ssl
+import sys
 import time
 import unicodedata
 import zipfile
@@ -64,7 +66,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, Callable, Iterable, Protocol
+from typing import Any, Callable, Iterable, Iterator, Protocol
 from xml.etree import ElementTree
 
 from sqlalchemy import func, inspect, select
@@ -1245,8 +1247,9 @@ class Instruments:
         return min(spans, key=lambda s: (distance(s), s[0]))[0]
 
 
-# Names in the auditors' report of a filing: "XXX股份有限公司 公鑒" (the name
-# may run over lines; ``及子公司`` may follow it).
+# A filing's own name (#1851): the addressee of its auditors' report ("XXX股份有限公司
+# 公鑒"), else the company its notes call 本公司 ("XXX股份有限公司(以下簡稱本公司)").
+# Never another company a note abbreviates: those are its subsidiaries too.
 _CDATA = re.compile(r"<!\[CDATA\[|\]\]>")
 # A tag parts two texts: "|" is no name character.
 _TAGS = re.compile(r"<[^>]{0,2000}>")
@@ -1255,22 +1258,34 @@ _TAGS = re.compile(r"<[^>]{0,2000}>")
 _HAN = "\u3400-\u4dbf\u4e00-\u9fff\U00020000-\U0003134f"
 _NAME_CHARS = f"{_HAN}A-Za-z"
 _SUFFIX = "(?:股份)?有限公司"
-# A run of name characters ending in 有限公司 that starts after a character of
-# no name (":", "|" of a tag, a digit...): a name with nothing stuck before it.
-_CLEAN = re.compile(
-    rf"(?<![{_NAME_CHARS}])([{_NAME_CHARS}][{_NAME_CHARS}()]{{1,40}}?{_SUFFIX})"
-)
-# The report's addressee; else the company its history note names.
-_ADDRESSED = re.compile(r"(?:董事會)?公鑒")
+_ADDRESSED = re.compile(r"公鑒")
+_OWN = re.compile(r"以下(?:簡|統|合|均)?稱為?[「『\"“'‘]?本(?:公司|行)(?!及)")
 _NOTED = re.compile(r"\(以下簡?稱|及其?子公司")
-# The longest run of name characters ending in the suffix right before an
-# anchor (looked for in the few characters before it only: a whole document
-# scanned this way takes seconds).
+# The longest run of name characters ending in the suffix right before a place.
 _ANCHORED = re.compile(rf"([{_NAME_CHARS}()]{{2,80}}?{_SUFFIX})$")
+_ENDS = re.compile(rf"{_SUFFIX}$")
+# What stands between the name and the place: whom of the company the report
+# addresses, its English or former name.
+_TAILS = (
+    re.compile(r"(?:全體)?(?:董事會?|股東會?)(?:[及暨、](?:全體)?股東)?$"),
+    re.compile(r"[及暨]其?(?:全部)?子公司$"),
+    re.compile(r"\([^()]*(?:\([^()]*\)[^()]*)*\)$"),
+    re.compile(r"\([^()]*(?:\([^()]*\)[^()]*)*$"),
+    re.compile(r"[,、]?(?:原名|舊名|前身)[為:]?[^,()|。]{2,60}$"),
+)
+# "甲公司(原名:乙公司,以下…": a parenthesis not closed after a name.
+_OPEN = re.compile(r"(?<=有限公司)\([^()]*(?:\([^()]*\)[^()]*)*$")
+# What sticks before the name once the whitespace is gone; the auditors' own
+# names may follow their firm's, so 事務所 does not say where the name starts.
+_HEADINGS = re.compile(
+    r"^.*(?:報告(?:書|內容)?|查核意見|核閱結論|公司沿革|此致|名稱?為|更名為|"
+    r"改名為|變更為|改制為)|^號"
+)
 _MEMBER = re.compile(
     r"tifrs-fr\d-m\d-\w+-(?:cr|ir|er)-([0-9A-Z]{4,6})-(\d{4})Q([1-4])\."
 )
 FILING_READ_LIMIT = 2 * 1024 * 1024
+HEAD_VERSION = 1
 
 
 def _named(name: str) -> bool:
@@ -1278,66 +1293,138 @@ def _named(name: str) -> bool:
 
     stem = re.sub(rf"{_SUFFIX}$", "", name)
     stem = stem.removesuffix("股份")
-    return len(stem) >= 2 and "會計師" not in name and "事務所" not in name
+    return (
+        len(stem) >= 2
+        and "會計師" not in name
+        and "事務所" not in name
+        # Not from a note's number on: "(一)甲公司", "一)甲公司".
+        and name[0] not in "()"
+        and name.count("(") == name.count(")")
+    )
 
 
-def _filing_names(text: str) -> tuple[str | None, bool]:
-    """(name, addressed): the name the auditors' report addresses, else the one
-    the history note names; of each anchored name, the name that ends it seen
-    most often with nothing stuck before it; the most frequent such name."""
+def _bounded(flat: str, name: str) -> dict[str, int]:
+    """{ending of NAME: how often it stands in the text with no name character
+    before it}, the ones seen."""
+
+    core = re.sub(rf"{_SUFFIX}$", "", name)[-2:] + _ENDS.search(name).group()
+    counts: Counter[str] = Counter()
+    at = flat.find(core)
+    while at >= 0:
+        end = at + len(core)
+        length = len(core)
+        while True:
+            start = end - length
+            before = flat[start - 1] if start > 0 else "|"
+            if not re.match(f"[{_NAME_CHARS}]", before):
+                counts[name[-length:]] += 1
+            if length >= len(name) or before != name[-length - 1]:
+                break
+            length += 1
+        at = flat.find(core, at + 1)
+    return dict(counts)
+
+
+def _before(text: str) -> str | None:
+    """The run of name characters ending in 有限公司 that TEXT ends with, past what
+    stands between a name and the place (``_TAILS``)."""
+
+    text = _OPEN.sub("", text).rstrip("(,、:;")
+    while not _ENDS.search(text):
+        for tail in _TAILS:
+            cut = tail.sub("", text)
+            if cut != text:
+                text = cut.rstrip("(,、:;")
+                break
+        else:
+            return None
+    # "甲公司,原名乙公司(以下…": the name is the first.
+    former = _TAILS[-1].sub("", text)
+    if former != text and _ENDS.search(former):
+        text = former
+    match = _ANCHORED.search(text)
+    return match.group(1) if match else None
+
+
+def filing_head(text: str) -> dict[str, Any]:
+    """What a filing's text says of its company's name, enough to choose again
+    without the text: the texts before each ``公鑒`` (``addressed``) and before
+    each "以下簡稱本公司" (``own``), each company a note abbreviates with its count
+    and surroundings (``notes``: read for the counts, never a name), and how
+    often each possible name stands free in the text (``bounded``)."""
 
     text = html.unescape(_TAGS.sub("|", _CDATA.sub("", text)))
     flat = re.sub(r"\s+", "", unicodedata.normalize("NFKC", text))
-    clean = Counter(m.group(1) for m in _CLEAN.finditer(flat))
-    for anchors, addressed in ((_ADDRESSED, True), (_NOTED, False)):
-        names: Counter[str] = Counter()
-        for anchor in anchors.finditer(flat):
-            start = anchor.start()
-            match = _ANCHORED.search(flat, max(0, start - 100), start)
-            if not match:
-                continue
-            anchored = match.group(1)
-            ends = [
-                anchored[i:]
-                for i in range(len(anchored))
-                # The history note's sentence may run into the name: there a
-                # name seen once is no name.
-                if clean[anchored[i:]] >= (1 if addressed else 2)
-                and _named(anchored[i:])
-            ]
-            if ends:
-                # The one seen most often, else the shorter: a heading or the
-                # auditors' names stuck before it make it longer and rarer.
-                names[normalize(max(ends, key=lambda c: (clean[c], -len(c))))] += 1
-        if names:
-            return names.most_common(1)[0][0], addressed
-    return None, False
+    addressed, own = (
+        [
+            flat[max(0, m.start() - 160) : m.end() + 12]
+            for m in list(pattern.finditer(flat))[:8]
+        ]
+        for pattern in (_ADDRESSED, _OWN)
+    )
+    notes: dict[str, list[Any]] = {}
+    for anchor in _NOTED.finditer(flat):
+        start = anchor.start()
+        match = _ANCHORED.search(flat, max(0, start - 100), start)
+        if not match:
+            continue
+        if match.group(1) in notes:
+            notes[match.group(1)][0] += 1
+        else:
+            around = flat[max(0, match.start() - 60) : anchor.end() + 60]
+            notes[match.group(1)] = [1, around]
+    head = {"addressed": addressed, "own": own, "notes": notes, "bounded": {}}
+    for name in {n for n, _k in _head_runs(head)} | set(notes):
+        head["bounded"] |= _bounded(flat, name)
+    return head
+
+
+def _head_runs(head: dict[str, Any]) -> list[tuple[str, str]]:
+    """[(run of characters ending in a name, "addressed" or "own")]."""
+
+    runs = []
+    for kind, pattern in (("addressed", _ADDRESSED), ("own", _OWN)):
+        for text in head[kind]:
+            place = [m.start() for m in pattern.finditer(text)][-1]
+            if run := _before(text[:place]):
+                runs.append((run, kind))
+    return runs
+
+
+def head_name(head: dict[str, Any]) -> tuple[str | None, str | None]:
+    """(the company's full name, ``addressed`` or ``own``) of a ``filing_head``;
+    (None, None) when neither place gives a Chinese name (an English one)."""
+
+    names: dict[str, Counter[str]] = {"addressed": Counter(), "own": Counter()}
+    runs = _head_runs(head)
+    # The notes first: the name they call 本公司 is where the addressee's starts.
+    for run, kind in sorted(runs, key=lambda r: r[1] != "own"):
+        cut = _HEADINGS.sub("", run)
+        headed = cut != run and _named(cut)
+        run = cut if headed else run
+        own = [n for n in names["own"] if run.endswith(n)]
+        if kind == "addressed" and own:
+            names[kind][max(own, key=len)] += 1
+            continue
+        # The longest that stands free somewhere: the most frequent may be a
+        # subsidiary's, the end of the company's ("開曼甲公司", "甲公司").
+        for start in range(len(run)):
+            if head["bounded"].get(run[start:]) and _named(run[start:]):
+                names[kind][run[start:]] += 1
+                break
+        else:
+            if headed:  # the heading says where the name starts
+                names[kind][run] += 1
+    for kind, found in names.items():
+        if found:
+            return normalize(found.most_common(1)[0][0]), kind
+    return None, None
 
 
 def filing_name(text: str) -> str | None:
-    """The company's full name the filing's auditors' report addresses (or,
-    with no addressee, its history note names)."""
+    """The company's full name a filing's text gives."""
 
-    return _filing_names(text)[0]
-
-
-def _read_member(archive: zipfile.ZipFile, name: str) -> str | None:
-    """The name the member's auditors' report addresses, read up to it and at
-    most ``FILING_READ_LIMIT`` bytes; else the name its history note gives."""
-
-    seen = b""
-    noted = None
-    with archive.open(name) as handle:
-        while len(seen) < FILING_READ_LIMIT:
-            chunk = handle.read(256 * 1024)
-            if not chunk:
-                break
-            seen += chunk
-            found, addressed = _filing_names(seen.decode("utf-8", "ignore"))
-            if addressed:
-                return found
-            noted = found or noted
-    return noted
+    return head_name(filing_head(text))[0]
 
 
 def quarter_bounds(year: int, quarter: int) -> tuple[date, date]:
@@ -1346,41 +1433,99 @@ def quarter_bounds(year: int, quarter: int) -> tuple[date, date]:
     return start, following - timedelta(days=1)
 
 
-def filing_names(
-    db: Session, symbols: set[str], log: Callable[[str], None] = lambda _m: None
-) -> dict[str, dict[tuple[int, int], str]]:
-    """{symbol: {(year, quarter): full name}} from the stored XBRL archives
-    (``raw_payloads`` of ``mops_tifrs``), 0 requests."""
+def archive_heads(
+    db: Session,
+    symbols: set[str],
+    log: Callable[[str], None] = lambda _m: None,
+    part: tuple[int, int] = (1, 1),
+) -> Iterator[dict[str, Any]]:
+    """The ``filing_head`` of each member of the stored XBRL archives
+    (``raw_payloads`` of ``mops_tifrs``), 0 requests, each member read once up to
+    ``FILING_READ_LIMIT``; ``part`` (k, n): every n-th archive from the k-th."""
 
-    names: dict[str, dict[tuple[int, int], str]] = defaultdict(dict)
     rows = db.scalars(
         select(RawPayload)
         .where(RawPayload.source == "mops_tifrs")
         .order_by(RawPayload.data_as_of, RawPayload.id)
     ).all()
-    for row in rows:
+    for row in rows[part[0] - 1 :: part[1]]:
         try:
             archive = zipfile.ZipFile(io.BytesIO(read_raw_bytes(row.payload_path)))
         except (OSError, zipfile.BadZipFile) as exc:
             log(f"archive {row.id} does not read: {exc}")
             continue
+        count = 0
         with archive:
             for member in sorted(archive.namelist()):
                 match = _MEMBER.match(member.rsplit("/", 1)[-1])
-                if not match:
+                if not match or match.group(1) not in symbols:
                     continue
-                symbol, year, quarter = (
-                    match.group(1),
-                    int(match.group(2)),
-                    int(match.group(3)),
-                )
-                if symbol not in symbols or (year, quarter) in names[symbol]:
-                    continue
-                found = _read_member(archive, member)
-                if found:
-                    names[symbol][(year, quarter)] = found
-        log(f"archive {row.data_as_of}: {sum(len(v) for v in names.values())} names")
-    return names
+                with archive.open(member) as handle:
+                    seen = handle.read(FILING_READ_LIMIT)
+                count += 1
+                yield {
+                    "symbol": match.group(1),
+                    "year": int(match.group(2)),
+                    "quarter": int(match.group(3)),
+                    "raw_payload_id": row.id,
+                    "data_as_of": str(row.data_as_of),
+                    "member": member,
+                    **filing_head(seen.decode("utf-8", "ignore")),
+                }
+        log(f"archive {row.data_as_of}: {count} filings")
+
+
+def write_heads(path: Path, heads: Iterable[dict[str, Any]]) -> int:
+    """The heads as gzipped JSON lines, the last line their count."""
+
+    temporary = path.with_name(f".{path.name}.tmp-{os.getpid()}")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    count = 0
+    with gzip.open(temporary, "wt", encoding="utf-8", compresslevel=5) as out:
+        for head in heads:
+            out.write(json.dumps(head, ensure_ascii=False) + "\n")
+            count += 1
+        out.write(json.dumps({"version": HEAD_VERSION, "filings": count}) + "\n")
+    os.replace(temporary, path)
+    return count
+
+
+def read_heads(paths: Iterable[Path]) -> list[dict[str, Any]]:
+    """The heads of the files of ``write_heads`` in the archives' order."""
+
+    heads: list[dict[str, Any]] = []
+    for path in paths:
+        with gzip.open(path, "rt", encoding="utf-8") as lines:
+            found = [json.loads(line) for line in lines]
+        if not found or found[-1] != {
+            "version": HEAD_VERSION,
+            "filings": len(found) - 1,
+        }:
+            raise Refused(f"{path} is cut short or of another version")
+        heads += found[:-1]
+    keys = Counter((h["raw_payload_id"], h["member"]) for h in heads)
+    if any(n > 1 for n in keys.values()):
+        raise Refused("a filing is in the heads twice")
+    return sorted(
+        heads, key=lambda h: (h["data_as_of"], h["raw_payload_id"], h["member"])
+    )
+
+
+def filing_names(
+    heads: Iterable[dict[str, Any]], symbols: set[str]
+) -> dict[str, dict[tuple[int, int], str]]:
+    """{symbol: {(year, quarter): full name}}, of a quarter's filings the first
+    that gives a name."""
+
+    names: dict[str, dict[tuple[int, int], str]] = defaultdict(dict)
+    for head in heads:
+        symbol, quarter = head["symbol"], (head["year"], head["quarter"])
+        if symbol not in symbols or quarter in names[symbol]:
+            continue
+        found, _kind = head_name(head)
+        if found:
+            names[symbol][quarter] = found
+    return {s: q for s, q in names.items() if q}
 
 
 def name_runs(
@@ -1522,6 +1667,7 @@ def build_name_map(
     db: Session,
     manual: Path | None = None,
     log: Callable[[str], None] = lambda _m: None,
+    heads: Iterable[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """The name map: entries and counts.
 
@@ -1529,8 +1675,9 @@ def build_name_map(
       TPEx lists (their latest stored captures); no end, and no start unless
       the archives show the company under another name before.
     - ``exact`` ``xbrl``: each company's full name in its quarterly XBRL
-      filings (the auditors' report addressee), a run of quarters of one name
-      dated as ``name_runs`` says: former names and delisted companies' names.
+      filings (``head_name``; ``heads`` when read before, else the archives), a
+      run of quarters of one name dated as ``name_runs`` says: former names and
+      delisted companies' names.
     - ``exact`` ``investees`` and ``mainland_investees`` (relation
       ``subsidiary``): investees and mainland China investees over half owned
       in a company's Q4 filing, by year.
@@ -1552,7 +1699,9 @@ def build_name_map(
         status[symbol].add(state)
     known = set(symbols.values())
     listed, listing_day = listing_names(db)
-    filed = filing_names(db, known, log)
+    if heads is None:
+        heads = archive_heads(db, known, log)
+    filed = filing_names(heads, known)
     entries: list[NameEntry] = []
     # The latest filing name against today's list: how far the two sources agree.
     agree = Counter(
@@ -2085,13 +2234,53 @@ def run_name_map(
     *,
     manual: str | None = None,
     out: str | None = None,
+    heads: list[str] | None = None,
+    heads_out: str | None = None,
+    part: str | None = None,
     db_path: Path | None = None,
 ) -> dict[str, Any]:
+    """``worker.cli patent-gazette name-map``: with ``heads_out`` only the
+    archives' ``filing_head`` lines (``part`` "k/n" of the archives), with
+    ``heads`` the map from those files, no archive read."""
+
     refused = research_refusal(db_path)
     if refused is not None:
         return {"status": "refused", "error": refused}
     from app.db import SessionLocal
 
+    if heads_out:
+        share = re.fullmatch(r"([1-9])/([1-9])", part or "1/1")
+        if not share or int(share[1]) > int(share[2]) or heads:
+            error = "--part is k/n, k up to n; --heads-out goes without --heads"
+            return {"status": "refused", "error": error}
+        with SessionLocal() as db:
+            known = set(
+                db.scalars(
+                    select(Instrument.symbol).where(
+                        Instrument.instrument_type.in_(STOCK_TYPES)
+                    )
+                )
+            )
+            unread: list[str] = []
+
+            def log(message: str) -> None:
+                print(message, file=sys.stderr, flush=True)
+                if "does not read" in message:
+                    unread.append(message)
+
+            count = write_heads(
+                Path(heads_out),
+                archive_heads(db, known, log, (int(share[1]), int(share[2]))),
+            )
+        return {
+            "status": "partial" if unread else "success",
+            "requests": 0,
+            "heads": heads_out,
+            "filings": count,
+            "unread": unread,
+        }
+    if part:
+        return {"status": "refused", "error": "--part goes with --heads-out"}
     target = (
         Path(out)
         if out
@@ -2099,7 +2288,11 @@ def run_name_map(
     )
     with SessionLocal() as db:
         try:
-            built = build_name_map(db, Path(manual) if manual else None)
+            built = build_name_map(
+                db,
+                Path(manual) if manual else None,
+                heads=read_heads(Path(p) for p in heads) if heads else None,
+            )
         except Refused as exc:
             return {"status": "refused", "error": str(exc)}
     target.parent.mkdir(parents=True, exist_ok=True)
