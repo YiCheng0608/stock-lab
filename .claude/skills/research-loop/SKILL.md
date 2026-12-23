@@ -53,7 +53,7 @@ gh issue list --label research-loop --state open --json number,title
 | --- | --- | --- |
 | 資料評估 | 只評估：來源、最早可得、下市股、公布時點、回補估算；新來源由統籌在 #1 轉問使用者 | #1308、#1315 |
 | 資料回補 | 新表、CLI、回補、覆蓋驗收 | #1312、#1273 |
-| 新一輪 | 登記 PR（`evidence.md` 新一輪段落、代號、累計數與驗證段門檻）→ 工具 → `--coverage-only` → 探索段 → 驗證段，一段一張 | 第三十五輪：#1296、#1302 → #1297 → #1310 |
+| 新一輪 | 登記 PR（`evidence.md` 新一輪段落、代號、判定版本、累計數與門檻）→ 工具 → `--coverage-only` → 探索段 → 驗證段，一段一張 | 第三十五輪：#1296、#1302 → #1297 → #1310 |
 | 組合／前瞻 | `forward_watch` 加列，先登記定義再寫程式 | #1316 |
 
 - Issue 照[任務 Issue 模板](../../../docs/templates/issue-task.md)，「依據」寫 `研究候選清單 #1314 第 <N> 項` 與 #1 決定 7451678848，加 `research-loop` label。
@@ -70,5 +70,5 @@ gh issue list --label research-loop --state open --json number,title
 
 - **不自動產生大量變形**（參數掃描、同一機制換門檻或窗口）：每登記一個假設，驗證段門檻就照累計數升高（[多重比較](../../../docs/spec/evidence.md#多重比較)）。不算次數，挑到的就是運氣。
 - 不為了湊數重開沒過的假設。要重新登記的，照 `evidence.md` 的規則與前例（AU1：只換輸入的重新登記）。
-- 勝率只列出，不當通過標準；判定照 `evidence.md` 的[判定](../../../docs/spec/evidence.md#判定)（扣成本後贏母體、兩段都要過）。
+- 勝率只列出，不當通過標準；判定照 `evidence.md` 的[判定](../../../docs/spec/evidence.md#判定)（扣成本後贏母體；門檻有兩版，登記時照適用表選、寫進登記段）。
 - 不改研究規則；要改先在 #1 留 `決定：`。
