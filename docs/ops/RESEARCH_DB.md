@@ -2077,6 +2077,32 @@ docker run -d --name research-1121-foreign "${R[@]}" "$IMG" \
 - **可得時點**：上市公布時刻未公開；上櫃 18:00 與 22:00 更新。研究工具只在 T 晚上 22:00 以後（或 T+1 開盤前）用 T 那一列、T+1 執行。
 - **`--end` 不要是當天**：T 日 18:00～21:15 請求 T 日，`tpex-foreign` 會拿到 18:00 版並記 `success`，之後不再問。
 
+## 上櫃三大法人早年（#1755）
+
+研究 DB 的 `finmind_institutional_daily`：上櫃普通股 2007-04-23～2014-11-28 的外資、投信、自營商淨買賣超（股），來源 FinMind，接在官方起點 2014-12-01 之前。口徑、核對結果與使用條件見 [DATA_SOURCES](../DATA_SOURCES.md#上櫃三大法人早年finmind)。正式 DB 只有 `0086` 建的空表，不寫入。
+
+- **和官方分開**：官方值在 `chip_snapshots`，這張表不併進去，`evidence_lib._load_chips` 讀不到它。要用的研究自己讀這張表，並在登記時寫明 2014-12-01 前後換了來源、投信與自營商未經官方核對。
+- **一列**是一檔一個交易日：`foreign_net_shares`、`trust_net_shares`、`dealer_net_shares`（某一類沒有列就是 NULL）、`available_date`、`source`（`finmind`）、`raw_payload_id`、`collected_at`（抓取時間，不是當年的公布時間）。
+- **沒有列不是 0**：FinMind 那天沒有列就沒有列。官方表的「沒列＝當天沒有法人進出」不能套用在這裡。
+- **不寫的列**：那天沒有上櫃日線（例如轉上市之後）、單邊買進或賣出超過當天成交量（列在輸出的 `over_volume`）、2014-12-01 以後。
+
+**三步**（[CLI](CLI.md#現有-worker-cli)）：
+
+1. `finmind-insti plan --dir DIR`：讀研究 DB，把這段有日線的上櫃普通股寫進 `DIR/targets.json`（2026-12-23 是 789 檔）。研究的母體是 `stock` 加 `ipo`，這裡只收 `stock`；`ipo_with_bars` 是這段有日線的 `ipo` 檔數，2026-12-23 是 0，不是 0 就要把條件改成兩種都收。
+2. `finmind-insti fetch --dir DIR`：一檔一個請求，存成 `DIR/raw/<代號>.json`，請求記在 `DIR/requests.jsonl`。**不開 DB**，所以研究 volume 有別人在寫時也能跑，`DIR` 用主機目錄。間隔 14.5 秒（每小時約 248 個，匿名上限 300）；台北 07:00～08:50、21:15～23:30 與偶數整點前後 10 分鐘會自己等。不重試；401／402／403／429 立刻停，其他失敗連續 3 個就停。重跑只問缺的。
+3. `finmind-insti apply --dir DIR --dry-run` 看每年檔數、列數與缺口，再拿掉 `--dry-run` 寫入：0 個請求，raw 這時才存進研究 raw。一檔一個 commit，中斷可重跑，全部寫過就寫 0 列。
+
+```bash
+D=<存回應的主機目錄>
+docker run -d --name research-1755-fetch --memory 2g -v "$D:/fm" "$IMG" \
+  sh -c 'python -B -m worker.cli finmind-insti fetch --dir /fm > /fm/fetch.json 2> /fm/fetch.err; echo $? > /fm/fetch.exit'
+docker run --rm --network none "${R[@]}" "$IMG" python -B -m worker.cli init-db   # 研究 DB 已在 head 時不跑（回補怎麼跑）
+docker run --rm --network none "${R[@]}" -v "$D:/fm" "$IMG" python -B -m worker.cli finmind-insti apply --dir /fm --dry-run
+docker run --rm --network none "${R[@]}" -v "$D:/fm" "$IMG" python -B -m worker.cli finmind-insti apply --dir /fm   # 寫入；再跑一次要是 changed 0
+```
+
+**輸出怎麼讀**：`years` 每年的 `stocks`（有寫入或已存在的列的檔數）、`bar_days`（有日線的檔日）、`rows`、`no_row_days`（有日線、FinMind 沒有列）；`empty_answers` 是整段沒有列的代號；`sessions_without_any_row` 是沒有任何一檔有列的交易日。
+
 ## 富櫃50 每日成分股（#1134）
 
 研究 DB 每個上櫃交易日的富櫃50 完整成分股名單（`index_constituents_daily`，`index_code=TPEX50`），給「成分股納入、剔除前後」這類假設在上櫃這一側登記。端點、欄位與授權見 [DATA_SOURCES](../DATA_SOURCES.md#富櫃50-成分股)，來源歸類見 #1 [決定 7233265682](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7233265682)，回補做法見 [#1130 決定 7233275054](https://github.com/YiCheng0608/stock-lab/issues/1130#issuecomment-7233275054)。正式 DB 只有 0049 建的空表，不寫入。
