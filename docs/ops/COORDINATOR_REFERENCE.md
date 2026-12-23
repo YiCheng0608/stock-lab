@@ -1,7 +1,7 @@
-<!-- owns: 開啟命令、接手文、接手腳本的步驟、退役清單、resume 統籌、換手偵測、執行換手、事件 monitor、patrol 的輸出、並行名額的判定、monitor 與看門狗的留言、決策落地的比對、承諾的欄位與檢查、前提與限制、工程師 session 的狀態、工程師 terminal 與 resume、記憶的檢查 -->
+<!-- owns: 開啟命令、接手文、接手腳本的步驟、退役清單、resume 統籌、換手偵測、執行換手、事件 monitor、patrol 的輸出、並行名額的判定、monitor 與看門狗的留言、決策落地的比對、承諾的欄位與檢查、前提與限制、工程師 session 的狀態、工程師 terminal 與 resume、記憶的維護細節、記憶的檢查 -->
 # 統籌手冊參考
 
-[統籌手冊](../COORDINATOR.md)裡接手與每次巡邏用不到的段落（#828、#850、#857）：手冊原處留一行「遇到什麼時讀這裡哪一節」。各節是從手冊逐字搬來的原文，只把相對連結改成從本目錄算；原文裡的「下面「…」」指的是手冊的段落。接手文也在這裡（「開啟命令」）：新統籌的第一則提示就是它，接手時不再從手冊讀第二次。各節彼此獨立：照手冊那一行指的節讀，不必整份讀。
+[統籌手冊](../COORDINATOR.md)裡接手與每次巡邏用不到的段落（#828、#850、#857、#1836）：手冊原處留一行「遇到什麼時讀這裡哪一節」。各節是從手冊逐字搬來的原文，只把相對連結改成從本目錄算；原文裡的「下面「…」」指的是手冊的段落。接手文也在這裡（「開啟命令」）：新統籌的第一則提示就是它，接手時不再從手冊讀第二次。各節彼此獨立：照手冊那一行指的節讀，不必整份讀。
 
 ## 開啟命令
 
@@ -18,10 +18,12 @@ Codex 的模型、resume、壓縮與回報依[代理切換](AGENT_PROVIDERS.md)�
 
 `--autocompact 400k` 把自動壓縮視窗設在 400K，不等到模型上限才壓縮。新統籌第一次呼叫的 context 門檻是 55K；repo 的 `.claude/settings.json` 關掉了用不到的 plugin、連接器、工具與 skill，每一項的理由、怎麼量、怎麼對單一 session 開回來見 [LOCAL](LOCAL.md#session-起始-context-的專案設定)。標題只是給人看的，存活判定一律用心跳檔。
 
+接手文裡只印 #1 兩段的那個命令故意不加引號：接手文整段經 `--text` 送出，多一層引號就會斷掉。sed 從「## 待使用者」印到「## 已落地的決策」那一行，兩段之間多了別的段落、或後面那個標題改名時會多印，不會少印；「## 待使用者」改名時什麼都不印，照接手文讀全文（#1836）。
+
 接手文固定如下，開啟者原文送出，`<舊 handle>` 換成心跳記的舊統籌 terminal，它已不存在時換成 `--no-old-terminal`；開啟者若不是統籌本人，開完只回報 handle，不再對 repo 寫入：
 
 ```text
-你是 stock-lab 的統籌。先讀 AGENTS.md、docs/COORDINATOR.md、治理 Issue #1 本文的決策索引。接著跑 bash tools/ops/take_over.sh <舊 handle>：它寫心跳、啟動 wake listener、在 #1 留「統籌 session 更換」並改 #1 本文的現任統籌、等舊統籌 terminal 閒置後關掉它、列出已到期的承諾、核對最近 48 小時內關閉的 Issue 與合併的 PR、檢查記憶目錄；中途失敗會停下並印出已做的步驟與續跑命令，修好原因後照它續跑，不手動補做。關閉單只讀「關閉單核對」列為異常或未查完的那幾張的最後一則留言並處理，其餘不讀。再跑 bash tools/ops/patrol.sh --overview：它除了事件佇列、未回覆的提問、名額與承諾，還印出現況頁的索引（每張 open Issue 與 PR 一到兩行：標題、未勾 AC 數、名額、在等哪張單、最後一則留言；未回覆的提問、不在承諾檔的統籌承諾印全文；24 小時內、不在承諾檔的統籌要做的事逐條，更早的只列留言 id；以及 #1 最近 10 則留言），不另外整串讀 open Issue 與 PR。現況頁是索引，不是依據：對某張單留言、決定、review、合併、派工、勾 AC 或兌現承諾之前，先跑 bash tools/ops/patrol.sh --overview <單號> 看那張單的完整段落（每則留言一行、未勾 AC 的文字、內文更正標記），再讀那張單的本文、那張單上每一則 `決定：`、`統籌承諾：`、`review：` 的全文（限定條件常只寫在內文、不在第一行），以及與這次動作有關的 `提問：` 和工程師最近一則同階段的 `回報：`（按留言 id 讀單則：gh api repos/YiCheng0608/stock-lab/issues/comments/<id> --jq .body）；`決定：` 第一行是「照 A／照建議／Qn」這類要對照才看得懂的，連它回覆的提問一起讀；第一行寫「更正 <id>」或現況頁標「內文更正或取代」的，連被更正的那則一起讀，以更正後的為準。動作會改變某張單的範圍或 AC 歸屬（含把接續單的事提前、把本單的事移走）時，照該單 `統籌承諾：`／`決定：` 原本的安排做；要改，先另留 `決定：` 寫明改什麼與理由。標「未查完」的單照印出的範圍補讀；留言超過 30 則的單不整串展開。處理未處理的事件，處理完以 --done 標記（docs/COORDINATOR.md「無人值守運作」）；以 `決定：` 回覆現況頁列為未回覆的每一則提問，以及沒有類型的舊格式提問；兌現 take_over.sh 與 patrol.sh 列出的承諾，以及現況頁列為「不在承諾檔的統籌承諾」的事（補寫進承諾檔）；核對前任標「已完成」的事（現況頁「兌現的承諾」附兌現留言的 id），不只接續；然後依手冊推進。回覆使用者一律繁體中文。
+你是 stock-lab 的統籌。AGENTS.md 已自動載入，不必再讀。先讀 docs/COORDINATOR.md，再讀治理 Issue #1 本文的「待使用者」與「尚未完整落地的決策」兩段，只印這兩段的命令是 gh issue view 1 --json body --jq .body | sed -n -e /^##.待使用者/,/^##.已落地/p （少了任一段就讀全文）；「已落地的決策」接手時不讀，要改既有規則、下新決定，或手上的事碰到它列的主題而文件沒寫清楚時才查。現況頁印出來之前只跑這裡列的步驟：不另外跑 commit.sh list，不讀 take_over.sh 開頭的說明。接著跑 bash tools/ops/take_over.sh <舊 handle>：它寫心跳、啟動 wake listener、在 #1 留「統籌 session 更換」並改 #1 本文的現任統籌、等舊統籌 terminal 閒置後關掉它、列出已到期的承諾、核對最近 48 小時內關閉的 Issue 與合併的 PR、檢查記憶目錄；中途失敗會停下並印出已做的步驟與續跑命令，修好原因後照它續跑，不手動補做。關閉單只讀「關閉單核對」列為異常或未查完的那幾張的最後一則留言並處理，其餘不讀。再跑 bash tools/ops/patrol.sh --overview：它除了事件佇列、未回覆的提問、名額與承諾，還印出現況頁的索引（每張 open Issue 與 PR 一到兩行：標題、未勾 AC 數、名額、在等哪張單、最後一則留言；未回覆的提問、不在承諾檔的統籌承諾印全文；24 小時內、不在承諾檔的統籌要做的事逐條，更早的只列留言 id；以及 #1 最近 10 則留言），不另外整串讀 open Issue 與 PR。現況頁是索引，不是依據：對某張單留言、決定、review、合併、派工、勾 AC 或兌現承諾之前，先跑 bash tools/ops/patrol.sh --overview <單號> 看那張單的完整段落（每則留言一行、未勾 AC 的文字、內文更正標記），再讀那張單的本文、那張單上每一則 `決定：`、`統籌承諾：`、`review：` 的全文（限定條件常只寫在內文、不在第一行），以及與這次動作有關的 `提問：` 和工程師最近一則同階段的 `回報：`（按留言 id 讀單則：gh api repos/YiCheng0608/stock-lab/issues/comments/<id> --jq .body）；`決定：` 第一行是「照 A／照建議／Qn」這類要對照才看得懂的，連它回覆的提問一起讀；第一行寫「更正 <id>」或現況頁標「內文更正或取代」的，連被更正的那則一起讀，以更正後的為準。動作會改變某張單的範圍或 AC 歸屬（含把接續單的事提前、把本單的事移走）時，照該單 `統籌承諾：`／`決定：` 原本的安排做；要改，先另留 `決定：` 寫明改什麼與理由。標「未查完」的單照印出的範圍補讀；留言超過 30 則的單不整串展開。處理未處理的事件，處理完以 --done 標記（docs/COORDINATOR.md「無人值守運作」）；以 `決定：` 回覆現況頁列為未回覆的每一則提問，以及沒有類型的舊格式提問；兌現 take_over.sh 與 patrol.sh 列出的承諾，以及現況頁列為「不在承諾檔的統籌承諾」的事（補寫進承諾檔）；核對前任標「已完成」的事（現況頁「兌現的承諾」附兌現留言的 id），不只接續；然後依手冊推進。回覆使用者一律繁體中文。
 ```
 
 ## 接手腳本的步驟
@@ -30,7 +32,9 @@ Codex 的模型、resume、壓縮與回報依[代理切換](AGENT_PROVIDERS.md)�
 
 畫面只印要看的（#1836）：舊 terminal 的畫面與 `draft`、它底下的程序、退役清單、已到期的承諾、關閉單核對、`memory_check`，以及失敗步驟的全部輸出。順利的步驟說的話（心跳、listener、#1 留言、現任統籌那一列、沒到期的承諾）連同上面這些寫進 `<資料目錄>/logs/take-over-<session id>.log`，路徑印在 JSON 的前一行；這個檔寫不進去時全部印在畫面。
 
-統籌手冊自動換手機制第 4 點（收尾）的失敗情況：讀舊 terminal 那一步就失敗時沒有印出畫面：舊 terminal 多半已不存在，查 `orca terminal list --json` 確認後以 `--no-old-terminal --from close --comment-url <#1 留言>` 續跑。
+統籌手冊自動換手機制第 4 點（收尾）：舊統籌記入[退役清單](#退役清單)。舊 terminal 的畫面與 `draft` 是 `close` 步驟在送短訊之前印的，短訊送出後 `draft` 就沒了；要補到 #1 的是有使用者交代、而舊統籌沒照[換手空窗](#執行換手)留到 #1 的事。
+
+第 4 點的失敗情況：讀舊 terminal 那一步就失敗時沒有印出畫面：舊 terminal 多半已不存在，查 `orca terminal list --json` 確認後以 `--no-old-terminal --from close --comment-url <#1 留言>` 續跑。
 
 ### 先結束舊統籌再關分頁
 
@@ -117,13 +121,17 @@ printf '{"session_id":"%s","terminal_handle":"%s","successor_session_id":"%s","s
 
 ## 事件 monitor
 
-統籌手冊[無人值守運作](../COORDINATOR.md#無人值守運作)「事件佇列」的後半：
+統籌手冊[無人值守運作](../COORDINATOR.md#無人值守運作)「事件佇列」與「統籌留言」的細節：
+
+GitHub 與排程狀態由 [`monitor.sh`](../../tools/ops/monitor.sh) 輪詢，不用 LLM；統籌 session 只處理它送來的事件。統籌留言用的 [`comment.sh`](../../tools/ops/comment.sh) 在本文最後加一行不顯示的標記 `<!-- stock-lab:coordinator -->`，印出留言 URL；gh 失敗時非 0 結束、不印 URL。monitor 靠這個標記認出統籌自己的留言、不為它喚醒統籌；沒有標記的留言（工程師、使用者、獨立 review）照分級喚醒。
 
 monitor 每輪最多 2 次 gh（open PR 的 CI 與 `mergeStateStatus`、repo 層級新留言）、兩輪至少隔 60 秒（5000 次／小時的限流全帳號共用），另讀 task worktree 數（名額事件只是提示，名額只由 patrol 判定）與排程日誌（含看門狗記的 gh 被拒）；新事件去重後寫入 `<資料目錄>/logs/events.jsonl`，並依事件的分級對心跳檔記的統籌 terminal 送一句「有 N 個事件，請處理佇列」，同一事件只喚醒一次：急件（`提問：`、CI 紅、`DIRTY` 等）立即喚醒，terminal 不閒置時每輪重試；CI 綠、`BEHIND` 等立即喚醒；`回報：`、新 PR、名額等搭下一次喚醒，最晚等 15 分鐘（#711，分級表見[統籌事件 monitor](MONITOR.md)）。macOS 主機平時由主機 runner（launchd 常駐，`bash tools/ops/monitor_runner.sh status` 查，#1509）跑 monitor，直接用本機 orca 喚醒、讀 task worktree，排程日誌到 scheduler 容器裡讀；patrol 的 monitor 那一行印「launchd @ <主機>」。runner 停了或沒裝時由 scheduler 容器每分鐘接手（#338）：佇列與心跳仍是這兩個主機路徑（bind mount），喚醒與 task worktree 數經主機的 wake listener 用本機 orca 執行；listener 沒在跑時喚醒失敗、事件留在佇列，10 分鐘後再試。
 
 ## patrol 的輸出
 
 統籌手冊[無人值守運作](../COORDINATOR.md#無人值守運作)「處理佇列」裡 `patrol.sh` 的讀法與輸出細節：
+
+[`patrol.sh`](../../tools/ops/patrol.sh) 印出 monitor 的心跳與它最後一輪看到的 open PR 與排程日誌最後一列、[未回覆的提問](../WORKFLOW.md#留言類型)、並行名額、未處理的事件與未兌現的承諾；達換手條件時最後一行另印、exit 10。它只在統籌被喚醒或開始一輪工作時跑一次，不是輪詢。先跑的 `wake_listener_start.sh` 在 wake listener 已在跑時什麼都不做。`--done <seq>` 標記到該 seq 為止的未處理事件，含下述不喚醒的事件。exit 12 時把列出的決定補進 #1 本文，一次性的決定在它的留言加 `本文：不同步`。
 
 patrol 寫心跳檔、讀自己的計數檔與換手標記，不讀排程日誌（日誌在 scheduler 容器的 volume 裡，印的是 monitor 記下的狀態列）。PR、CI 與新留言讀佇列，不呼叫 gh；只有未回覆的提問與並行名額要讀每個 open Issue 與 PR 的最新留言（Issue 是否已關、`決定：` 連到哪則，佇列的留言事件看不出來）與 PR 的 commit、看板待辦，用同一次 GraphQL 讀完、不逐一呼叫，gh 呼叫最多 `--max-gh` 次（預設 1，`--overview` 時是 2；0 或到上限時印「未查完」，其他輸出照常）。`--overview`（[`overview.py`](../../tools/ops/overview.py)，#804）在最後幾行之前另印現況頁，用同一次查詢的回應（每張單多讀標題、本文與 milestone），內容見檔頭。分三層（#1836；前兩層的分法見決定 [6914347432](https://github.com/YiCheng0608/stock-lab/issues/804#issuecomment-6914347432)）：只寫 `--overview` 印每張單一到兩行的索引，接手時讀這一層；`--overview --full` 印每張單較完整的索引；`--overview <單號>…` 印那幾張單的完整段落，對某張單動作前讀；有單的留言超過 100 則時才多一次呼叫，以別名一次補齊這些單最舊的 totalCount−100 則（最多 100 則，以留言網址去重），補到的只給現況頁用，提問與名額照主查詢判定；補不到（超過 200 則、到上限或 gh 失敗）時那張單印「未查完」與缺的範圍（決定 [6913246451](https://github.com/YiCheng0608/stock-lab/issues/804#issuecomment-6913246451)）。同一次查詢另外只對 #1 多讀本文，對照下面「決策落地」：表頭印「#1 漏同步：N 則」（GitHub 沒讀到時印「未查完」，不當成 0 則），#1 本文超過上限（[流程工具設定](WORKFLOW_CONFIG.md)的 `governance_body_limit`，預設 14 KB）時另印「#1 本文 N 位元組（K KB），超過上限 M」，這行只是提示；有漏同步的留言時，在最後一行前逐則列出時間、id、第一行，最後一行寫「#1 漏同步 N 則」並以 exit 12 結束（#807）。exit 碼的優先序是換手 10 → 名額空缺 11 → 漏同步 12，同時成立時用前面的碼，但各段照印；有本 session 的換手標記時只印出、exit 0。open Issue 或 PR 超過 100 個、單一 Issue 留言超過 100 則時也印「未查完」並寫出沒讀到的範圍。
 
@@ -142,6 +150,8 @@ patrol 寫心跳檔、讀自己的計數檔與換手標記，不讀排程日誌�
 ## 並行名額的判定
 
 統籌手冊[無人值守運作](../COORDINATOR.md#無人值守運作)「並行名額」的判定（統籌寫 review 的第一行與「等外部」宣告的寫法留在手冊）：
+
+名額由 patrol 經 [`slots.py`](../../tools/ops/slots.py) 計算（#727，決定 [6882324819](https://github.com/YiCheng0608/stock-lab/issues/727#issuecomment-6882324819)）。review 第一行沒有手冊寫的那兩段，程式就讀不到。待辦照看板位置列；依賴只寫在本文而沒設 blocked-by，patrol 不一定讀得到。
 
 表頭印「名額：已用 N／3（算：…；不算：…）」，下面每張一行寫判定與依據的留言連結。
 
@@ -188,13 +198,17 @@ patrol 寫心跳檔、讀自己的計數檔與換手標記，不讀排程日誌�
 
 ## 決策落地的比對
 
-統籌手冊[無人值守運作](../COORDINATOR.md#無人值守運作)「決策落地」的漏同步檢查：
+統籌手冊[無人值守運作](../COORDINATOR.md#無人值守運作)「決策落地」的細節與漏同步檢查：
+
+#1 本文的決策索引只列仍有效的決策、待使用者事項與現任統籌，每條附留言連結。新統籌接手時只讀「待使用者」與「尚未完整落地的決策」（#1836），所以 repo 文件還沒寫全的決定要放在「尚未完整落地」，寫進文件後才縮成一行移到「已落地」；三個段落的標題與先後不要改，接手文的命令靠它們。一次性的決定是同意某個 PR 合併、確認某天的通知有收到這類用完就沒有後續的，統籌在那則 `決定：`／`統籌承諾：` 裡另起一行寫 `本文：不同步（<原因>）`。
 
 漏同步由 `patrol.sh` 檢查（#807）：#1 最近 100 則留言裡，第一行是 `決定：`（含 `決定（補充…）`）、`統籌承諾：`，或沒有統籌標記的留言，id 不在本文、也不早於本文的歸檔留言，又沒有被涵蓋，就列出來、exit 12。本文寫留言連結（`issuecomment-<id>`）或只寫 id（6 位數以上，例如 `[6911025182]`）都算有寫。歸檔留言寫在本文唯一一行以 `歸檔：` 開頭的行，那一行只放一個 #1 留言連結，例如 `歸檔：[<id>](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-<id>)（2026-11-16 整理前的本文全文）`；id 小於等於它的留言都算已歸檔。`歸檔：` 開頭的行超過一行，或那一行沒有連結、有多個 #1 連結時，印「未查完」，不列任何一則。id 在本文、早於歸檔留言，或帶這個標記的統籌留言，內文提到的留言 id（例如「回覆 [id]」回覆的使用者「同意」）也算涵蓋；只往下算一層。不列的有：monitor、看門狗、`deploy.sh` 的自動留言（內文有「`tools/ops/<腳本>` 自動留言」），以及沒有統籌標記的 `部署：`、`回報：統籌 session 更換`、`回報：開工`、`回報：收到`。已被取代的決定：取代它的留言已同步進本文、內文又寫了舊決定的 id 時，就算涵蓋；也可以在本文寫上它的 id 並註明「已取代」。本文超過上限（`governance_body_limit`）時表頭會提示，請整理成只列仍有效的決策。
 
 ## 承諾的欄位與檢查
 
 統籌手冊[無人值守運作](../COORDINATOR.md#無人值守運作)「統籌承諾」裡 `commit.sh add` 的寫法（#1759，決定 [7958303384](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7958303384) 第 5 點）。時間寫成 `2026-11-07T09:23+08:00`，沒有固定時點寫 `none`。多個值用逗號分隔，值不加 `#`。
+
+要寫承諾的例子：偏離手冊的，如合併後先不清 worktree；日後某個時點的，如隔天的實測、21:30 daily 後的核對。留言照[留言類型](../WORKFLOW.md#留言類型)。衝突或說不出為什麼不能現在做就被擋。週間休市日自己查（#253）。`patrol.sh` 沒列的用 `commit.sh list` 看，接手日誌也有；換手後由新統籌兌現。
 
 | 參數 | 寫什麼 | 承諾檔欄位 |
 | --- | --- | --- |
@@ -219,11 +233,23 @@ patrol 寫心跳檔、讀自己的計數檔與換手標記，不讀排程日誌�
 
 統籌手冊[無人值守運作](../COORDINATOR.md#無人值守運作)「前提與限制」（「確認框只有使用者能選」那一句留在手冊）：
 
+統籌停在權限或信任的確認框時，monitor 不替統籌選；工程師停在確認框由 monitor 的 `engineer_prompt_blocked` 事件喚醒統籌（#873）。
+
 本機與 Orca 保持開機登入（主機 runner 是登入後由 launchd 啟動的 agent；它停了、由容器接手時，喚醒靠統籌 session 啟動的 wake listener，[統籌事件 monitor](MONITOR.md)）；訂閱額度由統籌、工程師與 LLM 批次共用，額度用盡時全部暫停到重置，不視為失敗；合併把關為 CI＋統籌 review＋高風險項獨立 review。
 
 monitor 的喚醒會記 `prompt_blocked`，持續 10 分鐘、至少 2 次後在 #1 留言「待使用者：統籌停在確認框」，同一次停住只留一則，這段期間不留「請開統籌」（#720，[統籌事件 monitor](MONITOR.md)）。這只在佇列有事件要喚醒時才偵測得到；沒有事件等著時停住不會被發現，也不會誤事。
 
 工程師 terminal 停在權限或信任確認框滿 10 分鐘，monitor 發一個「立即」事件 `engineer_prompt_blocked`（Issue、terminal handle、從幾點起、確認框裡命令的第一行；#873，[GUARDRAILS](../GUARDRAILS.md) 對照表、[統籌事件 monitor](MONITOR.md)），patrol 的名額列也標「工程師停在確認框」。monitor 不替工程師選。統籌讀那個 terminal 的畫面判斷：要擋的命令，統籌可以選 No，再在 Issue 留 `決定：` 說怎麼繼續；需要核准的，統籌不代選 Yes，在 #1 留「待使用者」，請使用者到那個 terminal 自己選（[WORKFLOW 任務流程](../WORKFLOW.md#任務流程)：確認框只有使用者能選）。寫記憶目錄的命令已由 `agent_guard.cjs` 直接拒絕，不會再跳框。
+
+## 記憶的維護
+
+統籌手冊[記憶](../COORDINATOR.md#記憶)的細節：
+
+Claude Code 的 project memory（`MEMORY.md` 與它列的記憶檔，每個統籌與工程師 session 開場都載入）在 repo 外，worktree 與管理 checkout 共用同一份。實際位置是 `~/.claude/projects/<slug>/memory/`，`<slug>` 例如 `/Users/me/stock-lab` 是 `-Users-me-stock-lab`。Orca 開的 session 看到的是 `$CLAUDE_CONFIG_DIR/projects/<slug>/memory/`，那是指向實際位置的 symlink。CI 讀不到它，所以由本機檢查維持（#705）。
+
+- **用實際位置改**：經 symlink 寫入會跳確認框（「outside working directory via a symlink」），加 `--add-dir` 也一樣；確認框有時停 100 秒以上，統籌就卡在那裡，佇列和喚醒都停住。寫實際位置不跳框，啟動與 resume 命令不必改（實測 [6880462190](https://github.com/YiCheng0608/stock-lab/issues/705#issuecomment-6880462190)）。
+- **誰改**：只有統籌與使用者改記憶（含新增）。工程師 session 不寫記憶目錄：多個 session 同時寫同一份 `MEMORY.md` 會互相覆蓋。checkout 在 `task/*` branch 的 session 以 Edit／Write／NotebookEdit 寫記憶目錄時，實際位置或 symlink 路徑都會被 [`agent_guard.cjs`](../../tools/ops/agent_guard.cjs) 擋下（Bash／PowerShell／Monitor 命令提到記憶目錄也擋，#873，見 [GUARDRAILS](../GUARDRAILS.md)）。工程師把任務讓哪幾則記憶過期（檔案刪除、流程改變、角色改名、坑已編成檢查）寫在 PR 本文「欄位」區的「會過期的記憶」（[PR 模板](../templates/pull-request.md)；沒有就寫「無」，空著時 CI `pr` 規則 f 會紅）。
+- **何時改**：結案時，`close_task.sh` 之後（[任務流程](../WORKFLOW.md#任務流程)第 6 步）。照 PR 本文「會過期的記憶」改寫或刪掉那幾則：坑已編成檢查的，改成一句「已由 <檢查> 擋」併入相關主題，或直接刪掉（[encode-lesson](../../.claude/skills/encode-lesson/SKILL.md) 第 6 步）。同步 `MEMORY.md`，改名或刪除時一併改掉別則的 `[[舊名稱]]`，再跑一次 `memory_check.py` 確認通過。平時讀到與現況不符的記憶，也當下改或刪。
 
 ## 記憶的檢查
 
