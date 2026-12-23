@@ -22,6 +22,8 @@ passed on, the files never in the repo).
   ``us_patents``, ``us_patent_assignees``, ``us_patent_classes`` and
   ``us_patent_citations``: one ``ingestion_runs`` row, written with the same
   files and map is ``unchanged``; a run cut short starts over.
+  ``--rematch`` gives the written assignees another map's companies (0
+  requests, no zip read): see ``rematch``.
 - ``drop-zips`` deletes the zips once the tables hold what the run wrote.  The
   manifest keeps them as dropped: ``fetch`` asks again only with ``--again``.
 
@@ -53,7 +55,7 @@ from operator import itemgetter
 from pathlib import Path
 from typing import Any, Callable, Iterable, Iterator
 
-from sqlalchemy import delete, func, inspect, select
+from sqlalchemy import delete, func, inspect, select, update
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.orm import Session, aliased
 
@@ -748,6 +750,28 @@ class Assignee:
     outcome: str = "unmatched"
 
 
+def match_assignee(
+    names: UsNameMap,
+    instruments: Instruments,
+    organization: str | None,
+    country: str | None,
+    day: date,
+) -> tuple[Match, str]:
+    """An assignee's company on the grant date and how the name matched (a
+    company itself only in ``SELF_COUNTRIES``)."""
+
+    if not organization:
+        return Match(), "person"
+    if not names.knows(organization, country):
+        return Match(), "unmatched"
+    match, outcome = match_of(names, instruments, organization, day)
+    if outcome == "unmatched":  # a name of the map, on another day
+        return match, "out_of_period"
+    if match.instrument_id and country not in SELF_COUNTRIES:
+        return Match(), "foreign_name"
+    return match, outcome
+
+
 @dataclass
 class Selection:
     """The patents to keep: their type and assignees, and every grant date."""
@@ -818,17 +842,10 @@ def select_patents(
         )
         if any(a.sequence == row.sequence for a in assignees[patent]):
             raise UsPatentError(f"{patent} assignee {sequence} twice")
-        if not organization:
-            row.outcome = "person"
-        elif names.knows(organization, country):
-            row.match, row.outcome = match_of(
-                names, instruments, organization, _day_of(dates.get(patent))
-            )
-            if row.outcome == "unmatched":  # a name of the map, on another day
-                row.outcome = "out_of_period"
-            elif row.match.instrument_id and country not in SELF_COUNTRIES:
-                row.match, row.outcome = Match(), "foreign_name"
-                counts["foreign_names_left_out"] += 1
+        row.match, row.outcome = match_assignee(
+            names, instruments, row.organization, country, _day_of(dates.get(patent))
+        )
+        counts["foreign_names_left_out"] += row.outcome == "foreign_name"
         assignees[patent].append(row)
     kept = {
         patent: sorted(rows, key=lambda a: a.sequence)
@@ -840,12 +857,19 @@ def select_patents(
 
 
 def outcome_years(selection: Selection) -> dict[str, dict[str, int]]:
+    return _years(
+        (_day_of(selection.dates.get(patent)), rows)
+        for patent, rows in selection.assignees.items()
+    )
+
+
+def _years(patents: Iterable[tuple[date, list[Assignee]]]) -> dict[str, dict[str, int]]:
     """By grant year: the patents and, of the assignee rows in Taiwan
     (``tw_``) and elsewhere (``foreign_``), how the name matched."""
 
     years: dict[int, Counter[str]] = defaultdict(Counter)
-    for patent, rows in selection.assignees.items():
-        year = years[_day_of(selection.dates.get(patent)).year]
+    for day, rows in patents:
+        year = years[day.year]
         year["patents"] += 1
         year["tw_patents"] += any(a.country == TAIWAN for a in rows)
         for row in rows:
@@ -1180,7 +1204,7 @@ def apply(
         if metadata.get("inputs") != inputs:
             raise Refused(
                 "written from other files, another name map or other SELF_COUNTRIES:"
-                " --replace writes again"
+                " --rematch gives the rows the map's companies, --replace writes again"
             )
         if table_counts(db) != metadata["rows"]:
             raise Refused(
@@ -1272,6 +1296,116 @@ def apply(
         **{k: v for k, v in run.metadata_json.items() if k != "inputs"},
         "duration_seconds": round(time.monotonic() - started, 1),
     }
+
+
+MATCH_FIELDS = (
+    "instrument_id",
+    "parent_instrument_id",
+    "match_method",
+    "match_basis",
+)
+
+
+def _source_digest(db: Session) -> str:
+    """The SHA-256 of the assignees but for ``MATCH_FIELDS``."""
+
+    table = UsPatentAssignee.__table__
+    columns = [c for c in table.columns if c.name not in MATCH_FIELDS]
+    digest = hashlib.sha256()
+    query = select(*columns).order_by(*table.primary_key.columns)
+    for row in db.execute(query):
+        digest.update(json.dumps(list(row), ensure_ascii=False).encode())
+    return digest.hexdigest()
+
+
+def rematch(db: Session, directory: Path, *, dry_run: bool = False) -> dict[str, Any]:
+    """The companies of ``us_name_map.json`` again on the written assignees, by
+    ``apply``'s own rule: 0 requests, no zip read, no row more or less.
+
+    The tables hold the patents with an assignee in Taiwan or matched when they
+    were written: a patent of a company only the new map knows, with no
+    assignee in Taiwan, is not there to match; one kept for a match that is
+    gone stays, unmatched (``patents_left_unmatched``).  One transaction,
+    committed only when the four tables' row counts and every other column of
+    the assignees are as before; ``dry_run`` counts and writes nothing.  The
+    run takes the new map's digest and the years'
+    counts, so the next ``apply`` is ``unchanged``."""
+
+    require_tables(db)
+    data = load_map(directory / NAME_MAP)
+    run = _find_run(db)
+    metadata = dict(run.metadata_json or {}) if run is not None else {}
+    if run is None or run.status != "success":
+        raise Refused("us-patents apply has not written the tables")
+    if table_counts(db) != metadata["rows"]:
+        raise Refused("the tables do not hold what the run wrote")
+    names, instruments = UsNameMap.of(data), Instruments(db)
+    digest = _source_digest(db)
+    rows = db.execute(
+        select(
+            UsPatentAssignee.patent_id,
+            UsPatentAssignee.assignee_sequence,
+            UsPatentAssignee.organization,
+            UsPatentAssignee.country,
+            UsPatent.patent_date,
+            *(getattr(UsPatentAssignee, f) for f in MATCH_FIELDS),
+        ).join(UsPatent, UsPatent.patent_id == UsPatentAssignee.patent_id)
+    ).all()
+    patents: dict[str, tuple[date, list[Assignee]]] = {}
+    changed = []
+    for patent, sequence, organization, country, day, *before in rows:
+        match, outcome = match_assignee(names, instruments, organization, country, day)
+        after = [match.instrument_id, match.parent_instrument_id]
+        after += [match.method, match.basis]
+        if after != before:
+            changed.append(
+                {
+                    "patent_id": patent,
+                    "assignee_sequence": sequence,
+                    **dict(zip(MATCH_FIELDS, after)),
+                }
+            )
+        found = Assignee(sequence, None, organization, country, None, match, outcome)
+        patents.setdefault(patent, (day, []))[1].append(found)
+    result = {
+        "status": "success",
+        "requests": 0,
+        "dry_run": dry_run,
+        "changed": 0,
+        "rematched": len(changed),
+        "patents_left_unmatched": sum(
+            not any(a.country == TAIWAN or a.match.method for a in found)
+            for _day, found in patents.values()
+        ),
+        "rows": metadata["rows"],
+        "years": _years(patents.values()),
+    }
+    inputs = {
+        **metadata["inputs"],
+        "name_map": map_digest(data),
+        "self_countries": sorted(c or "" for c in SELF_COUNTRIES),
+    }
+    if dry_run or (not changed and inputs == metadata["inputs"]):
+        db.rollback()
+        return result
+    if changed:
+        db.execute(update(UsPatentAssignee), changed)
+        if table_counts(db) != metadata["rows"] or _source_digest(db) != digest:
+            db.rollback()
+            raise UsPatentError("more than the companies would change: rolled back")
+    run.metadata_json = {
+        **metadata,
+        "inputs": inputs,
+        "years": result["years"],
+        "rematched": {
+            "at": utcnow().isoformat(),
+            "rows": len(changed),
+            "name_map_before": metadata["inputs"]["name_map"],
+            "patents_left_unmatched": result["patents_left_unmatched"],
+        },
+    }
+    db.commit()
+    return result
 
 
 def drop_zips(db: Session, directory: Path) -> dict[str, Any]:
@@ -1398,8 +1532,21 @@ def run_name_map(
 
 
 def run_apply(
-    directory: str | None, *, replace: bool = False, db_path: Path | None = None
+    directory: str | None,
+    *,
+    replace: bool = False,
+    rematch_only: bool = False,
+    dry_run: bool = False,
+    db_path: Path | None = None,
 ) -> dict[str, Any]:
+    if replace and rematch_only:
+        return {"status": "refused", "error": "--replace or --rematch, not both"}
+    if dry_run and not rematch_only:
+        return {"status": "refused", "error": "--dry-run goes with --rematch"}
+    if rematch_only:
+        return _with_db(
+            db_path, lambda db: rematch(db, _directory(directory), dry_run=dry_run)
+        )
     return _with_db(
         db_path,
         lambda db: apply(db, _directory(directory), replace=replace, log=stderr_log()),
