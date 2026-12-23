@@ -1594,6 +1594,21 @@ def _fallback_upgrade_on_connection(connection) -> None:
             "VALUES ('0085_industry_macro', CURRENT_TIMESTAMP)"
         )
     )
+    # 0086 only adds finmind_institutional_daily (#1755), made by create_all with its
+    # index; only the research database writes it.
+    connection.execute(
+        text(
+            "INSERT OR REPLACE INTO schema_migrations(version, applied_at) "
+            "VALUES ('0086_finmind_institutional', CURRENT_TIMESTAMP)"
+        )
+    )
+    # 0087 only adds us_adr_daily (#1792), made by create_all.
+    connection.execute(
+        text(
+            "INSERT OR REPLACE INTO schema_migrations(version, applied_at) "
+            "VALUES ('0087_us_adr_daily', CURRENT_TIMESTAMP)"
+        )
+    )
 
 
 def _fallback_upgrade(target_engine: Engine) -> None:

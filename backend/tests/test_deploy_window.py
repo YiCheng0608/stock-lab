@@ -22,7 +22,17 @@ from worker import ai_list, ai_short, job, notify, preopen, premarket_ai, serve
 ROOT = Path(__file__).resolve().parents[2]
 SMOKE = ROOT / "tools" / "compose" / "deploy_smoke.sh"
 # The jobs of the morning list and its message: each must fire inside the window.
-MORNING_JOBS = ("night", "preopen", "premarket-ai", "ai-list", "ai-short", "notify")
+MORNING_JOBS = (
+    "adr",
+    "night",
+    "preopen",
+    "premarket-ai",
+    "ai-list",
+    "ai-short",
+    "notify",
+)
+# The window starts this long before the first of them (#1792 decision 7974102230).
+START_MARGIN = timedelta(minutes=1)
 # notify's rounds took under a minute (12/16: 08:45:05 and 08:45:34); the window ends at
 # least this long after its trigger.
 NOTIFY_MARGIN = timedelta(minutes=5)
@@ -46,8 +56,8 @@ def mw():
 @pytest.mark.parametrize(
     "now,line",
     [
-        ("2026-12-16T08:14:59+08:00", "outside"),
-        ("2026-12-16T08:15:00+08:00", "inside 2026-12-16 2026-12-16T08:50:01"),
+        ("2026-12-16T08:09:59+08:00", "outside"),
+        ("2026-12-16T08:10:00+08:00", "inside 2026-12-16 2026-12-16T08:50:01"),
         ("2026-12-16T08:45:16+08:00", "inside 2026-12-16 2026-12-16T08:50:01"),
         ("2026-12-16T08:50:00+08:00", "inside 2026-12-16 2026-12-16T08:50:01"),
         # A fraction of a second past 08:50:00 is still 08:50:00 to the second.
@@ -88,7 +98,7 @@ def _serve_args() -> argparse.Namespace:
 
 
 def test_every_morning_job_fires_inside_the_window(mw, monkeypatch):
-    """A morning trigger moved out of 08:15-08:50 (or notify later than 08:45) fails here:
+    """A morning trigger moved out of 08:10-08:50 (or notify later than 08:45) fails here:
     move the window in morning_window.py and docs/RELEASE.md with it (#1618)."""
 
     monkeypatch.delenv("STOCK_MONITOR", raising=False)
@@ -101,14 +111,15 @@ def test_every_morning_job_fires_inside_the_window(mw, monkeypatch):
         fired[name] = triggers[name].get_next_fire_time(None, day)
         assert fired[name] is not None, name
         assert start <= fired[name] <= end, f"{name} fires at {fired[name]:%H:%M}"
-    assert start == min(fired.values()), (
-        "the window starts before the first morning job"
+    assert start + START_MARGIN == min(fired.values()), (
+        "the window does not start a minute before the first morning job"
     )
     assert fired["notify"] + NOTIFY_MARGIN <= end
 
 
-# Each morning job's own limit: the run ends itself by then (night: worker.job's).
+# Each morning job's own limit: the run ends itself by then (adr and night: worker.job's).
 TIME_LIMITS = {
+    "adr": job.TIME_LIMIT_MINUTES["adr"],
     "night": job.TIME_LIMIT_MINUTES["night"],
     "preopen": preopen.TIME_LIMIT_MINUTES,
     "premarket-ai": premarket_ai.TIME_LIMIT_MINUTES,

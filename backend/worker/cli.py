@@ -92,6 +92,9 @@ from .patent_gazette import run_fetch as run_patent_fetch
 from .patent_gazette import run_name_map as run_patent_name_map
 from .trademark_gazette import run_apply as run_trademark_apply
 from .trademark_gazette import run_fetch as run_trademark_fetch
+from .finmind_insti import run_apply as run_finmind_insti_apply
+from .finmind_insti import run_fetch as run_finmind_insti_fetch
+from .finmind_insti import run_plan as run_finmind_insti_plan
 from .us_patents import run_apply as run_us_patents_apply
 from .us_patents import run_drop_zips as run_us_patents_drop_zips
 from .us_patents import run_fetch as run_us_patents_fetch
@@ -165,7 +168,7 @@ DAILY_EXIT_CODES = {
     "non_trading_unconfirmed": 0,
     "partial": 2,
 }
-# index-bars us-collect (#568): a skip and a run that found D − 1 stored are no failure.
+# index-bars us-collect (#568) and adr-collect (#1792): a skip and a run that found D − 1 stored are no failure.
 US_COLLECT_EXIT_CODES = {
     "success": 0,
     "already_complete": 0,
@@ -353,6 +356,13 @@ def maintenance_guarded(args: argparse.Namespace) -> str | None:
     if args.command == "patent-gazette" and args.patent_gazette_command == "apply":
         # Writes the research DB (#1522); fetch and name-map write files only.
         return "patent-gazette apply"
+    if (
+        args.command == "finmind-insti"
+        and args.finmind_insti_command == "apply"
+        and not args.dry_run
+    ):
+        # Writes the research DB (#1755); plan reads it, fetch writes files only.
+        return "finmind-insti apply"
     if args.command == "us-patents" and args.us_patents_command == "apply":
         # Writes the research DB (#1747); the others write or delete files only.
         return "us-patents apply"
@@ -1585,6 +1595,38 @@ def main() -> None:
         action="store_true",
         help="已寫的列依對照表重對公司（不讀 raw、0 個請求）",
     )
+    finmind_insti_parser = subparsers.add_parser(
+        "finmind-insti",
+        help="研究 DB 的上櫃三大法人 2007-04-23～2014-11-28（#1755）：FinMind，官方從 "
+        "2014-12-01 起；投信與自營商未經官方核對",
+    )
+    finmind_insti_subparsers = finmind_insti_parser.add_subparsers(
+        dest="finmind_insti_command", required=True
+    )
+    finmind_plan_parser = finmind_insti_subparsers.add_parser(
+        "plan",
+        help="從研究 DB 列出這段有日線的上櫃普通股，寫 DIR/targets.json；0 個請求、不寫 DB",
+    )
+    finmind_fetch_parser = finmind_insti_subparsers.add_parser(
+        "fetch",
+        help="一檔一個請求（匿名）存到 DIR/raw，不開 DB：間隔 14.5 秒、不重試，401／402／"
+        "403／429 或連續 3 個失敗就停，已有的檔不再問；台北 07:00～08:50、21:15～23:30 與"
+        "偶數整點前後 10 分鐘會等",
+    )
+    finmind_fetch_parser.add_argument(
+        "--max-requests", type=int, help="這次最多送幾個請求"
+    )
+    finmind_apply_parser = finmind_insti_subparsers.add_parser(
+        "apply",
+        help="把 DIR/raw 寫進 finmind_institutional_daily（0 個請求）：不讀也不寫 "
+        "chip_snapshots、不寫 2014-12-01 以後，FinMind 沒有列的日子沒有列；重跑寫 0 列；"
+        "只在研究 DB 跑、持有維護模式",
+    )
+    finmind_apply_parser.add_argument(
+        "--dry-run", action="store_true", help="只算每年檔數、列數與缺口，不寫"
+    )
+    for item in (finmind_plan_parser, finmind_fetch_parser, finmind_apply_parser):
+        item.add_argument("--dir", required=True, help="名單、回應與請求紀錄的目錄")
     us_patents_parser = subparsers.add_parser(
         "us-patents",
         help="研究 DB 的美國核准專利（#1747）：PatentsView 最終版（1976～2024，Zenodo）裡"
@@ -2071,6 +2113,26 @@ def main() -> None:
         "--trigger", choices=("scheduler", "manual"), default="manual"
     )
     index_bars_us_parser.add_argument("--skip-reason", help=argparse.SUPPRESS)
+    index_bars_adr_parser = index_bars_subparsers.add_parser(
+        "adr-collect",
+        help=(
+            "5 檔台股 ADR（TSM、UMC、ASX、CHT、IMOS）抓到台北前一天，存進 us_adr_daily："
+            "還沒有那天的每檔 1 個 FinMind 請求，往前 30 天（#1792）"
+        ),
+    )
+    index_bars_adr_parser.add_argument(
+        "--date", help="台北日期 YYYY-MM-DD，抓到它的前一天；預設今天（台北）"
+    )
+    index_bars_adr_parser.add_argument(
+        "--force", action="store_true", help="已存到前一個平日的也照樣請求"
+    )
+    index_bars_adr_parser.add_argument(
+        "--trigger",
+        choices=("scheduler", "manual"),
+        default="manual",
+        help="scheduler 在當天台北 08:14 起不再送請求（預設 manual）",
+    )
+    index_bars_adr_parser.add_argument("--skip-reason", help=argparse.SUPPRESS)
     index_bars_futures_parser = index_bars_subparsers.add_parser(
         "futures-history",
         help="台指期近月從期交所網站 futDataDown 回補 DB 沒有的日子（不含今天）：每月 1 個請求、間隔 3 秒（#563、#586）",
@@ -2356,7 +2418,8 @@ def research_command_refusal(args: argparse.Namespace) -> str | None:
     ``research-slim`` (#1442), ``io-tables backfill`` (#1453),
     ``occupation-survey backfill`` (#1487), ``patent-gazette`` (#1522),
     ``commodity-prices backfill`` (#1559), ``trademark-gazette`` (#1748),
-    ``us-patents`` (#1747) and ``industry-macro apply`` (#1776).
+    ``us-patents`` (#1747), ``industry-macro apply`` (#1776) and
+    ``finmind-insti plan``／``apply`` (#1755).
     """
 
     if args.command == "fundamentals" and args.fundamentals_command in {
@@ -2375,6 +2438,9 @@ def research_command_refusal(args: argparse.Namespace) -> str | None:
     if args.command == "revenue" and args.revenue_command in RESEARCH_REVENUE_COMMANDS:
         return monthly_revenue_refusal(DB_PATH)
     if args.command == "events" and args.events_command == "reread":
+        return xbrl_research_refusal(DB_PATH)
+    if args.command == "finmind-insti" and args.finmind_insti_command != "fetch":
+        # fetch opens no DB, so it can run while the research volume is in use.
         return xbrl_research_refusal(DB_PATH)
     if args.command == "fund-holdings" and args.fund_holdings_command == "backfill":
         return xbrl_research_refusal(DB_PATH)
@@ -2859,6 +2925,14 @@ def _run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> N
             max_requests=args.max_requests,
             db_path=DB_PATH,
         )
+    elif args.command == "finmind-insti" and args.finmind_insti_command == "plan":
+        result = run_finmind_insti_plan(args.dir, db_path=DB_PATH)
+    elif args.command == "finmind-insti" and args.finmind_insti_command == "fetch":
+        result = run_finmind_insti_fetch(args.dir, max_requests=args.max_requests)
+    elif args.command == "finmind-insti" and args.finmind_insti_command == "apply":
+        result = run_finmind_insti_apply(
+            args.dir, dry_run=args.dry_run, db_path=DB_PATH
+        )
     elif args.command == "us-patents" and args.us_patents_command == "fetch":
         result = run_us_patents_fetch(args.dir, again=args.again, db_path=DB_PATH)
     elif args.command == "us-patents" and args.us_patents_command == "name-map":
@@ -3026,6 +3100,15 @@ def _run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> N
             trigger=args.trigger,
             skip_reason=args.skip_reason,
         )
+    elif args.command == "index-bars" and args.index_bars_command == "adr-collect":
+        from .us_adr_bars import run_adr_collect
+
+        result = run_adr_collect(
+            session=date.fromisoformat(args.date) if args.date else None,
+            force=args.force,
+            trigger=args.trigger,
+            skip_reason=args.skip_reason,
+        )
     elif args.command == "index-bars" and args.index_bars_command == "futures-history":
         result = run_futures_history(args.from_month, args.to_month, force=args.force)
     elif args.command == "index-bars" and args.index_bars_command == "futures-collect":
@@ -3141,7 +3224,10 @@ def _run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> N
         and result.get("status") != "success"
     ):
         raise SystemExit(2 if result.get("status") == "partial" else 1)
-    if args.command == "index-bars" and args.index_bars_command == "us-collect":
+    if args.command == "index-bars" and args.index_bars_command in (
+        "us-collect",
+        "adr-collect",
+    ):
         sys.exit(US_COLLECT_EXIT_CODES.get(str(result.get("status")), 1))
     if args.command == "quarterly-statements":
         sys.exit(QUARTERLY_STATEMENTS_EXIT_CODES.get(str(result.get("status")), 1))
@@ -3201,6 +3287,8 @@ def _run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> N
     if args.command == "patent-gazette" and result.get("status") != "success":
         raise SystemExit(2 if result.get("status") in {"partial", "refused"} else 1)
     if args.command == "trademark-gazette" and result.get("status") != "success":
+        raise SystemExit(2 if result.get("status") in {"partial", "refused"} else 1)
+    if args.command == "finmind-insti" and result.get("status") != "success":
         raise SystemExit(2 if result.get("status") in {"partial", "refused"} else 1)
     if args.command == "us-patents" and result.get("status") != "success":
         raise SystemExit(2 if result.get("status") in {"partial", "refused"} else 1)

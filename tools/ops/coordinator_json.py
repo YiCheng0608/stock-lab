@@ -17,6 +17,12 @@ value is missing or the condition is false, so a script can test the exit code.
                       refs/heads/PREFIX*, and with ISSUE also per one whose folder (the
                       path's last part) is task-ISSUE-* (dispatch.sh's name, #1219: the
                       worktree may be on another branch); branch "-" when detached
+  task-worktrees [--any]
+                      "issue<TAB>branch<TAB>HEAD<TAB>path" per task worktree (task_issue)
+                      of `git worktree list --porcelain` on stdin; branch "-" when
+                      detached. --any (what deletes: sweep.sh, docker_task_issues) gives
+                      a worktree whose folder and branch name two Issues a line for each,
+                      and takes a branch task/<n> with no slug
   ci-state SHA        CI state of the target branch: "<state of SHA> <state of the newest run>"
   commit-ci SHA       state of SHA's latest CI run: the highest databaseId, since runs
                       created together (a cancelled duplicate) list in any order (#314)
@@ -782,22 +788,75 @@ def closed_pages(docs: list) -> dict:
     return {"data": {"search": {"issueCount": total, "pageInfo": info, "nodes": nodes}}}
 
 
-def _worktrees(text: str) -> list[tuple[str, str | None, str]]:
-    """(path, branch or None, its detached/prunable/locked notes) per entry of
+# Any case: Orca on Windows may list a path in another case than it was made in.
+_TASK_FOLDER = re.compile(r"task-(\d+)-", re.IGNORECASE)
+_TASK_BRANCH = re.compile(r"(?:refs/heads/)?task/(\d+)-")
+# A branch with no slug too: only for what deletes (task_issues), which may only keep more.
+_TASK_BRANCH_BARE = re.compile(r"(?:refs/heads/)?task/(\d+)(?:-|$)")
+
+
+def folder_name(path: str | None) -> str:
+    """The last part of a worktree's path, either slash."""
+    return (path or "").replace("\\", "/").rstrip("/").rsplit("/", 1)[-1]
+
+
+def task_issue(path: str | None, branch: str | None) -> int | None:
+    """The Issue a worktree belongs to, or None: the one rule for the slots, the overview,
+    the monitor's events and the engineer terminals (#1799; turn_hook.cjs taskOf is its
+    copy in JavaScript). Its folder is task-<n>-*
+    (dispatch.sh's name, whatever branch it is on now, detached too; close_task.sh reads
+    it as well, #1219), else its branch is task/<n>-*. When the two name different Issues
+    the folder decides."""
+    match = _TASK_FOLDER.match(folder_name(path)) or _TASK_BRANCH.match(branch or "")
+    return int(match.group(1)) if match else None
+
+
+def task_issues(path: str | None, branch: str | None) -> list[int]:
+    """Every Issue the folder, then the branch (task/<n> with no slug too), names: what
+    deletes a task's things keeps them while a worktree names it either way."""
+    found = (
+        _TASK_FOLDER.match(folder_name(path)),
+        _TASK_BRANCH_BARE.match(branch or ""),
+    )
+    return list(dict.fromkeys(int(m.group(1)) for m in found if m))
+
+
+def on_task_branch(issue: int, branch: str | None) -> bool:
+    """BRANCH is one of ISSUE's own task/<n>-* branches."""
+    match = _TASK_BRANCH.match(branch or "")
+    return match is not None and int(match.group(1)) == issue
+
+
+def task_worktree_rows(
+    porcelain: str, any_issue: bool = False
+) -> list[tuple[int, str, str, str]]:
+    """(issue, branch or "" when detached, HEAD, path) per task worktree of
+    `git worktree list --porcelain`; ANY_ISSUE: one per Issue it names (task_issues)."""
+    rows = []
+    for path, branch, _, head in _worktrees(porcelain):
+        issues = task_issues(path, branch) if any_issue else [task_issue(path, branch)]
+        rows += [(n, branch or "", head, path) for n in issues if n is not None]
+    return rows
+
+
+def _worktrees(text: str) -> list[tuple[str, str | None, str, str]]:
+    """(path, branch or None, its detached/prunable/locked notes, HEAD) per entry of
     `git worktree list --porcelain`."""
     out = []
     for block in text.replace("\r", "").split("\n\n"):
-        path, branch, notes = "", None, []
+        path, branch, notes, head = "", None, [], ""
         for line in block.splitlines():
             word = line.split(" ", 1)[0]
             if word == "worktree":
                 path = line[len("worktree ") :]
+            elif word == "HEAD":
+                head = line[len("HEAD ") :]
             elif line.startswith("branch refs/heads/"):
                 branch = line[len("branch refs/heads/") :]
             elif word in ("detached", "prunable", "locked"):
                 notes.append(word)
         if path:
-            out.append((path, branch, "、".join(notes)))
+            out.append((path, branch, "、".join(notes), head))
     return out
 
 
@@ -854,8 +913,8 @@ def closed_check(
             prefix = f"task/{issue}-"
             names |= {b for b in local or () if b.startswith(prefix)}
         found = []
-        for path, branch, flags in trees or ():
-            folder = path.replace("\\", "/").rstrip("/").rsplit("/", 1)[-1]
+        for path, branch, flags, _ in trees or ():
+            folder = folder_name(path)
             ours = issue is not None and folder.startswith(f"task-{issue}-")
             if (
                 branch and (branch in names or branch.startswith(f"task/{issue}-"))
@@ -1422,6 +1481,11 @@ def main(argv: list[str]) -> int:
         for line in closed_check(closed_pages(docs), *local, args[0], adds):
             print(line)
         return 0
+    if command == "task-worktrees":
+        rows = task_worktree_rows(sys.stdin.read(), args[:1] == ["--any"])
+        for issue, branch, head, path in rows:
+            print(f"{issue}\t{branch or '-'}\t{head or '-'}\t{path}")
+        return 0
     doc = _load()
     if doc is None:
         return 1
@@ -1473,8 +1537,7 @@ def main(argv: list[str]) -> int:
         folder_prefix = f"task-{args[1]}-" if len(args) > 1 else None
         for w in get(doc, "result.worktrees") or []:
             ref = w.get("branch") or ""
-            folder = str(w.get("path") or "").replace("\\", "/").rstrip("/")
-            folder = folder.rsplit("/", 1)[-1]
+            folder = folder_name(str(w.get("path") or ""))
             if ref.startswith(prefix) or (
                 folder_prefix and folder.startswith(folder_prefix)
             ):

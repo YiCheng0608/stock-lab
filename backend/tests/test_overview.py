@@ -245,6 +245,25 @@ def test_a_pr_goes_under_the_issue_it_closes(logs: Path) -> None:
     ]
 
 
+@pytest.mark.parametrize(
+    ("branch", "says"),
+    [("docs/handbook", "沒連到 Issue"), ("task/807-x", "Closes #807")],
+)
+def test_a_pr_body_without_closes_goes_by_its_branch(
+    logs: Path, branch: str, says: str
+) -> None:
+    """PR #1805 review 7980234045 must-fix 1: the whole page is printed (a docs/* PR has
+    no Closes), and a task branch still names its Issue."""
+    pr = _issue(810, title="一個 PR", body="no link\n", headRefName=branch)
+    lines = _page(_answer([_issue(807), _issue(808)], [pr]), logs)
+    heads = [ln.split("（")[0] for ln in lines if ln.startswith("## ")]
+    pr_line = next(ln for ln in lines if ln.startswith("## #810 "))
+    assert says in pr_line
+    linked = branch.startswith("task/")
+    assert heads[1 if linked else 2] == "## #810 一個 PR", heads
+    assert "現況頁結束" in lines[-1]
+
+
 def test_what_the_coordinator_is_to_do(logs: Path) -> None:
     """決定 6914347432: the sentences of the coordinator's 決定, 統籌承諾 and review that
     say it is to do something are in the index; a limit (不要, 不可) and tables, quotes

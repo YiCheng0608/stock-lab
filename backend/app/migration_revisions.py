@@ -129,6 +129,10 @@ REVISIONS = (
     "0084_us_patents",
     # 0085 (#1776): industry_macro_monthly, country_etf_daily.
     "0085_industry_macro",
+    # 0086 (#1755): finmind_institutional_daily.
+    "0086_finmind_institutional",
+    # 0087 (#1792): us_adr_daily.
+    "0087_us_adr_daily",
 )
 # The instrument identity gates match 0002 onward and never 0001.
 INSTRUMENT_IDENTITY_REVISIONS = REVISIONS[1:]

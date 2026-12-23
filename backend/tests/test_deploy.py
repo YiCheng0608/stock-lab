@@ -1778,7 +1778,7 @@ def test_codex_login_refused_before_switch(harness, tmp_path):
 
 
 # The morning window (#1618) --------------------------------------------------------------
-# A trading day 08:15:00-08:50:00 Taipei, both ends included, is refused before the locks,
+# A trading day 08:10:00-08:50:00 Taipei, both ends included, is refused before the locks,
 # the fetch and the build; the day is asked of the lock holder (morning_window.py calendar).
 
 
@@ -1789,6 +1789,7 @@ def calendar_calls(h: Harness) -> list[str]:
 @pytest.mark.parametrize(
     "now",
     [
+        "2026-12-16T08:10:00+08:00",
         "2026-12-16T08:15:00+08:00",
         "2026-12-16T08:21:00+08:00",
         "2026-12-16T08:45:16+08:00",
@@ -1802,7 +1803,7 @@ def test_a_trading_day_morning_refuses_the_deploy_and_changes_nothing(harness, n
     before = harness.state()
     result = harness.deploy("v1", extra_env={"DEPLOY_NOW": now})
     assert_refused_unchanged(
-        harness, before, result, "台北交易日 2026-12-16 08:15～08:50"
+        harness, before, result, "台北交易日 2026-12-16 08:10～08:50"
     )
     assert "下一個可部署時間：台北 2026-12-16 08:50:01 起" in result.out
     assert "讀不到休市表" not in result.out
@@ -1817,7 +1818,7 @@ def test_a_trading_day_morning_refuses_the_deploy_and_changes_nothing(harness, n
 @pytest.mark.parametrize(
     "now",
     [
-        "2026-12-16T08:14:59+08:00",
+        "2026-12-16T08:09:59+08:00",
         "2026-12-16T08:50:01+08:00",
         # Saturday and Sunday mornings.
         "2026-12-19T08:30:00+08:00",
@@ -1862,7 +1863,7 @@ def test_a_day_not_marked_closed_or_unreadable_is_a_trading_day(
     setup(harness)
     before = harness.state()
     result = harness.deploy("v1", extra_env={"DEPLOY_NOW": "2026-12-16T08:30:00+08:00"})
-    assert_refused_unchanged(harness, before, result, "08:15～08:50")
+    assert_refused_unchanged(harness, before, result, "08:10～08:50")
     assert ("讀不到休市表，當交易日" in result.out) is unreadable
 
 
@@ -1879,7 +1880,7 @@ def test_with_no_api_or_scheduler_running_the_window_is_not_asked(harness):
 def test_a_build_that_ends_inside_the_window_is_refused_before_any_container_changes(
     harness,
 ):
-    """Started at 08:14:59, the build ends at 08:16: refused after it, as the DB revision
+    """Started at 08:09:59, the build ends at 08:16: refused after it, as the DB revision
     check refuses, so the night job at 08:15 is not killed."""
     delay_after(
         harness,
@@ -1887,8 +1888,8 @@ def test_a_build_that_ends_inside_the_window_is_refused_before_any_container_cha
         'now_args=("2026-12-16T08:16:00+08:00")',
     )
     before = harness.state()
-    result = harness.deploy("v1", extra_env={"DEPLOY_NOW": "2026-12-16T08:14:59+08:00"})
-    assert_refused_after_build(harness, before, result, "08:15～08:50")
+    result = harness.deploy("v1", extra_env={"DEPLOY_NOW": "2026-12-16T08:09:59+08:00"})
+    assert_refused_after_build(harness, before, result, "08:10～08:50")
     assert len(calendar_calls(harness)) == 1
 
 
@@ -1955,6 +1956,6 @@ def test_without_the_test_clock_the_real_one_is_read(harness):
     assert "測試時鐘" not in result.out
     # The real clock may be inside the window on a trading day: refused for that alone.
     if result.code:
-        assert result.code == 1 and "08:15～08:50" in result.out, result.out
+        assert result.code == 1 and "08:10～08:50" in result.out, result.out
     else:
         assert harness.record["tag"] == "v1"

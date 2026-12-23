@@ -88,10 +88,13 @@ COMMENT = "gh issue comment 595 --repo YiCheng0608/stock-lab --body-file /c/t595
 
 class Hook:
     def __init__(
-        self, root: Path, branch: str = "task/595-engineer-stop-events"
+        self,
+        root: Path,
+        branch: str = "task/595-engineer-stop-events",
+        folder: str = "wt",
     ) -> None:
         self.root = root
-        self.project = root / "wt"
+        self.project = root / folder
         self.data = root / "data"
         (self.data / "logs").mkdir(parents=True)
         self.transcript = root / "transcript.jsonl"
@@ -336,6 +339,52 @@ def test_a_worktree_branch_is_read_from_its_gitdir(tmp_path) -> None:
     h.lines(_prompt("go"), _say("hi"))
     assert _blocked(h.run())
     assert h.state()["issue"] == 612 and h.state()["branch"] == "task/612-other"
+
+
+@pytest.mark.parametrize("branch", ["local/1792-with-0086", "docs/x", None])
+def test_a_task_worktree_on_another_branch_is_an_engineers(tmp_path, branch) -> None:
+    """#1799: the folder names the Issue; detached, the branch is the folder's own."""
+    h = Hook(tmp_path, folder="task-1792-adr-daily")
+    h.branch(branch or "x", worktree=True)
+    if branch is None:
+        head = tmp_path / "repo.git" / "worktrees" / "wt" / "HEAD"
+        head.write_text("a" * 40 + "\n", encoding="utf-8")
+    h.lines(_prompt("go"), _say("hi"))
+    assert _blocked(h.run())
+    h.run("SessionEnd", reason="other")
+    state = h.state()
+    assert (state["issue"], state["state"]) == (1792, "ended")
+    assert state["branch"] == (branch or "task/1792-adr-daily")
+
+
+@pytest.mark.parametrize(
+    ("folder", "branch"),
+    [
+        ("stock-lab", "master"),
+        ("stock-lab-release", None),
+        ("docs-1799-handbook", "docs/1799-handbook"),
+        ("my-task-10-x", "local/x"),
+        ("task-notes", "local/x"),
+    ],
+)
+def test_other_checkouts_are_left_alone(tmp_path, folder, branch) -> None:
+    """#1799 決定 7979629589: the management and release checkouts and docs/* worktrees."""
+    h = Hook(tmp_path, folder=folder, branch=branch or "x")
+    if branch is None:
+        (h.project / ".git" / "HEAD").write_text("a" * 40 + "\n", encoding="utf-8")
+    h.lines(_prompt("go"), _say("x"))
+    for event in ("Stop", "UserPromptSubmit", "StopFailure", "SessionEnd"):
+        result = h.run(event)
+        assert (result.returncode, result.stdout) == (0, ""), event
+    assert not (h.data / "logs" / "sessions").exists()
+
+
+def test_an_unreadable_head_in_a_task_worktree_never_blocks(tmp_path) -> None:
+    h = Hook(tmp_path, folder="task-10-x")
+    h.lines(_prompt("go"), _say("x"))
+    (h.project / ".git" / "HEAD").unlink()
+    result = h.run()
+    assert (result.returncode, result.stdout) == (0, "")
 
 
 def test_an_unreadable_transcript_never_blocks(tmp_path) -> None:

@@ -27,6 +27,7 @@
 | 台指期近月 | 期交所 OpenAPI [`DailyMarketReportFut`](https://openapi.taifex.com.tw/v1/DailyMarketReportFut)（期貨每日交易行情；[data.gov.tw 11319](https://data.gov.tw/dataset/11319)） | 當日 collect 1 個請求，存檔內那個交易日的 TX 近月一般時段日 K、合約月份、未平倉量與結算價（[台指期](#台指期)，#552、#586）。 | 只有最新發布的一個交易日，沒有日期參數，換日晚（daily 時通常還是前一個交易日）；回 UTF-8 CSV（2026-11 起）或 JSON；非核心。 |
 | 台指期近月歷史 | 期交所網站 `POST https://www.taifex.com.tw/cht/3/futDataDown`（期貨每日交易行情下載，CSV、cp950） | 回補 2023-09-01 起 DB 沒有 TX 列的日子（#563），以及每次快照 collect 後補最近 10 個交易日的缺日（最多 2 個請求，#586）；一個自然月 1 個請求。另讀前一晚的夜盤（`交易時段=盤後`），每個交易日 08:15 1 個請求（#1040）（[台指期](#台指期)）。 | 網站內容依[期交所使用條款](https://www.taifex.com.tw/cht/edu/userTerms)引用或轉載須事前書面同意；使用者接受本機個人研究使用（[#1 6723720803](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-6723720803)），**對外公開或分享前要先取得期交所書面同意**，repo 的測試資料只用自編數值。查詢區間超過約一個月回 HTML 錯誤頁。 |
 | 美股指數（S&P 500、NASDAQ、道瓊、費半） | FinMind v4 [`USStockPrice`](https://finmind.github.io/tutor/UnitedStatesMarket/Technical/)（`https://api.finmindtrade.com/api/v4/data`），`data_id` `^GSPC`、`^IXIC`、`^DJI`、`^SOX`；匿名、不用 token | 獨立的 `index-bars us-collect`：每檔 1 個請求，scheduler 容器在台北週二至週六 07:30、08:30、09:30 執行（[#681](https://github.com/YiCheng0608/stock-lab/issues/681)、[#568](https://github.com/YiCheng0608/stock-lab/issues/568)），寫開高低收與量的日 K（[美股指數](#美股指數)）；今日名單的「隔夜美股」一行與費半標示讀它（#681；大盤頁 #633 起不顯示）。只顯示，不進策略、候選、族群、追蹤或回測。台股 daily 的 collect 不抓美股（[#571](https://github.com/YiCheng0608/stock-lab/issues/571)）。 | FinMind 是服務提供者，不是官方來源。Free 方案每小時 300 次（註冊會員 600 次）。[條款](https://finmind.github.io/Pricing/)限個人、學術等非商業用途，不得再散布 raw 或架鏡像 API，並須標示「FinMind」（[FinMind 補缺口規則](#finmind-補缺口規則)）。費半沒有量。指數所有者的版權標示照舊保留；**對外公開或分享畫面前，要先確認 FinMind 與指數所有者（S&P Dow Jones Indices、Nasdaq）的授權**。非核心。#547 起原用 FRED，已不採用（[美股指數](#美股指數)）。 |
+| 台股 ADR（TSM、UMC、ASX、CHT、IMOS） | 同上的 FinMind `USStockPrice`，`data_id` 是 ADR 代號；匿名、不用 token | `us` job 抓完指數後與 08:11 的 `adr` job（`index-bars adr-collect`），還沒有預期交易日的每檔 1 個請求，寫 `us_adr_daily`（[台股 ADR 日線](#台股-adr-日線)，[#1792](https://github.com/YiCheng0608/stock-lab/issues/1792)）。只給 AI 名單的挑戰者 v4 讀，不顯示，不進策略、候選或回測。 | 同上：FinMind 不是官方來源，限非商業用途，不得再散布。價格沒有和另一個來源核對過。非核心。 |
 | TPEx 大盤概況 | [`tpex_mainborad_highlight`](https://www.tpex.org.tw/openapi/v1/tpex_mainborad_highlight)（上櫃股票市場現況；官方路徑拼作 `mainborad`） | 當日 collect 每天 1 個請求，寫[大盤概況](#大盤概況)：`CloseIndex`、`IndexChange`、`DailyTradingValue`（**百萬元**，×1,000,000 存成元，只算上櫃股票）與 `PriceRise`／`PriceDecline`／`PriceFlat`／`LimitUp`／`LimitDown` 各 `…CompanyNumbers`、`UnmatchedCompanyNumbersSuspensionStocksIncluded`；`DailyTradingVolume`（**千股**）、`ListedCompanyNumbers`、`MarketCapitalization` 等不保存。 | 只有最新一天，沒有歷史：`Date` 是民國日期（`1151022`），不等於請求的交易日（例如還沒更新）時不寫並記 warning，不映射到其他日期；漏抓的日子不回補，那天沒有上櫃列。 |
 | TPEx 日行情 | 當日 OpenAPI [`tpex_mainboard_daily_close_quotes`](https://www.tpex.org.tw/openapi/v1/tpex_mainboard_daily_close_quotes)；備援與歷史 [`dailyQuotes`](https://www.tpex.org.tw/www/zh-tw/afterTrading/dailyQuotes)（POST） | 保留股票／ETF allowlist、普通股與 ETF 代號（[標的狀態同步](#標的狀態同步)），讀 OHLC、`TradingShares`（股）、`TransactionAmount`（元）。當日 collect 先讀 OpenAPI，不是當日的表才改讀網站；catchup 與回補逐日讀網站（[TPEx 當日 OpenAPI](#tpex-當日-openapi)）。 | 回報日期須等於請求日期（OpenAPI 每列 `Date` 都要是當日）；非空但全部被拒收的表格不算合法空日。 |
 | TWSE 籌碼 | 法人 [`T86`](https://www.twse.com.tw/rwd/zh/fund/T86)；融資 [`MI_MARGN`](https://www.twse.com.tw/rwd/zh/marginTrading/MI_MARGN) | 法人依外資及陸資、投信、自營商分類；融資讀餘額與增減，融券讀今日餘額（[籌碼來源](#籌碼來源)）。 | 請求可能被限流、重導或缺可驗證日期。 |
@@ -110,6 +111,7 @@ collect 的狀態只看核心來源：日行情（`STOCK_DAY_ALL`、`MI_INDEX`�
 | 加權指數日 K | `MI_5MINS_HIST`＋`FMTQIK` | 不晚於 2004-02 | — | `index-bars backfill`，研究 DB 以 `STOCK_INDEX_HISTORY_START` 放寬下限 |
 | 上櫃日行情 | `dailyQuotes` | 2007-04-23 | `stat ok` 但「上櫃家數: 0家」的空表（2006-12-29、2007-01-02） | 不請求，也不記成休市（空表在這天以前不是 no-data 證據）；`feed_sources.TPEx.not_published.quotes`。2007-04-23～2011-11-11 的舊版面在沒有一般交易時，開、收、高、低四個價格欄填 `0.00`，不是 `---`；這種列算[官方無成交日](#官方無成交日)，不是收盤價 0 的日線（#819） |
 | 上櫃三大法人 | `insti/dailyTrade` | 2014-12-01 | 空表（2014-11-28、07-01，2010～2014 各年 1 月） | 不請求，籌碼列只有融資組；`feed_sources.TPEx.not_published.institutional`。起始時的版面是 16 欄（外資及陸資淨買、投信淨買、自營淨買、三大法人買賣超，沒有外資自營商欄），而且 2014～2015 的回應第一張表是空的、明細在第二張「三大法人買賣明細資訊」；parser 依欄名認這個版面（`TPEX_INSTITUTIONAL_LEGACY_FIELDS`），欄名不同就不讀 |
+| 上櫃三大法人，2014-12-01 以前（非官方） | FinMind `TaiwanStockInstitutionalInvestorsBuySell`（一次一檔） | 上櫃 2005-01-03（抽 4 檔）；只收 2007-04-23～2014-11-28 | 沒有列 | 只進研究 DB 的另一張表，不補官方欄位，見[上櫃三大法人早年](#上櫃三大法人早年finmind) |
 | 上櫃融資融券 | `margin/balance` | 不晚於 2007-01-02 | — | 照常請求 |
 | 上市調整成數（融資成數） | `BFIB9U` | 2011 年起有起訖日（頁面寫「自民國103年4月18日起開始提供」；2011 年 366 筆中 353 筆有日期，最早起日 2010-12-23） | 2009、2010 年 `stat OK`，列只有代號與原因、日期與成數全空白；2005 年整年回 HTTP 504 | 已回補研究 DB（[#1374](https://github.com/YiCheng0608/stock-lab/issues/1374)，`margin_ratio_adjustments`，`source=twse_bfib9u`），一季 1 個請求；2026-12-08 回補 2011Q1～2026Q4 共 64 季、5,626 列（[讀回 7522447415](https://github.com/YiCheng0608/stock-lab/issues/1374#issuecomment-7522447415)，[融資成數](#融資成數)、[RESEARCH_DB](ops/RESEARCH_DB.md#各股融資成數調整1374)） |
 | 上櫃調整成數（融資表備註） | 已存的 `margin/balance` raw（研究 DB `margin_lists.members_json`） | 2007-06-01 起有調整註記（`$`，不知幾成）；2011-01-14 起有融資降幾成；2014-04-18 起融資、融券兩位數 | 2007-04-23～05-31 備註全是 `0` | 已回補研究 DB（[#1374](https://github.com/YiCheng0608/stock-lab/issues/1374)，`margin_ratio_adjustments`，`source=tpex_margin_note`），0 個請求；2026-12-08 回補清單 2007-06-04～2026-11-13、10,235 段（[讀回 7522447415](https://github.com/YiCheng0608/stock-lab/issues/1374#issuecomment-7522447415)）；OpenAPI 與網站 `margin/adjust` 忽略日期，不能回溯（[融資成數](#融資成數)、[RESEARCH_DB](ops/RESEARCH_DB.md#各股融資成數調整1374)） |
@@ -718,7 +720,7 @@ S&P 500、NASDAQ 綜合指數、道瓊工業指數與費城半導體指數的日
 
 ### 台股 ADR 日線
 
-**使用者已同意收，實作另開單，現在還沒有抓。** 評估在 [#1610](https://github.com/YiCheng0608/stock-lab/issues/1610)（[提問 7942165310](https://github.com/YiCheng0608/stock-lab/issues/1610#issuecomment-7942165310)、[回報 7973505086](https://github.com/YiCheng0608/stock-lab/issues/1610#issuecomment-7973505086)、[決定 7973648253](https://github.com/YiCheng0608/stock-lab/issues/1610#issuecomment-7973648253)；使用者同意在 #1 [7949893241](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7949893241) 第 2 點）。用途是開盤前兩份 AI 名單的輸入，輸入截止是 08:15；AI 名單的輸入現在把「個股 ADR」列為未收集。
+5 檔存進正式 DB 的 `us_adr_daily`（[#1792](https://github.com/YiCheng0608/stock-lab/issues/1792)，決定 [7974102230](https://github.com/YiCheng0608/stock-lab/issues/1792#issuecomment-7974102230)，`worker.us_adr_bars`），部署那天開始收，不回補歷史。評估在 [#1610](https://github.com/YiCheng0608/stock-lab/issues/1610)（[提問 7942165310](https://github.com/YiCheng0608/stock-lab/issues/1610#issuecomment-7942165310)、[回報 7973505086](https://github.com/YiCheng0608/stock-lab/issues/1610#issuecomment-7973505086)、[決定 7973648253](https://github.com/YiCheng0608/stock-lab/issues/1610#issuecomment-7973648253)；使用者同意在 #1 [7949893241](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7949893241) 第 2 點）。用途是開盤前兩份 AI 名單的輸入，輸入截止是 08:15；只有挑戰者 `ai_hold_v4`、`ai_short_v4` 讀（[輸入](spec/ai_list.md#第三個挑戰者ai_hold_v4ai_short_v4)），現行版本照舊列為未收集。
 
 - **端點**：FinMind `USStockPrice`，匿名，和[美股指數](#美股指數)同一個資料集。每檔 1 個請求可拿全部歷史，欄位是開高低收、還原收盤與量，沒有盤前盤後；分 K（`USStockPriceMinute`）要付費。使用條件見 [FinMind 補缺口規則](#finmind-補缺口規則)。
 
@@ -739,8 +741,13 @@ S&P 500、NASDAQ 綜合指數、道瓊工業指數與費城半導體指數的日
   | 08:11 | 有 | 有 | 有 | 有 | 有 |
   | 08:31 | 有 | 有 | 有 | 有 | 有 |
 
-  5 檔都在 08:15 前拿得到，但只證明 08:11 已經有，離截止只有 4 分鐘；只靠 07:30 那輪不夠。同資料集的四檔指數，2026-11-18～12-22 的 24 個早上有 20 個在 07:30 那輪拿到前一晚的，4 個要到 08:30 那輪。
-- **限制**：價格沒有和另一個來源核對過。成交量不當輸入：指數隔天重讀時量幾乎每次都不同，ADR 當天早上的量看起來也是暫時值（推論：12-22 的量不是整百，前兩天都是整百）。
+  5 檔都在 08:15 前拿得到，但只證明 08:11 已經有，離截止只有 4 分鐘；只靠 07:30 那輪不夠，所以 08:11 另有一個 job。同資料集的四檔指數，2026-11-18～12-22 的 24 個早上有 20 個在 07:30 那輪拿到前一晚的，4 個要到 08:30 那輪。
+- **什麼時候抓**：serve 的 `us` job（週二至週六 07:30、08:30、09:30）抓完指數後抓，`adr` job（週一至週五 08:11）再抓一次（[排程](ops/SCHEDULING.md#scheduler-容器的排程serve)）。每檔 1 個請求，間隔與重試同美股指數；已有預期交易日（台北前一個平日）的那檔不請求，所以 5 檔都到齊後不再發請求。08:14 起不再問下一檔。每抓完一檔就寫入。401、402、403 就停，其餘的檔那一輪不請求；指數被拒時那一輪也不抓 ADR。
+- **抓多長**：每次往前 30 天，涵蓋春節長假前的收盤。更正舊列與寫入新列在同一個交易，每檔各自成敗，所以同一檔任兩天的還原收盤都來自同一次回應的口徑。
+- **`us_adr_daily`**：每（`symbol`、`trading_date`）一列：開高低收、`adj_close`（美元）、`volume`（來源給 0 時留空）、`currency`、`source`（`finmind`）、`raw_payload_id`、`collected_at`、`first_seen_at`。值變了就原地更新並換 `collected_at`、舊值記在 run 的 `adrs.<代號>.revisions`；**`first_seen_at` 是第一次看到那列的時間，永不改寫**。算到達率時只看每次 run 的預期交易日那一列；第一次收集帶進來的舊列不是當天到的。不進 `instruments`、`market_bars`，頁面、策略與早盤判讀都不讀。
+- **驗證與拒收**：同美股指數（代號、日期、範圍、價格），另外還原收盤讀不到也整份拒收；raw 照存。
+- **run 紀錄**：`ingestion_runs.run_type=us_adr_collect`：每檔都有預期交易日是 `success`，有缺是 `partial`，請求的全部失敗是 `failed`，都已有是 `already_complete`，沒有請求是 `skipped`（`skip_reason`）。每檔的 `status` 是 `complete`、`not_there`、`already_complete` 或 `failed`。**`not_there` 不分「還沒到」和「美股休市」**，不維護美股休市日。
+- **限制**：五檔的價格都**未核對**，沒有找到能用的第二個來源：Stooq 的 robots 對一般程式全站禁止；Yahoo Finance 的條款禁止自動收集；Alpha Vantage 免費等級要用 email 申請金鑰，條款沒寫能不能存進本機 DB（[#1792 提問 7974388155](https://github.com/YiCheng0608/stock-lab/issues/1792#issuecomment-7974388155)、[決定 7974515772](https://github.com/YiCheng0608/stock-lab/issues/1792#issuecomment-7974515772)）。成交量不當輸入：指數隔天重讀時量幾乎每次都不同，ADR 當天早上的量看起來也是暫時值（推論：12-22 的量不是整百，前兩天都是整百）。
 
 ### 交易日曆
 
@@ -1580,6 +1587,31 @@ MOPS `t05st02`（[#464](https://github.com/YiCheng0608/stock-lab/issues/464)）�
   - **上市 2004-02-11～07-23**：每列的「法令投資上限比率」都是 `0.00`，和同列的尚可投資比對不上（1101 在 2004-02-11 持股 16.67%、尚可 33.32%，上限實際約 50%），存 NULL；「與前日異動原因」都是官方說明裡沒有的 `1`，照存。持有股數與持股比率正常。要用上限或尚可投資比率的研究從 2004-07-26 起。
   - 上市「陸資法令投資上限比率」2009-05～12 每列都是 `0.00`，2010 年起約 1 成的列是 `0.00`，官方沒寫意義。
   - 上櫃 2007-05-10 以前沒有資料；研究 DB 的上櫃日線 2007-04-23～05-09 的 12 個交易日沒有外資持股。
+
+### 上櫃三大法人早年（FinMind）
+
+官方的上櫃三大法人從 2014-12-01 開始。2007-04-23（研究 DB 第一根上櫃日線）～2014-11-28 改用 FinMind 的 `TaiwanStockInstitutionalInvestorsBuySell`，**只進研究 DB 的 `finmind_institutional_daily`**，不寫 `chip_snapshots`，現有的頁面、名單與已登記的研究都讀不到（[#1755](https://github.com/YiCheng0608/stock-lab/issues/1755)，[決定 7968712030](https://github.com/YiCheng0608/stock-lab/issues/1755#issuecomment-7968712030)）。使用者同意在 #1 [7949893241](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7949893241) 第 2 點。跑法見 [RESEARCH_DB](ops/RESEARCH_DB.md#上櫃三大法人早年1755)。
+
+- **端點**：`GET https://api.finmindtrade.com/api/v4/data?dataset=TaiwanStockInstitutionalInvestorsBuySell&data_id=<代號>&start_date=2007-04-23&end_date=2014-11-28`，匿名，一檔一個請求。一列是一天的一類法人，`buy`、`sell` 是股數。
+- **口徑**：存買進減賣出的淨股數，單位和 `chip_snapshots` 相同。外資是 `Foreign_Investor`（有 `Foreign_Dealer_Self` 就加上）。這段的自營商只有合計（`Dealer`），沒有自行買賣和避險之分。
+- **沒有列就是不知道**：FinMind 沒有列的日子不建列，可能是沒有買賣，也可能是 FinMind 缺資料，兩者分不出來，不能當 0。2008-02-29、2012-02-29 上櫃股票全都沒有列，2008-07-17 只有 137／519 檔有列；789 檔裡有 21 檔整段沒有列（例如上櫃 1807），它們每一天都有成交量。
+- **投信、自營商未經官方核對**，只當探索用。
+- **使用條件**：限個人非商業用途、標示「FinMind」、不散布 raw（[FinMind 補缺口規則](#finmind-補缺口規則)）。
+- **可得日**：`available_date` 是交易日當天，收盤後才能用，同官方的上櫃三大法人。這是照現在的公布時間定的，早年當時幾點公布沒有查證。
+
+**外資的核對**（2026-12-23，30 檔、固定亂數種子、依現存／之後下市／轉板與持股變動多寡分層）：逐日比 FinMind 外資淨買和官方外資持股的日變動，2007-05-10～2014-11-28，分母是任一邊不是 0 的天數，股本變動的日子另列。
+
+- **原門檻 95% 沒過**：13,911／14,757 天相同，94.27%。現存 94.62%、之後下市 94.55%、轉板 93.13%。逐年是 2007～2012 年 95.1～98.5%、2013 年 92.3%、2014 年 88.0%（[提問 7968047445](https://github.com/YiCheng0608/stock-lab/issues/1755#issuecomment-7968047445)）。
+- **為什麼還是收**：官方自己的外資淨買用同一套規則去比（2014-12-02～2016-12-31，230 檔），也只有 85.5% 相同，所以差異多半出在驗法。再依日子分類對照，規則先寫死，三類都沒有超過容許的差距（[決定 7968100302](https://github.com/YiCheng0608/stock-lab/issues/1755#issuecomment-7968100302)、[回報 7968134949](https://github.com/YiCheng0608/stock-lab/issues/1755#issuecomment-7968134949)）：
+
+  | 日子 | FinMind 2012-10-02～2014-11-28 | 官方對官方 | 差距（百分點） | 容許 |
+  | --- | ---: | ---: | ---: | ---: |
+  | 官方持股是 0 | 10／10 | 43.0% | +57.0 | ≥ -5 |
+  | 當天有借券賣出或還券 | 58.7% | 50.7% | +8.0 | ≥ -5 |
+  | 其餘 | 96.5% | 96.9% | -0.3 | ≥ -2 |
+
+- **剩下的疑點**：846 天不同裡，271 天查不出原因，69 天是 FinMind 沒有列而官方持股有變動。「官方持股是 0」那一類 FinMind 只有 10 天，證明力很弱；有借券的日子兩邊都只有五成多相同，看不出單一天的值對不對。
+- **其他檢查**：同 30 檔 2014-12 的三類淨買和官方 771／771 相同；買進或賣出超過官方成交量的 0／52,899。
 
 ### 借券賣出與當沖
 
@@ -2592,7 +2624,7 @@ FinMind 台股資料當天傍晚的到達時間，2026-12-22 實測有沒有當�
 
 ## FinMind 補缺口規則
 
-- FinMind（`https://api.finmindtrade.com/api/v4/data`）只用免費方案：台股只補官方來源沒有的歷史與缺日（collector 未接）；美股四檔指數的日線是目前唯一接上的資料集（`USStockPrice`，[美股指數](#美股指數)，#568）。
+- FinMind（`https://api.finmindtrade.com/api/v4/data`）只用免費方案：台股只補官方來源沒有的歷史與缺日（collector 未接）；正式 DB 目前只接上美股四檔指數的日線（`USStockPrice`，[美股指數](#美股指數)，#568）；研究 DB 另有國家 ETF（#1776）與[上櫃三大法人早年](#上櫃三大法人早年finmind)（#1755），都在自己的表。
 - 用途限本機個人非商用盤後研究；署名，不鏡像、不再散布 raw。
 - FinMind 回 401／402／403 或要求付費、登入即停止，不在同一次取得內重試。
 - FinMind 是服務提供者，不是官方直接來源：每筆保存來源 `finmind`、資料集名稱與擷取時間；不覆寫已存在的官方值，同一欄位不混用兩個來源；單位與 scale 依資料集文件判讀並在該資料集規則中寫明。

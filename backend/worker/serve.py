@@ -22,6 +22,15 @@ commands those tasks ran.
   got D - 2, every 09:30 D - 1); 07:30 and 08:30 are before the 09:00 open, 09:30
   is the insurance. A run after one that stored D - 1 records
   ``already_complete`` and asks nothing.
+  After the indexes it reads the Taiwan stocks' ADRs still without D - 1
+  (worker.us_adr_bars, #1792); their outcome does not change its exit.
+- adr: Monday to Friday 08:11 (#1792), ``worker.cli job adr --trigger scheduler
+  --min-free-memory-gb 1``, which runs ``worker.cli index-bars adr-collect``: the ADRs
+  still without the session before D, for the AI lists' 08:15 cutoff (on 2026-12-23
+  two of the five were there at 07:31, all at 08:11). Its own job and not a us time: a
+  us run also reads the indexes, which the running lists' input has. Its own lock; no
+  request from 08:14 on, at most 3 minutes and serve's 5, so it is gone by 08:19. A
+  trigger fired at 08:14 or later is skipped (``ADR_WINDOW``); not caught up at start.
 - night: Monday to Friday 08:15 (#1040), ``worker.cli job night --trigger scheduler
   --min-free-memory-gb 1``, which runs ``worker.cli index-bars futures-night``: the TX
   near-month night session TAIFEX files under the day (one futDataDown request; none
@@ -178,6 +187,7 @@ JOBS = (
     "daily",
     "news",
     "us",
+    "adr",
     "night",
     "preopen",
     "premarket-ai",
@@ -190,6 +200,10 @@ JOBS = (
     "watchdog",
     "monitor",
 )
+# adr (#1792 decision 7974102230): Taipei Monday to Friday 08:11, the last look before the
+# AI lists' 08:15 cutoff; from worker.us_adr_bars.LAST_REQUEST on it would ask nothing.
+ADR_DAYS = "mon-fri"
+ADR_WINDOW = ((8, 11), (8, 14))
 # night (#1040 decision 7188094807): Taipei Monday to Friday 08:15, before the 08:21
 # the pre-market reading needs the night by; never run past 08:21 (only the manual
 # command then). worker.futures_history skips a closed day itself.
@@ -357,6 +371,15 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
         "--us-time-limit-minutes", type=float, help="交給 job us（預設 20）"
     )
     parser.add_argument(
+        "--adr-min-free-memory-gb",
+        type=float,
+        default=NEWS_MIN_FREE_MEMORY_GB,
+        help=f"交給 job adr（預設同 news 的 {NEWS_MIN_FREE_MEMORY_GB:g}）",
+    )
+    parser.add_argument(
+        "--adr-time-limit-minutes", type=float, help="交給 job adr（預設 3）"
+    )
+    parser.add_argument(
         "--night-min-free-memory-gb",
         type=float,
         default=NEWS_MIN_FREE_MEMORY_GB,
@@ -459,6 +482,7 @@ def argument_problem(args: argparse.Namespace) -> str | None:
         "daily_time_limit_minutes",
         "news_time_limit_minutes",
         "us_time_limit_minutes",
+        "adr_time_limit_minutes",
         "night_time_limit_minutes",
         "statements_time_limit_minutes",
     ):
@@ -469,6 +493,7 @@ def argument_problem(args: argparse.Namespace) -> str | None:
         "daily_min_free_memory_gb",
         "news_min_free_memory_gb",
         "us_min_free_memory_gb",
+        "adr_min_free_memory_gb",
         "night_min_free_memory_gb",
         "statements_min_free_memory_gb",
     ):
@@ -481,6 +506,12 @@ def in_night_window(moment: datetime) -> bool:
     """Whether MOMENT (Taipei) is inside NIGHT_WINDOW, 08:15 to before 08:21."""
 
     return NIGHT_WINDOW[0] <= (moment.hour, moment.minute) < NIGHT_WINDOW[1]
+
+
+def in_adr_window(moment: datetime) -> bool:
+    """Whether MOMENT (Taipei) is inside ADR_WINDOW, 08:11 to before 08:14."""
+
+    return ADR_WINDOW[0] <= (moment.hour, moment.minute) < ADR_WINDOW[1]
 
 
 def _news_hour(interval: int) -> str:
@@ -512,6 +543,12 @@ def triggers(args: argparse.Namespace) -> dict[str, object]:
             hour=_news_hour(args.news_interval_hours), minute=0, timezone=TAIPEI
         ),
         "us": us[0] if len(us) == 1 else OrTrigger(us),
+        "adr": CronTrigger(
+            day_of_week=ADR_DAYS,
+            hour=ADR_WINDOW[0][0],
+            minute=ADR_WINDOW[0][1],
+            timezone=TAIPEI,
+        ),
         "night": CronTrigger(
             day_of_week=NIGHT_DAYS,
             hour=NIGHT_WINDOW[0][0],
@@ -738,7 +775,7 @@ class Serve:
         limit = getattr(args, f"{name}_time_limit_minutes")
         if limit is not None:
             argv += ["--time-limit-minutes", f"{limit:g}"]
-        if self.offset and name in ("daily", "us", "night", "statements"):
+        if self.offset and name in ("daily", "us", "adr", "night", "statements"):
             argv += ["--date", at.date().isoformat()]
         return argv, environment
 
@@ -1056,8 +1093,10 @@ class Serve:
         """Run NAME once and wait for it; returns its exit code (None if killed)."""
 
         at = self.now()
-        if name == "night" and not in_night_window(at):
-            # A trigger fired late (misfire grace: the host woke up past 08:21).
+        if (name == "night" and not in_night_window(at)) or (
+            name == "adr" and not in_adr_window(at)
+        ):
+            # A trigger fired late (misfire grace: the host woke up past the window).
             self.say("skipped", job=name, reason="too_late", at=at.strftime("%H:%M"))
             return None
         argv, environment = self.command(name, at)

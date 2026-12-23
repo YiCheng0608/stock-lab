@@ -149,7 +149,17 @@ def test_close_task_keeps_the_docker_resources_while_one_runs(
 
 
 @pytest.mark.parametrize(
-    "why", ["volume", "image-tag", "subtask", "unknown", "running"]
+    "why",
+    [
+        "volume",
+        "other-branch",
+        "two-issues",
+        "no-slug",
+        "image-tag",
+        "subtask",
+        "unknown",
+        "running",
+    ],
 )
 def test_close_task_leaves_the_prune_to_the_last_docker_task(
     docker: Harness, why: str
@@ -160,10 +170,34 @@ def test_close_task_leaves_the_prune_to_the_last_docker_task(
     (a Docker subtask), or git cannot tell (exit 128); or while any container runs."""
     first = "e" * 40
     reason = "docker_prune_skipped:other_docker_tasks:253"
-    if why == "volume":
+    if why in ("volume", "other-branch", "two-issues", "no-slug"):
         _set_docker(
             docker, volumes=OURS["volumes"] + THEIRS["volumes"] + ["t253_stock-data"]
         )
+        if why == "other-branch":  # #1799: the folder names the task
+            listing = (docker.fake / "git_worktrees.txt").read_text(encoding="utf-8")
+            there = "branch refs/heads/task/253-other"
+            assert there in listing
+            docker.write(
+                "git_worktrees.txt",
+                listing.replace(there, "branch refs/heads/local/253-tmp"),
+            )
+        elif why == "two-issues":  # the folder names 900, the branch 253: both count
+            listing = (docker.fake / "git_worktrees.txt").read_text(encoding="utf-8")
+            assert "/task-253-other" in listing
+            docker.write(
+                "git_worktrees.txt",
+                listing.replace("/task-253-other", "/task-900-other"),
+            )
+        elif why == "no-slug":  # PR #1805 review 7980234045: only the branch task/253
+            listing = (docker.fake / "git_worktrees.txt").read_text(encoding="utf-8")
+            assert "/task-253-other" in listing and "task/253-other\n" in listing
+            docker.write(
+                "git_worktrees.txt",
+                listing.replace("/task-253-other", "/other").replace(
+                    "task/253-other\n", "task/253\n"
+                ),
+            )
     elif why == "image-tag":
         _set_docker(
             docker, images=OURS["images"] + THEIRS["images"] + ["stock-lab-api:t253"]
