@@ -2135,6 +2135,14 @@ def news(
     symbol_needle = symbol.strip().casefold() if symbol and symbol.strip() else None
     # The whole list is walked for the filters, the deduplication and the total, so it
     # is read as the columns those need; only the page is loaded as items (#1824).
+    # _news_time_view falls back to the event's date; here without a query per row, and
+    # as a subquery, which reads the event only for an item without its own date (#1869).
+    its_events_date = (
+        select(Event.event_date)
+        .where(Event.id == NewsItem.event_id)
+        .correlate(NewsItem)
+        .scalar_subquery()
+    )
     columns: list[Any] = [
         NewsItem.id,
         NewsItem.canonical_key,
@@ -2145,8 +2153,7 @@ def news(
         NewsItem.time_precision,
         NewsItem.published_at,
         NewsItem.event_at,
-        # _news_time_view falls back to the event's date; here without a query per row.
-        func.coalesce(NewsItem.event_date, Event.event_date).label("event_date"),
+        func.coalesce(NewsItem.event_date, its_events_date).label("event_date"),
         NewsItem.event_id,
         NewsItem.collected_at,
     ]
@@ -2155,9 +2162,9 @@ def news(
     if needle:
         columns += [NewsItem.title, NewsItem.summary, NewsItem.source_name]
     rows = db.execute(
-        query.outerjoin(Event, NewsItem.event_id == Event.id)
-        .order_by(*_news_order_by())
-        .with_only_columns(*columns, maintain_column_froms=True)
+        query.order_by(*_news_order_by()).with_only_columns(
+            *columns, maintain_column_froms=True
+        )
     ).all()
     # The watchlist is read once for the whole list, never per item (#523).
     watch_keys = _watchlist_symbol_keys(db) if watchlist_only else set()

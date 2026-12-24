@@ -302,8 +302,71 @@ def test_an_item_without_a_stored_time_is_ordered_by_its_events_date(db, client)
     ]
 
 
+def test_the_list_reads_an_event_only_for_an_item_without_its_own_date(
+    db, engine, client
+):
+    """The date falls back to the event's, but a dated item's event is not read (#1869).
+
+    The plan is the same either way, so the event dates SQLite takes are counted
+    as the list's own statement runs.
+    """
+
+    industry(db, "Semiconductor")
+    tsmc = stock(db, "2330")
+    member(db, SEMI, tsmc)
+    untimed = {"display_time": None, "time_basis": "x", "of": tsmc}
+    for day in (3, 4, 5):
+        # Its own date, not its event's.
+        news(db, f"own {day}", event_date=date(2026, 10, day), **untimed)
+    news(db, "event's 6", day=date(2026, 10, 6), **untimed)
+    news(db, "event's 2", day=date(2026, 10, 2), **untimed)
+    db.commit()
+    with statements(engine) as sent:
+        order = listed(client, theme_id=SEMI, limit=10)[0]
+    assert order == ["event's 6", "own 5", "own 4", "own 3", "event's 2"]
+    items = client.get("/api/news", params={"theme_id": SEMI}).json()["items"]
+    assert [item["display_time"][:10] for item in items] == [
+        f"2026-10-0{day}" for day in (6, 5, 4, 3, 2)
+    ]
+
+    [statement] = [s for s in sent if "json_each" in s]
+    read = "SELECT events.event_date"
+    assert statement.count(read) == 1, statement
+    counted: list[str] = []
+
+    def count(value):
+        counted.append(value)
+        return value
+
+    parameters: list = []
+
+    def before(_conn, _cursor, sql, values, _context, _many):
+        if sql == statement:
+            parameters.append(values)
+
+    event.listen(engine, "before_cursor_execute", before)
+    try:
+        client.get("/api/news", params={"theme_id": SEMI})
+    finally:
+        event.remove(engine, "before_cursor_execute", before)
+    with engine.connect() as connection:
+        connection.connection.driver_connection.create_function("counted", 1, count)
+        rows = connection.exec_driver_sql(
+            statement.replace(read, "SELECT counted(events.event_date)"), parameters[0]
+        ).mappings()
+        dates = {row["canonical_key"]: row["event_date"] for row in rows}
+    assert dates == {
+        "event's 6": "2026-10-06",
+        "own 5": "2026-10-05",
+        "own 4": "2026-10-04",
+        "own 3": "2026-10-03",
+        "event's 2": "2026-10-02",
+    }
+    assert sorted(counted) == ["2026-10-02", "2026-10-06"]
+
+
 def test_an_item_whose_event_is_gone_is_judged_by_its_stored_themes(db, client):
-    """``_news_theme_ids`` finds no event and falls back; the outer join must do the same."""
+    """``_news_theme_ids`` finds no event and falls back; the list must do the same."""
 
     industry(db, "Semiconductor")
     db.commit()
@@ -364,8 +427,9 @@ def test_a_theme_is_read_from_its_own_events_not_from_the_whole_news_table(
     [feed_line] = [line for line in news_lines if "ix_news_feed_themes" in line]
     assert "USING COVERING INDEX" in feed_line, plan
     # Whether an item's event is gone is asked of an index too, never of each event's row (#1869).
-    # The one read by row is the date of the items already kept.
+    # The one read by row is the date of a kept item without its own
+    # (test_the_list_reads_an_event_only_for_an_item_without_its_own_date).
     others = [line for line in plan if "events" in line and line != events_line]
     by_row = [line for line in others if "USING COVERING INDEX" not in line]
     assert len(others) == 2 and len(by_row) == 1, plan
-    assert by_row[0].endswith("LEFT-JOIN"), plan
+    assert by_row[0] == "SEARCH events USING INTEGER PRIMARY KEY (rowid=?)", plan
