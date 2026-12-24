@@ -33,7 +33,9 @@ from stock_lab_checks import (
     LINT_COMMANDS,
     RUNTIME_PATHS,
     WINDOWS_SCRIPT,
+    repository_errors,
     research_read_errors,
+    topic_index_errors,
     windows_runtime_errors,
 )
 
@@ -1210,6 +1212,20 @@ class WindowsRuntime(unittest.TestCase):
         for script in scripts:
             name = f"tools/ops/{script}"
             self.assertTrue(any(path_matches(name, p) for p in RUNTIME_PATHS), name)
+
+
+class TopicIndex(unittest.TestCase):
+    """The index of research topics is what its sources give (#1876). What makes it stale is
+    in backend/tests/test_topic_index.py."""
+
+    def test_the_working_tree_index_is_current(self):
+        self.assertEqual(topic_index_errors(), [])
+
+    def test_the_repository_mode_asks_it(self):
+        with unittest.mock.patch(
+            "stock_lab_checks.topic_index_errors", return_value=["old"]
+        ):
+            self.assertIn("old", repository_errors())
 
 
 class ResearchRead(unittest.TestCase):

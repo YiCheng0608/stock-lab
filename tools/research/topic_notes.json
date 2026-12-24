@@ -1,0 +1,30 @@
+{"entries": [
+{"id": "S1", "kind": "假設", "round": 2, "mechanism": "投信近 5 日買超天數多、月營收年增 > 0 的先，加權指數站上 60 日均線才進（大盤濾網），收盤下方的進場區、停損 2×ATR14、目標 4×ATR14", "data": "日線、三大法人、月營收、TAIEX", "params": "每天前 10 名／持有上限 20 日", "source": "docs/spec/evidence.md 第 2 輪"},
+{"id": "S2", "kind": "假設", "round": 2, "mechanism": "投信近 5 日買超天數多、月營收年增 > 0 的先，拿掉大盤濾網（同 S1，其餘不變）", "data": "日線、三大法人、月營收", "params": "每天前 10 名／持有上限 20 日", "source": "docs/spec/evidence.md 第 2 輪"},
+{"id": "S3", "kind": "假設", "round": 2, "mechanism": "投信近 5 日買超天數多、月營收年增 > 0 的先，大盤濾網，停損收窄到 1×ATR14（同 S1，其餘不變）", "data": "日線、三大法人、月營收、TAIEX", "params": "每天前 10 名／持有上限 20 日", "source": "docs/spec/evidence.md 第 2 輪"},
+{"id": "R1", "kind": "假設", "round": 2, "mechanism": "現行突破規則 breakout_v3 拿掉族群條件", "data": "日線、三大法人、融資餘額與名單", "params": "全部符合的訊號／訊號日後 20 日", "source": "docs/spec/evidence.md 第 2 輪"},
+{"id": "R2", "kind": "假設", "round": 2, "mechanism": "現行拉回（回踩）規則 pullback_v4 拿掉族群條件", "data": "日線、三大法人、融資餘額與名單", "params": "全部符合的訊號／訊號日後 20 日", "source": "docs/spec/evidence.md 第 2 輪"},
+{"id": "C1", "kind": "假設", "round": 4, "mechanism": "投信買超、月營收年增的 S1 選股，另加「屬於前 5 個強勢族群」（族群強度）", "data": "日線、三大法人、月營收、官方產業的逐月成員表", "params": "每天前 10 名／持有上限 20 日", "source": "docs/spec/evidence.md 第 4 輪"},
+{"id": "C2", "kind": "假設", "round": 4, "mechanism": "月營收年增的 S1 選股，排序換成土洋同買：外資與投信同一天都買超的天數", "data": "日線、三大法人、月營收", "params": "每天前 10 名／持有上限 20 日", "source": "docs/spec/evidence.md 第 4 輪"},
+{"id": "C3", "kind": "假設", "round": 4, "mechanism": "投信買超、月營收年增的 S1 選股，另加「融資沒有暴增」", "data": "日線、三大法人、月營收、融資餘額", "params": "每天前 10 名／持有上限 20 日", "source": "docs/spec/evidence.md 第 4 輪"},
+{"id": "C4", "kind": "假設", "round": 4, "mechanism": "投信買超、月營收年增的 S1 選股，停損換成成交量最集中價位帶的下緣", "data": "日線、三大法人、月營收", "params": "每天前 10 名／持有上限 20 日", "source": "docs/spec/evidence.md 第 4 輪"},
+{"id": "第 51 輪（BN）", "kind": "不登記的候選", "round": 51, "mechanism": "企業不動產持有與資本密集度：不動產（ppe、投資性不動產）占總資產高的先，Tuzel 2010", "data": "季度資產負債表", "issues": [1537], "state": "不登記", "conclusion": "量不到原文的比；原文等權不顯著；和 AF3、AG3 等資產負債表量分不開", "date": null, "source": "docs/spec/evidence.md 第 51 輪"},
+{"id": "第 52 輪（BP）", "kind": "不登記的候選", "round": 52, "mechanism": "財報文字的逐期變化：文字段（會計政策附註）沒改的先，Cohen, Malloy & Nguyen 2020", "data": "XBRL 附註文字段", "issues": [1541], "state": "不登記", "conclusion": "持有期不合、文字段不在文獻分析的段裡、只有相同與否與字數、兩段各只有 5 次選股", "date": null, "source": "docs/spec/evidence.md 第 52 輪"},
+{"id": "第 53 輪（BQ）", "kind": "不登記的候選", "round": 53, "mechanism": "勞動流動性：員工職業可轉換性高的產業先，Donangelo 2014", "data": "職類別薪資調查", "issues": [1548], "state": "不登記", "conclusion": "量法定不下來（大職類與細職類的名次幾乎無關）；原文等權不顯著", "date": null, "source": "docs/spec/evidence.md 第 53 輪"},
+{"id": "第 62 輪（CF）", "kind": "不登記的候選", "round": 62, "mechanism": "區域曝險：海外據點集中的地區，那裡的股市上個月漲得多的公司先，Huang 2015", "data": "轉投資明細、國家 ETF", "issues": [1780], "state": "不登記", "conclusion": "七成公司最大地區是大陸，地區報酬每次只有 5 個數字，名單接近固定押一個地區", "date": null, "source": "docs/spec/evidence.md 第 62 輪"},
+{"id": "第 63 輪（CG）", "kind": "不登記的候選", "round": 63, "mechanism": "產業訂單或生產意外向上：外銷訂單、工業生產突然變好的對應產業先，Hong, Torous & Valkanov 2007", "data": "產業月數列", "issues": [1785], "state": "不登記", "conclusion": "同一產業同值，名單多半由雜湊決定", "date": null, "source": "docs/spec/evidence.md 第 63 輪"},
+{"id": "CM1～CM6", "kind": "不登記的候選", "round": 67, "mechanism": "指數條件加在突破（R1）與拉回（R2）的進場訊號：台指期 > MA20、費半 > MA60、季線", "data": "日線、台指期、費半、加權與櫃買指數", "issues": [1821, 1852], "state": "不登記", "conclusion": "以現行判定量不出來；用第 2 版判定重算，真實 IR 1.0 時兩段都過只有 10.8～15.1%，低於寫死的 20%", "date": "2026-12-24", "source": "docs/spec/evidence.md 第 67 輪"},
+{"id": "CP1～CP4", "kind": "不登記的候選", "round": 68, "mechanism": "停損與目標價：名單和進場不變，加上停損（10%、2×ATR14）或目標價，和抱到期的出場比", "data": "重建的候選池", "issues": [1855], "state": "不登記", "conclusion": "四個都量不出來（兩段都過的機率 0.7～5.9%）", "date": null, "source": "docs/spec/evidence.md 第 68 輪"}
+],
+"mechanism": {
+"BS1": "原油價格的 4 週變化 × 產業關聯表的能源投入係數，門檻 2%（原物料對產業的影響）",
+"BS2": "原油價格的 4 週變化 × 產業關聯表的能源投入係數，不設門檻（原物料對產業的影響）",
+"資料 #1862：財報的兌換損益（季，累計）": "公司層級的匯率曝險：台幣升貶對誰有利（財報的兌換損益），Bae, Da & Zurita 2024"
+},
+"reopen": {
+"第 62 輪（CF）": {"conditions": [{"n": 1, "text": "要有營收的地區別，或當地產業的報酬"}], "no_reopen": "只換權重、換窗口，或再加幾檔國家 ETF，不重開"},
+"第 63 輪（CG）": {"conditions": [{"n": 1, "text": "要有公司層級的訂單資料，而且是當時公布的版本、長度夠兩段使用"}], "no_reopen": "只換意外的算法、窗口、貨品或行業細類，或加一個產業內的排序鍵，不重開"},
+"CM1～CM6": {"conditions": [{"n": 1, "text": "有新的突破或拉回規則自己通過探索段"}, {"n": 2, "text": "先有一個檢定力較高、適用所有假設的 t 算法，另開單先登記，而且在看這一題任何一組的報酬之前定案", "checked": [{"evidence": [1827, 1839, 1852], "by": 1852, "result": "不成立：第 2 版判定不適用所有假設，6 個候選兩段都過只有 10.8～15.1%，不到 20%", "source": "docs/spec/evidence.md 第 67 輪"}]}], "no_reopen": "只換均線天數、指數或門檻，不重開"},
+"CP1～CP4": {"conditions": [{"n": 1, "text": "歷史變長，照同一個標準重算，機率達 20%", "at_least": {"兩段都過的機率（%）": 20}}, {"n": 2, "text": "有台股、只做多的文獻，支持停損或目標價一年的效果明顯大於 3.5 個百分點"}, {"n": 3, "text": "使用者改過判定的標準"}], "no_reopen": "只換停損寬度、ATR 倍數或目標倍數，不重開"},
+"資料 #1862：財報的兌換損益（季，累計）": {"conditions": [{"n": 1, "text": "有公司層級、分國家或分幣別的營收或外幣部位，而且探索段每季母體至少 50% 有值", "at_least": {"探索段每季最低有值比例（%）": 50}}]}
+}}

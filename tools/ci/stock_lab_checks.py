@@ -12,7 +12,8 @@ it and asks it what only stock-lab has:
   screenshot_paths(paths)    the paths that need a screenshot (rule c), and
   SCREENSHOT_SCOPE           what the rule c message calls them
   repository_errors()        the repository mode's own checks: no Windows execution layer;
-                             the research DB on a :ro mount is read with read_db.py (#1865)
+                             the research DB on a :ro mount is read with read_db.py (#1865);
+                             the index of research topics is what its sources give (#1876)
 
 Moved out of checks.py unchanged (#1514): what each rule passes and refuses is what it was.
 Only the standard library: the changes and pr jobs have no setup-python.
@@ -21,6 +22,7 @@ Only the standard library: the changes and pr jobs have no setup-python.
 from __future__ import annotations
 
 import ast
+import importlib.util
 import io
 import re
 import tokenize
@@ -383,7 +385,18 @@ def research_read_errors(
     return errors
 
 
+def topic_index_errors(root: Path = ROOT) -> list[str]:
+    """tools/research/topic_index.json against evidence.md, DATA_SOURCES.md and its other
+    sources (#1876): a round or a refused topic the index lacks would be opened again."""
+    spec = importlib.util.spec_from_file_location(
+        "topic_index", ROOT / "tools/research/topic_index.py"
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.index_errors(root)
+
+
 def repository_errors() -> list[str]:
-    """The repository mode's project checks: no Windows execution layer, and the research DB
-    read through its one entry."""
-    return windows_runtime_errors() + research_read_errors()
+    """The repository mode's project checks: no Windows execution layer, the research DB
+    read through its one entry, and the index of research topics up to date."""
+    return windows_runtime_errors() + research_read_errors() + topic_index_errors()

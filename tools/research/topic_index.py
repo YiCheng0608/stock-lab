@@ -1,0 +1,1079 @@
+"""The index of research topics already done, failed or refused, and its checks (#1876).
+
+    python3.12 tools/research/topic_index.py build [--refresh] [--check]
+    python3.12 tools/research/topic_index.py check TOPIC.json [--input ANSWER.json | --offline]
+    python3.12 tools/research/topic_index.py next [--input ANSWER.json]
+    python3.12 tools/research/topic_index.py week [2026-W52]
+
+build    writes topic_index.json from the registration tables, the 狀態紀錄 table and the
+         「XX 不登記」 items of docs/spec/evidence.md, the two 評估過 sections of
+         docs/DATA_SOURCES.md, topic_github.json (the rows of #1314 and the hours of their
+         Issues; --refresh reads GitHub again) and topic_notes.json (what no table states).
+         --check writes nothing: exit 1 when the committed index is not what the sources
+         give. checks.py repository runs the same comparison.
+check    a new topic against the index: 0 new or allowed, 1 a repeat, 3 looks like one and
+         a person must read it, 64 too little to judge. Never passes in silence.
+next     what research-loop does next; prints only, opens and registers nothing.
+         0 a row or the five places, 10 a product Issue goes first, 11 two research Issues
+         are open, 12 two rounds in a row without evidence.
+week     the Issues of #1314 closed in each ISO week (台北): hours open and the result.
+
+A topic is compared by its mechanism: topic_lexicon.json turns the words of both sides into
+concepts. Title, code and parameters are not compared, so a new name or a tuned parameter
+lands on the same concepts. hours is from an Issue's opening to its closing, waiting
+included; what a source does not state is null.
+
+Only the standard library: the repository job has nothing installed.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import subprocess
+import sys
+from datetime import datetime, timedelta, timezone
+from functools import lru_cache
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+INDEX, GITHUB = "topic_index.json", "topic_github.json"
+NOTES, LEXICON = "topic_notes.json", "topic_lexicon.json"
+LEDGER = "explore_ledger.json"
+EVIDENCE, SOURCES = "docs/spec/evidence.md", "docs/DATA_SOURCES.md"
+SEARCHED = (EVIDENCE, SOURCES, "docs/ops/RESEARCH_DB.md")
+BUILD = "python3.12 tools/research/topic_index.py build"
+LIST_ISSUE = 1314
+TAIPEI = timezone(timedelta(hours=8))
+
+NEW, REPEAT, SUSPECT, UNJUDGED = 0, 1, 3, 64
+YIELD, FULL, STOP = 10, 11, 12
+# Written down before the history was replayed (#1876 回報 8041142992); not tuned after it.
+RARE = 10  # a concept in at most this many entries is enough for 疑似 on its own
+SHARED = 2  # otherwise this many shared concepts
+RESEARCH_LIMIT = 2  # open research-loop Issues at most (SKILL.md 1.)
+
+HYPOTHESIS, CANDIDATE, DATA, ROW = "假設", "不登記的候選", "資料", "清單的列"
+FIELDS = (
+    "id kind round mechanism data params issues state segments reopen no_reopen hours "
+    "conclusion date source"
+).split()
+TOPIC_KINDS = (HYPOTHESIS, DATA, "工具", "診斷")
+SEGMENTS = {"探索段": "exploration", "驗證段": "validation"}
+PLACES = (
+    "研究 DB 沒有的資料（evidence.md 各輪「研究 DB 沒有的」）",
+    "新補進、還沒被登記用過的資料（RESEARCH_DB.md 最近的回補節）",
+    "前瞻觀察的對象（forward_watch.py 的 WATCHES）",
+    "文獻異象清單對照（#1580、#1581、#1637 的 catalog.csv）",
+    "從沒列過的資料（開下一批資料評估）",
+)
+
+_LINK = re.compile(r"\[((?:[^\[\]]|\[[^\]]*\])*)\]\([^)\s]*\)")
+_CELL = re.compile(r"(?<!\\)\|")
+_CODE = r"[A-Z]{1,2}\d{1,2}"
+_PAPER = re.compile(r"\b([A-Z][a-zà-ÿ]+)\b[^()\d。；]{0,80}?[ (（]((?:19|20)\d\d)\b")
+_DECISION = re.compile(
+    r"https://github\.com/YiCheng0608/stock-lab/(?:issues|pull)/\d+#issuecomment-\d+"
+)
+_DIGITS = {c: i for i, c in enumerate("零一二三四五六七八九")}
+
+
+class SourceError(Exception):
+    """The sources do not say enough to build the index; the message is what to do."""
+
+
+def plain(text: str) -> str:
+    return _LINK.sub(r"\1", text).replace("**", "").replace("~~", "").strip()
+
+
+def cut(text: str, width: int = 240) -> str:
+    text = " ".join(text.split())
+    return text if len(text) <= width else text[: width - 1] + "…"
+
+
+def cells(line: str) -> list[str]:
+    return [plain(c) for c in _CELL.split(line)[1:-1]]
+
+
+def number(chinese: str) -> int:
+    tens, _, ones = chinese.rpartition("十")
+    if "十" not in chinese:
+        return _DIGITS[chinese]
+    return (_DIGITS[tens] if tens else 1) * 10 + (_DIGITS[ones] if ones else 0)
+
+
+def papers(text: str) -> set[str]:
+    return {f"{name} {year}" for name, year in _PAPER.findall(text)}
+
+
+def entry(**known) -> dict:
+    return {name: known.get(name) for name in FIELDS} | {
+        "issues": sorted(set(known.get("issues") or []))
+    }
+
+
+# --- docs/spec/evidence.md --------------------------------------------------------------
+
+
+def rounds(text: str) -> list[tuple[int, str, list[str]]]:
+    """(round, heading, lines) of every 「### 第N輪：…」 section."""
+    found, lines = [], None
+    for line in text.splitlines():
+        head = re.match(r"### 第([一二三四五六七八九十]+)輪：(.*)", line)
+        if head:
+            lines = []
+            found.append((number(head[1]), head[2].strip(), lines))
+        elif re.match(r"#{1,3} ", line) and not line.startswith("#### "):
+            # A comment in a fenced block of an earlier section is no heading of these.
+            lines = None
+        elif lines is not None:
+            lines.append(line)
+    return found
+
+
+def statuses(text: str) -> dict[tuple[str, int], dict]:
+    """The 狀態紀錄 table by (code, round); a later line of the same code replaces."""
+    found, inside, last = {}, False, ""
+    for line in text.splitlines():
+        if line.startswith("| 代號 | 輪 | 狀態 |"):
+            inside = True
+        elif inside and not line.startswith("|"):
+            break
+        elif inside and not line.startswith("| ---"):
+            code, round_, state, date, t, report = cells(line)[:6]
+            if report == "同上":
+                report = last
+            last = report
+            if re.fullmatch(_CODE, code) and not code.startswith("H"):
+                found[code, int(round_)] = {
+                    "state": state,
+                    "date": date,
+                    "conclusion": f"對母體 t {t}",
+                    "issues": [int(n) for n in re.findall(r"#(\d+)", report)],
+                }
+    return found
+
+
+def registered(round_: int, lines: list[str]) -> dict[str, dict]:
+    """The hypotheses of a round's registration table (the first with 代號 and a
+    definition), by code: what is chosen, the data and N／K."""
+    found: dict[str, dict] = {}
+    head = None
+    for line in lines:
+        if not line.startswith("|"):
+            head = None
+            continue
+        row = cells(line)
+        if row[0] == "代號":
+            head = row
+        elif head and re.fullmatch(_CODE, row[0]) and row[0] not in found:
+            named = dict(zip(head, row))
+            if "定義" in named:
+                what = f"{row[1]}：{row[2]}"
+            elif "理由" in named or "理由（事先寫）" in named or "池" in named:
+                what = "：".join(row[1:])
+            else:
+                continue
+            found[row[0]] = {
+                "mechanism": what.replace("（見下）", ""),
+                "data": named.get("需要的資料") or named.get("讀的函式"),
+                "params": named.get("N／K") or named.get("N／持有") or named.get("K"),
+            }
+    for code, item in found.items():
+        same = re.search(rf"同 ({_CODE})$", item["mechanism"])
+        if same and same[1] in found:
+            item["mechanism"] += f"（{found[same[1]]['mechanism']}）"
+    return found
+
+
+def refused(lines: list[str]) -> list[tuple[str, str, str]]:
+    """(code, mechanism, reason) of the 「XX 不登記」 items of a round."""
+    found = []
+    for at, line in enumerate(lines):
+        text = plain(line)
+        item = re.match(rf"- ({_CODE}) 不登記(（.*)", text)
+        asked = "提問裡的" in text and "不登記" in text and line.startswith("- ")
+        if item:
+            pairs = [(item[1], *_bracket(item[2]))]
+        elif asked:
+            tail = text.split("不登記", 1)
+            pairs = [
+                (code, what, tail[1])
+                for code, what in re.findall(rf"({_CODE})（([^（）]*)）", tail[0])
+            ]
+        else:
+            continue
+        below = []
+        for more in lines[at + 1 :]:
+            if not more.startswith("  "):
+                break
+            below.append(plain(more).lstrip("- "))
+        for code, what, reason in pairs:
+            reason = " ".join([reason.lstrip("：:。 "), *below])
+            found.append((code, what, reason))
+    return found
+
+
+def _bracket(text: str) -> tuple[str, str]:
+    """「（a（b）c）rest」 as ("a（b）c", "rest")."""
+    depth = 0
+    for at, char in enumerate(text):
+        depth += (char == "（") - (char == "）")
+        if depth == 0:
+            return text[1:at], text[at + 1 :]
+    return text[1:], ""
+
+
+def round_issue(body: str) -> list[int]:
+    """The Issue the round was asked and decided in: its candidate list, or else the PR
+    that registered it."""
+    for lead in ("候選清單：", "加入本段的 PR（"):
+        named = re.search(rf"{lead}#(\d+)", plain(body))
+        if named and int(named[1]) != 1:  # #1 holds the decisions, not a round
+            return [int(named[1])]
+    return []
+
+
+def evidence_entries(text: str) -> list[dict]:
+    states, found = statuses(text), []
+    for round_, heading, lines in rounds(text):
+        body = "\n".join(lines)
+        where = f"{EVIDENCE} 第 {round_} 輪"
+        known, asked = registered(round_, lines), round_issue(body)
+        for code, item in known.items():
+            stop = re.search(rf"\*\*{code} 沒過就到此為止\*\*：([^\n]*)", body)
+            state = dict(states.get((code, round_), {"state": "已登記，還沒有結果"}))
+            state["issues"] = [*state.get("issues", []), *asked]
+            found.append(
+                entry(
+                    id=code,
+                    kind=HYPOTHESIS,
+                    round=round_,
+                    **item,
+                    **state,
+                    no_reopen=stop and cut(f"沒過就到此為止：{plain(stop[1])}"),
+                    source=where,
+                )
+            )
+        for code, what, reason in refused(lines):
+            taken = code in known
+            found.append(
+                entry(
+                    id=f"{code}（第 {round_} 輪提問）" if taken else code,
+                    kind=CANDIDATE,
+                    round=round_,
+                    mechanism=what,
+                    state="不登記",
+                    issues=asked,
+                    conclusion=cut(reason),
+                    source=where,
+                )
+            )
+    return found
+
+
+# --- docs/DATA_SOURCES.md ---------------------------------------------------------------
+
+
+def data_entries(text: str) -> list[dict]:
+    found, state, issue, head = [], None, None, None
+    for line in text.splitlines():
+        if line.startswith("### "):
+            state = {
+                "### 評估過暫不收的來源": "評估過，暫不收",
+                "### 評估過沒有免費來源的資料": "評估過，沒有免費來源",
+            }.get(line.strip())
+            issue = head = None
+            continue
+        if state is None:
+            if found and line.startswith("## "):
+                break
+            continue
+        lead = re.match(r"\[#(\d+)\]", line)
+        if lead:
+            issue, head = int(lead[1]), None
+        name = why = None
+        if line.startswith("| ") and issue:
+            row = cells(line)
+            if head is None:
+                head = row
+            elif not row[0].startswith("---"):
+                name, why = row[0], row[-1]
+        elif line.startswith("- **") and issue and "沒有免費" in state:
+            bold = re.match(r"- \*\*(.*?)\*\*(.*)", line)
+            name, why = plain(bold[1]), plain(bold[2]).lstrip("：:")
+        if name:
+            found.append(
+                entry(
+                    id=f"資料 #{issue}：{name}",
+                    kind=DATA,
+                    mechanism=name,
+                    data=name,
+                    issues=[issue],
+                    state=state,
+                    conclusion=cut(why),
+                    source=f"{SOURCES}「{state}」",
+                )
+            )
+    return found
+
+
+# --- #1314 ------------------------------------------------------------------------------
+
+
+def list_rows(body: str) -> list[dict]:
+    """The candidate table of #1314."""
+    found = []
+    for line in body.splitlines():
+        row = cells(line) if re.match(r"\| \d+ \|", line) else []
+        if len(row) != 5:
+            continue
+        no, item, type_, basis, state = row
+        lead = re.split(r"[：（]", state, maxsplit=1)
+        found.append(
+            {
+                "row": int(no),
+                "item": item,
+                "type": type_,
+                "basis": cut(basis),
+                "state": re.match(r"完成|進行中|候選|不做|等|\S*", state)[0],
+                "issues": [int(n) for n in re.findall(r"#(\d+)", lead[0])],
+                "conclusion": cut(lead[1], 400) if len(lead) > 1 else None,
+            }
+        )
+    if not found:
+        raise SourceError(f"#{LIST_ISSUE} 的本文讀不到候選表")
+    return found
+
+
+def hours(times: dict | None) -> float | None:
+    if not times or not times.get("closed"):
+        return None
+    start, end = (
+        datetime.fromisoformat(times[k].replace("Z", "+00:00"))
+        for k in ("created", "closed")
+    )
+    return round((end - start).total_seconds() / 3600, 1)
+
+
+def row_entries(snapshot: dict) -> list[dict]:
+    found = []
+    for row in snapshot["rows"]:
+        times = [snapshot["issues"].get(str(n)) for n in row["issues"]]
+        spent = [h for h in map(hours, times) if h is not None]
+        closed = [t["closed"] for t in times if t and t.get("closed")]
+        found.append(
+            entry(
+                id=f"#{LIST_ISSUE} 第 {row['row']} 項",
+                kind=ROW,
+                mechanism=row["item"],
+                data=row["type"],
+                issues=row["issues"],
+                state=row["state"],
+                hours=round(sum(spent), 1) if spent else None,
+                conclusion=row["conclusion"],
+                date=_taipei(max(closed)).date().isoformat() if closed else None,
+                source=f"#{LIST_ISSUE} 第 {row['row']} 項",
+            )
+        )
+    return found
+
+
+def _taipei(stamp: str) -> datetime:
+    return datetime.fromisoformat(stamp.replace("Z", "+00:00")).astimezone(TAIPEI)
+
+
+# --- the index --------------------------------------------------------------------------
+
+
+def load(name: str, root: Path = ROOT):
+    return json.loads((root / "tools/research" / name).read_text(encoding="utf-8"))
+
+
+def build(root: Path = ROOT) -> list[dict]:
+    """The index the sources give; SourceError when one of them says too little."""
+    evidence = (root / EVIDENCE).read_text(encoding="utf-8")
+    sources = (root / SOURCES).read_text(encoding="utf-8")
+    segments = ledger(load(LEDGER, root))
+    notes, snapshot, lexicon = (
+        load(NOTES, root),
+        load(GITHUB, root),
+        load(LEXICON, root),
+    )
+    found = evidence_entries(evidence)
+    states = statuses(evidence)
+    for note in notes["entries"]:
+        known = {**states.get((note["id"], note.get("round")), {}), **note}
+        found.append(entry(**known))
+    found += data_entries(sources)
+    for item in found:
+        item["mechanism"] = notes["mechanism"].get(item["id"], item["mechanism"])
+    _follow(found, lexicon)
+    rows = row_entries(snapshot)
+    problems = []
+    for item in found:
+        if item["kind"] == HYPOTHESIS:
+            item["segments"] = segments.get((item["id"], item["round"]))
+        if item["kind"] in (HYPOTHESIS, CANDIDATE):
+            if item["kind"] == HYPOTHESIS:
+                # Its other Issues: the rows of #1314 about it, not those that compare
+                # themselves with it (「登記時寫明和 M1 的相關」).
+                about = re.compile(
+                    rf"輪(?:只?登記)? ?{item['id']}\b|(?<!不)登記 ?{item['id']}\b"
+                )
+                more = [
+                    n
+                    for r in rows
+                    if about.search(f"{r['mechanism']} {r['conclusion']}")
+                    for n in r["issues"]
+                ]
+                item["issues"] = sorted({*item["issues"], *more})
+            spent = [
+                h
+                for n in item["issues"]
+                if (h := hours(snapshot["issues"].get(str(n)))) is not None
+            ]
+            item["hours"] = round(sum(spent), 1) if spent else None
+            closed = [
+                t["closed"]
+                for n in item["issues"]
+                if (t := snapshot["issues"].get(str(n))) and t["closed"]
+            ]
+            if item["date"] is None and closed:
+                item["date"] = _taipei(max(closed)).date().isoformat()
+            if not concepts(item["mechanism"], lexicon):
+                problems.append(
+                    f"{item['id']}（第 {item['round']} 輪）讀不出機制，永遠比不到："
+                    f"在 {LEXICON} 補同義詞（{cut(item['mechanism'], 60)}）"
+                )
+    found += rows
+    ids = [item["id"] for item in found]
+    problems += [f"{i} 重複" for i in sorted({i for i in ids if ids.count(i) > 1})]
+    by_id = {item["id"]: item for item in found}
+    for id_, reopen in notes["reopen"].items():
+        if id_ not in by_id:
+            problems.append(f"{NOTES} 的重開條件指到不存在的 {id_}")
+            continue
+        by_id[id_]["reopen"] = reopen["conditions"]
+        by_id[id_]["no_reopen"] = reopen.get("no_reopen") or by_id[id_]["no_reopen"]
+    problems += _missing(evidence, sources, found, states)
+    if problems:
+        raise SourceError("\n".join(problems))
+    return found
+
+
+def _follow(found: list[dict], lexicon: dict) -> None:
+    """「同 BG2，只取…」 says its mechanism by another code: add that one's words."""
+    said = {e["id"]: e["mechanism"] for e in found if e["kind"] != DATA}
+    for e in found:
+        if e["kind"] == CANDIDATE and not concepts(e["mechanism"], lexicon):
+            for code in re.findall(_CODE, e["mechanism"]):
+                if concepts(said.get(code), lexicon):
+                    e["mechanism"] += f"（{code}：{cut(said[code], 120)}）"
+                    break
+
+
+def _missing(evidence: str, sources: str, found: list[dict], states: dict) -> list[str]:
+    """What the documents have and the index does not."""
+    problems = []
+    have = {(i["id"], i["round"]) for i in found if i["kind"] == HYPOTHESIS}
+    problems += [
+        f"狀態紀錄的 {code}（第 {r} 輪）沒有登記表可讀：補進 {NOTES}"
+        for code, r in states
+        if (code, r) not in have
+    ]
+    covered = {i["round"] for i in found}
+    written = {i["round"] for i in found if i["reopen"]}
+    for round_, _, lines in rounds(evidence):
+        if round_ not in covered:
+            problems.append(
+                f"第 {round_} 輪沒有一筆讀得出來：把沒有登記的題目補進 {NOTES}"
+            )
+        if any("**重開的條件**" in x for x in lines) and round_ not in written:
+            problems.append(f"第 {round_} 輪寫了重開的條件，{NOTES} 沒有")
+    for item in data_entries(sources):
+        here = next(i for i in found if i["id"] == item["id"])
+        line = next((x for x in sources.splitlines() if f"| {item['data']} |" in x), "")
+        if "**重開條件**" in line and not here["reopen"]:
+            problems.append(f"{item['id']} 寫了重開條件，{NOTES} 沒有")
+    return problems
+
+
+def ledger(doc: dict) -> dict[tuple[str, int], dict[str, str]]:
+    """The verdict of each segment run, by hypothesis and round (explore_ledger.json)."""
+    found: dict = {}
+    for run in doc["entries"]:
+        verdict = run.get("verdict") or run["status"]
+        found.setdefault((run["hypothesis"], run["round"]), {})[run["segment"]] = (
+            verdict
+        )
+    return found
+
+
+def dump(entries: list[dict]) -> str:
+    """One entry a line, so two branches that add different topics merge."""
+    lines = ",\n".join(json.dumps(e, ensure_ascii=False) for e in entries)
+    return f"[\n{lines}\n]\n"
+
+
+def index_errors(root: Path = ROOT) -> list[str]:
+    """For checks.py repository: why the committed index is stale, or []."""
+    try:
+        wanted = build(root)
+    except SourceError as error:
+        return [f"研究題目索引：{line}" for line in str(error).splitlines()]
+    have = {e["id"]: e for e in load(INDEX, root)}
+    want = {e["id"]: e for e in wanted}
+    if (root / "tools/research" / INDEX).read_text(encoding="utf-8") == dump(wanted):
+        return []
+    changed = [i for i in want if have.get(i) != want[i]] + [
+        i for i in have if i not in want
+    ]
+    names = "、".join(changed[:8]) or "順序或格式"
+    return [f"研究題目索引過期（{len(changed)} 筆：{names}）。請跑 {BUILD} 後 commit"]
+
+
+# --- check ------------------------------------------------------------------------------
+
+
+@lru_cache(maxsize=None)
+def _word(term: str) -> re.Pattern:
+    """An ASCII term matches from the start of a word to its end, a plural or a `_`, so
+    `pb` is not in `pbx`; a term that ends in `_` or `` ` `` is a prefix or a column."""
+    end = r"(?:s|(?=_)|(?![a-z0-9]))" if re.search(r"[a-z0-9]$", term) else ""
+    return re.compile(rf"(?<![a-z0-9]){re.escape(term)}{end}")
+
+
+def _has(low: str, term: str) -> bool:
+    term = term.lower()
+    if term not in low:
+        return False
+    return not re.match(r"[a-z0-9]", term) or bool(_word(term).search(low))
+
+
+def concepts(text: str | None, lexicon: dict) -> frozenset[str]:
+    low = (text or "").lower()
+    return frozenset(
+        name for name, terms in lexicon.items() if any(_has(low, x) for x in terms)
+    )
+
+
+def comparable(kind: str, entries: list[dict], row: int | None = None) -> list[dict]:
+    """The entries a topic of this kind can repeat. A row of #1314 whose Issues another
+    entry already has says the same thing twice and is left out, but for a tool: there the
+    row is the earlier tool."""
+    told = {n for e in entries if e["kind"] != ROW for n in e["issues"]}
+    tool = kind not in (HYPOTHESIS, DATA)
+    kept = []
+    for e in entries:
+        if e["kind"] == ROW:
+            if e["id"] == f"#{LIST_ISSUE} 第 {row} 項" or _row_kind(e) != (
+                "工具" if tool else kind
+            ):
+                continue
+            if not tool and e["issues"] and set(e["issues"]) <= told:
+                continue
+        elif kind == DATA and e["kind"] != DATA:
+            continue
+        kept.append(e)
+    return kept
+
+
+def _row_kind(e: dict) -> str:
+    type_ = e["data"] or ""
+    if type_.startswith("資料"):
+        return DATA
+    return HYPOTHESIS if type_ == "新一輪" else "工具"
+
+
+def matches(topic: dict, entries: list[dict], lexicon: dict) -> list[dict]:
+    """The entries the topic repeats or may repeat, the closest first."""
+    data_topic = topic["kind"] == DATA
+    tool = topic["kind"] not in (HYPOTHESIS, DATA)
+    main = f"{topic['mechanism']} {topic['data']}" if data_topic else topic["mechanism"]
+    core = concepts(main, lexicon)
+    wide = core | concepts(" ".join(topic["keywords"]), lexicon)
+    cited = papers(" ; ".join(topic.get("literature") or []))
+    has = {id(e): concepts(e["mechanism"], lexicon) for e in entries}
+    spread = {c: sum(c in s for s in has.values()) for c in wide}
+    found = []
+    for e in entries:
+        same = wide & has[id(e)]
+        rare = {c for c in same if spread[c] <= RARE}
+        paper = cited & papers(f"{e['mechanism']} {e['conclusion']}")
+        if core and core <= has[id(e)]:
+            # A tool or a diagnosis registers nothing: at most 疑似 with a hypothesis.
+            verdict = REPEAT if e["kind"] == ROW or not tool else SUSPECT
+        elif rare or len(same) >= SHARED or paper:
+            verdict = SUSPECT
+        else:
+            continue
+        found.append(
+            {
+                "entry": e,
+                "verdict": verdict,
+                "same": sorted(same),
+                "paper": sorted(paper),
+                # The closest first: the most shared, then the least else in it.
+                "rank": (
+                    verdict != REPEAT,
+                    -len(same) - 2 * bool(paper),
+                    len(has[id(e)] - wide),
+                    -len(rare),
+                ),
+            }
+        )
+    return sorted(found, key=lambda m: m["rank"])
+
+
+def continued(claim: dict, topic: dict, entries: list[dict], lexicon: dict):
+    """(allowed, why) of a topic that is the next segment of a registered hypothesis."""
+    id_, segment = claim.get("id"), claim.get("segment")
+    e = next((e for e in entries if e["id"] == id_ and e["kind"] == HYPOTHESIS), None)
+    if e is None or segment not in SEGMENTS:
+        return False, f"索引沒有假設 {id_}，或段不是「探索段」「驗證段」"
+    if not concepts(topic["mechanism"], lexicon) <= concepts(e["mechanism"], lexicon):
+        return False, f"機制和 {id_} 的登記不一樣，不是它的下一段"
+    ran = e["segments"] or {}
+    first = ran.get("exploration")
+    if segment == "探索段":
+        ok = not ran and "還沒有結果" in e["state"]
+        now = "登記了、探索段還沒跑"
+    else:
+        ok = first == "探索通過" and "validation" not in ran
+        now = "探索段通過、驗證段還沒跑"
+    if ok:
+        return True, f"{id_} {now}，這是它的{segment}（{e['source']}）"
+    done = "、".join(f"{n} {ran[k]}" for n, k in SEGMENTS.items() if k in ran)
+    return (
+        False,
+        f"{id_} 是「{e['state']}」（{done or '沒有跑過的紀錄'}），不能再跑{segment}",
+    )
+
+
+def decided(topic: dict) -> str | None:
+    """The link of the coordinator's 決定 that lets a repeat with no condition through."""
+    link = topic.get("decision")
+    return link if isinstance(link, str) and _DECISION.fullmatch(link) else None
+
+
+def reopened(claim: dict, e: dict) -> tuple[bool, str]:
+    """(allowed, why) of a claim that a condition of the entry holds now."""
+    if not e["reopen"]:
+        return False, "原單沒有寫重開條件；要開，附統籌 `決定：` 的留言連結（decision）"
+    wanted = next((c for c in e["reopen"] if c["n"] == claim.get("n")), None)
+    if wanted is None:
+        return False, f"沒有第 {claim.get('n')} 項重開條件"
+    text = f"第 {wanted['n']} 項「{wanted['text']}」"
+    for name, least in (wanted.get("at_least") or {}).items():
+        value = (claim.get("measured") or {}).get(name)
+        if not isinstance(value, (int, float)) or isinstance(value, bool):
+            return False, f"{text}：沒有給 {name} 的數字，要 ≥ {least}"
+        if value < least:
+            return False, f"{text}：{name} 要 ≥ {least}，你給 {value}"
+    proof = claim.get("evidence") or ""
+    ref = re.search(r"(?:issues|pull)/(\d+)|^#(\d+)", proof)
+    if not ref:
+        return False, f"{text}：沒有附憑據（Issue、PR 或留言連結）"
+    for old in wanted.get("checked") or []:
+        if int(ref[1] or ref[2]) in old["evidence"]:
+            return False, f"{text}：這個憑據 #{old['by']} 檢查過，{old['result']}"
+    given = "、".join(f"{k}＝{v}" for k, v in (claim.get("measured") or {}).items())
+    return True, f"{text}，憑 {proof}" + (f"（{given}）" if given else "")
+
+
+def mentions(keywords: list[str], root: Path = ROOT) -> list[str]:
+    """Where the documents already use one of the keywords, at most 3 lines each."""
+    found = []
+    for name in SEARCHED:
+        lines = (root / name).read_text(encoding="utf-8").splitlines()
+        for word in keywords:
+            hits = [n for n, x in enumerate(lines, 1) if word.lower() in x.lower()]
+            if hits:
+                shown = "、".join(f"{name}:{n}" for n in hits[:3])
+                found.append(f"「{word}」{len(hits)} 處：{shown}")
+    return found
+
+
+def unjudged(topic) -> list[str]:
+    if not isinstance(topic, dict):
+        return ["不是 JSON 物件"]
+    missing = [
+        f"缺 {name}"
+        for name in ("title", "mechanism", "data")
+        if not isinstance(topic.get(name), str) or not topic[name].strip()
+    ]
+    if topic.get("kind") not in TOPIC_KINDS:
+        missing.append(f"kind 要是「{'」「'.join(TOPIC_KINDS)}」其中一個")
+    words = topic.get("keywords")
+    if not isinstance(words, list) or len({w for w in words if len(str(w)) > 1}) < 2:
+        missing.append("keywords 至少 2 個（中文、英文或文獻的名稱），每個至少 2 個字")
+    return missing
+
+
+def judge(topic, entries: list[dict], lexicon: dict, found_in) -> tuple[int, list[str]]:
+    """The exit code and the lines; found_in(keywords) gives the documents' mentions."""
+    missing = unjudged(topic)
+    if missing:
+        return UNJUDGED, ["判不了：" + "；".join(missing)]
+    if topic.get("continues"):
+        ok, why = continued(topic["continues"], topic, entries, lexicon)
+        if ok:
+            return NEW, [f"結果：放行，同一個假設的下一段：{why}"]
+        lines = [f"不是可以接著跑的下一段：{why}"]
+    else:
+        lines = []
+    decision = decided(topic)
+    if topic.get("decision") and not decision:
+        lines.append("decision 不是本 repo 的留言連結（…#issuecomment-<id>），不採")
+    claims = {c.get("id"): c for c in topic.get("reopen") or []}
+    different = {
+        d["id"]: d["why"]
+        for d in topic.get("not_same") or []
+        if d.get("why", "").strip()
+    }
+    found = matches(
+        topic, comparable(topic["kind"], entries, topic.get("row")), lexicon
+    )
+    code, left = NEW, {REPEAT: 0, SUSPECT: 0}
+    for m in found:
+        e = m["entry"]
+        ok = False
+        why = None
+        if e["id"] in claims:
+            ok, why = reopened(claims[e["id"]], e)
+            why = ("放行：符合重開條件，" if ok else "不放行：") + why
+        elif m["verdict"] == SUSPECT and e["id"] in different:
+            ok, why = True, f"已說明不同：{different[e['id']]}"
+        elif m["verdict"] == REPEAT and not e["reopen"] and decision:
+            ok, why = True, f"放行：原單沒有重開條件，統籌決定 {decision}"
+        if not ok:
+            left[m["verdict"]] += 1
+        label = "重複" if m["verdict"] == REPEAT else "疑似"
+        lines += _describe(label, m, why)
+    core = concepts(topic["mechanism"], lexicon)
+    hits = found_in(topic["keywords"])
+    if hits and "文件" not in different:
+        left[SUSPECT] += 1
+        lines.append("疑似：文件提過 keywords（看過不同就在 not_same 寫 id「文件」）")
+        lines += [f"  {h}" for h in hits]
+    elif hits:
+        lines.append(f"文件提過 keywords，已說明不同：{different['文件']}")
+    if left[REPEAT]:
+        code = REPEAT
+        end = f"結果：重複 {left[REPEAT]} 筆、疑似 {left[SUSPECT]} 筆，不開單"
+        end += "。名稱、代號與參數不列入比較，改名或調參仍是同一題"
+    elif left[SUSPECT]:
+        code = SUSPECT
+        end = f"結果：疑似 {left[SUSPECT]} 筆，請人看原單；不同的逐筆寫進 not_same"
+    elif found or hits:
+        end = "結果：放行，憑上面寫的重開條件或不同之處，請統籌核對"
+    else:
+        end = "結果：新題，索引沒有相同的機制"
+        end += "" if core else "（同義詞表也沒有，開單時補一個）"
+    return code, [*lines, end]
+
+
+def _describe(label: str, m: dict, why: str | None) -> list[str]:
+    e = m["entry"]
+    issues = "、".join(f"#{n}" for n in e["issues"]) or "（沒有單號）"
+    basis = [f"相同：{'、'.join(m['same'])}"] if m["same"] else []
+    basis += [f"同一篇文獻：{'、'.join(m['paper'])}"] if m["paper"] else []
+    lines = [
+        f"{label}：{e['id']}［{e['state']}］{cut(e['mechanism'], 70)}",
+        f"  原單 {issues}；{e['source']}；{'；'.join(basis)}",
+    ]
+    if m["verdict"] == REPEAT or e["reopen"]:
+        for c in e["reopen"] or []:
+            lines.append(f"  重開條件 {c['n']}：{c['text']}")
+        if not e["reopen"]:
+            lines.append("  重開條件：原單沒有寫")
+        if e["no_reopen"]:
+            lines.append(f"  不重開：{e['no_reopen']}")
+    return lines + ([f"  {why}"] if why else [])
+
+
+# --- GitHub -----------------------------------------------------------------------------
+
+
+def query() -> str:
+    """One call reads what next and check need: #1314, the open research Issues, the open
+    numbers and the 待辦 of the board (the fields slots.dependencies reads)."""
+    return (
+        "query($owner:String!,$name:String!,$project:Int!){"
+        "repository(owner:$owner,name:$name){"
+        f"list:issue(number:{LIST_ISSUE}){{body}} "
+        'research:issues(states:OPEN,labels:["research-loop"],first:20)'
+        "{totalCount nodes{number title}}"
+        "issues(states:OPEN,first:100){totalCount nodes{number}}"
+        "pullRequests(states:OPEN,first:100){totalCount nodes{number}}}"
+        "user(login:$owner){projectV2(number:$project){"
+        'items(first:50,query:"is:open status:\\u5f85\\u8fa6",'
+        "orderBy:{field:POSITION,direction:ASC}){totalCount nodes{content{__typename "
+        "... on Issue{number title state body labels(first:20){nodes{name}} "
+        "blockedBy(first:10){totalCount nodes{number state}}}}}}}}}"
+    )
+
+
+def _slots():
+    sys.path.insert(0, str(ROOT / "tools/ops"))
+    try:
+        import slots
+    finally:
+        sys.path.pop(0)
+    return slots
+
+
+def graphql(text: str, **fields) -> dict:
+    config = _slots().WORKFLOW
+    owner, name = config["github_owner"], config["github_repo"]
+    command = ["gh", "api", "graphql", "-f", f"query={text}"]
+    for key, value in {"owner": owner, "name": name, **fields}.items():
+        command += ["-F", f"{key}={value}"]
+    ran = subprocess.run(command, capture_output=True, text=True, encoding="utf-8")
+    if ran.returncode:
+        raise SourceError(f"GitHub 沒讀到：{ran.stderr.strip()[:300]}")
+    return json.loads(ran.stdout)
+
+
+def answer(path: str | None) -> dict:
+    if path:
+        return json.loads(Path(path).read_text(encoding="utf-8"))
+    return graphql(query(), project=_slots().WORKFLOW["project_number"])
+
+
+def refresh() -> dict:
+    """topic_github.json again: the rows of #1314 and the times of every original Issue."""
+    rows = list_rows(answer(None)["data"]["repository"]["list"]["body"])
+    evidence = (ROOT / EVIDENCE).read_text(encoding="utf-8")
+    told = evidence_entries(evidence) + load(NOTES)["entries"]
+    numbers = {n for e in [*rows, *told] for n in e.get("issues") or []}
+    numbers |= {n for s in statuses(evidence).values() for n in s["issues"]}
+    numbers = sorted(numbers)
+    times = {}
+    for at in range(0, len(numbers), 100):
+        asked = " ".join(
+            f"i{n}:issue(number:{n}){{createdAt closedAt}}"
+            for n in numbers[at : at + 100]
+        )
+        doc = graphql(
+            "query($owner:String!,$name:String!)"
+            f"{{repository(owner:$owner,name:$name){{{asked}}}}}"
+        )
+        for key, value in doc["data"]["repository"].items():
+            times[key[1:]] = {
+                "created": value["createdAt"],
+                "closed": value["closedAt"],
+            }
+    return {"rows": rows, "issues": times}
+
+
+def dump_github(snapshot: dict) -> str:
+    rows = ",\n".join(json.dumps(r, ensure_ascii=False) for r in snapshot["rows"])
+    times = ",\n".join(
+        f'"{n}": {json.dumps(t)}' for n, t in sorted(snapshot["issues"].items())
+    )
+    return f'{{"rows": [\n{rows}\n],\n"issues": {{\n{times}\n}}}}\n'
+
+
+def with_live_rows(
+    entries: list[dict], live: list[dict]
+) -> tuple[list[dict], list[int]]:
+    """The entries with #1314 as it is now, and the rows the committed index lacks."""
+    old = {e["id"]: e for e in entries if e["kind"] == ROW}
+    fresh = row_entries({"rows": live, "issues": {}})
+    for e in fresh:
+        e["hours"] = (old.get(e["id"]) or e)["hours"]
+    stale = [
+        r["row"]
+        for r, e in zip(live, fresh)
+        if (o := old.get(e["id"])) is None or o["conclusion"] != e["conclusion"]
+    ]
+    return [e for e in entries if e["kind"] != ROW] + fresh, stale
+
+
+# --- next -------------------------------------------------------------------------------
+
+
+def barren(entries: list[dict]) -> list[int]:
+    """The latest rounds in a row with a result and no 「通過」, the newest first. A round
+    still waiting for a result is skipped; 前瞻觀察 is not 通過 (evidence.md 判定)."""
+    states: dict[int, list[str]] = {}
+    for e in entries:
+        if e["round"]:
+            states.setdefault(e["round"], []).append(e["state"] or "")
+    found = []
+    for round_ in sorted(states, reverse=True):
+        if any("還沒有結果" in s for s in states[round_]):
+            continue
+        if any(s.startswith("通過") for s in states[round_]):
+            break
+        found.append(round_)
+    return found
+
+
+def next_step(doc: dict, entries: list[dict]) -> tuple[int, list[str]]:
+    repo = doc["data"]["repository"]
+    if doc.get("errors"):
+        raise SourceError("GitHub 只回了一部分，不判")
+    numbers = None
+    if all(repo[k]["totalCount"] <= len(repo[k]["nodes"]) for k in _OPEN):
+        numbers = {n["number"] for k in _OPEN for n in repo[k]["nodes"]}
+    waits = _slots().dependencies
+    board = doc["data"]["user"]["projectV2"]["items"]
+    product = [
+        item["number"]
+        for node in board["nodes"]
+        if (item := node.get("content") or {}).get("__typename") == "Issue"
+        and item["title"].startswith("[任務]")
+        and "research-loop" not in {x["name"] for x in item["labels"]["nodes"]}
+        and not waits(item, numbers)
+    ]
+    if product:
+        picks = "、".join(f"#{n}" for n in product[:3])
+        return YIELD, [f"先讓位：看板有可派的產品單 {picks}，這次不開研究單"]
+    count = repo["research"]["totalCount"]
+    if count >= RESEARCH_LIMIT:
+        picks = "、".join(f"#{n['number']}" for n in repo["research"]["nodes"])
+        return FULL, [f"停：研究單已開 {count}／{RESEARCH_LIMIT} 張（{picks}）"]
+    unread = board["totalCount"] - len(board["nodes"])
+    lines = [f"（看板另有 {unread} 張待辦沒讀到）"] if unread > 0 else []
+    lines.append(f"產品單沒有可派的，研究單 {count}／{RESEARCH_LIMIT} 張")
+    open_rows = [r for r in list_rows(repo["list"]["body"]) if r["state"] == "候選"]
+    streak = barren(entries)
+    stop = len(streak) >= 2
+    if stop:
+        lines.append(
+            f"停手提示：第 {streak[1]}、{streak[0]} 輪都沒有新的「有證據」"
+            f"（連續 {len(streak)} 輪沒有通過）。照 evidence.md 研究規則第 6 條，"
+            "不接著開同一類的新一輪，在 #1 回報並提出換方向或補資料"
+        )
+    first = open_rows[0] if open_rows else None
+    if first and stop and first["type"] == "新一輪":
+        lines.append(f"被停手提示擋住：{_row(first)}")
+        other = next((r for r in open_rows if r["type"] != "新一輪"), None)
+        if other:
+            lines.append(f"不受停手限制的下一項：{_row(other)}")
+        return STOP, lines
+    if first:
+        lines.append(f"下一項：{_row(first)}")
+    else:
+        lines.append(f"#{LIST_ISSUE} 沒有「候選」的列，依序從這五處找，加列後再取：")
+        lines += [f"  {n}. {p}" for n, p in enumerate(PLACES, 1)]
+    lines.append("開單前先跑 check。指數條件不重開（#567、#1821）；不產生參數變形")
+    return NEW, lines
+
+
+_OPEN = ("issues", "pullRequests")
+
+
+def _row(r: dict) -> str:
+    return f"第 {r['row']} 項［{r['type']}］{cut(r['item'], 100)}"
+
+
+# --- week -------------------------------------------------------------------------------
+
+
+def weeks(snapshot: dict, only: str | None = None) -> list[str]:
+    """The Issues of #1314 by the ISO week they closed in, each counted once."""
+    found: dict[str, dict[int, dict]] = {}
+    for row in snapshot["rows"]:
+        for n in row["issues"]:
+            times = snapshot["issues"].get(str(n)) or {}
+            if times.get("closed"):
+                year, week, _ = _taipei(times["closed"]).isocalendar()
+                found.setdefault(f"{year}-W{week:02}", {}).setdefault(n, row)
+    lines = []
+    for week in sorted(found):
+        if only and week != only:
+            continue
+        spent = {n: hours(snapshot["issues"][str(n)]) for n in found[week]}
+        lines.append(
+            f"{week}：{len(spent)} 張，開單到關單（含等待）共 {sum(spent.values()):.1f} 小時"
+        )
+        if only:
+            for n, row in sorted(found[week].items()):
+                result = cut(row["conclusion"] or "（沒有寫）", 110)
+                lines.append(
+                    f"  #{n}［{row['type']}］開單到關單（含等待）{spent[n]} 小時：{result}"
+                )
+    return lines or [f"沒有 {only} 關的單" if only else "沒有已關的單"]
+
+
+# --- command line -----------------------------------------------------------------------
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="研究題目索引（#1876）")
+    commands = parser.add_subparsers(dest="command", required=True)
+    sub = commands.add_parser("build", help="重建索引")
+    sub.add_argument("--refresh", action="store_true", help="先重讀 GitHub")
+    sub.add_argument("--check", action="store_true", help="只比對，不寫檔")
+    sub = commands.add_parser("check", help="新題有沒有重複")
+    sub.add_argument("topic", help="新題的 JSON，- 是 stdin")
+    sub.add_argument("--input", help="存好的 GitHub 回應，離線重播")
+    sub.add_argument("--offline", action="store_true", help="只用 commit 的索引")
+    sub = commands.add_parser("next", help="下一步，只印提示")
+    sub.add_argument("--input", help="存好的 GitHub 回應，離線重播")
+    sub = commands.add_parser("week", help="每週投入與結果")
+    sub.add_argument("week", nargs="?", help="例如 2026-W52，列出每一張")
+    args = parser.parse_args(argv)
+    try:
+        return _run(args)
+    except SourceError as error:
+        print(error, file=sys.stderr)
+        return UNJUDGED
+
+
+def _run(args) -> int:
+    if args.command == "build":
+        if args.check:
+            errors = index_errors()
+            print("\n".join(errors) or "研究題目索引是最新的")
+            return 1 if errors else 0
+        if args.refresh:
+            (HERE / GITHUB).write_text(dump_github(refresh()), encoding="utf-8")
+        entries = build()
+        (HERE / INDEX).write_text(dump(entries), encoding="utf-8")
+        print(f"{INDEX}：{len(entries)} 筆")
+        return 0
+    if args.command == "week":
+        print("\n".join(weeks(load(GITHUB), args.week)))
+        return 0
+    entries, stale = load(INDEX), []
+    if args.command == "next":
+        doc = answer(args.input)
+        entries, stale = with_live_rows(entries, _live(doc))
+        code, lines = next_step(doc, entries)
+    else:
+        text = (
+            sys.stdin.read()
+            if args.topic == "-"
+            else Path(args.topic).read_text("utf-8")
+        )
+        try:
+            topic = json.loads(text)
+        except ValueError as error:
+            print(f"判不了：不是 JSON（{error}）")
+            return UNJUDGED
+        if not args.offline:
+            entries, stale = with_live_rows(entries, _live(answer(args.input)))
+        code, lines = judge(topic, entries, load(LEXICON), mentions)
+    print("\n".join(lines))
+    if stale:
+        rows = "、".join(map(str, stale[:8]))
+        print(
+            f"（索引的 #{LIST_ISSUE} 快照過期，這次已用線上的列：第 {rows} 項。"
+            f"下一個 PR 跑 {BUILD} --refresh）"
+        )
+    return code
+
+
+def _live(doc: dict) -> list[dict]:
+    return list_rows(doc["data"]["repository"]["list"]["body"])
+
+
+if __name__ == "__main__":
+    sys.exit(main())
