@@ -388,9 +388,12 @@ def research_read_errors(
 def topic_index_errors(root: Path = ROOT) -> list[str]:
     """tools/research/topic_index.json against evidence.md, DATA_SOURCES.md and its other
     sources (#1876): a round or a refused topic the index lacks would be opened again."""
-    spec = importlib.util.spec_from_file_location(
-        "topic_index", ROOT / "tools/research/topic_index.py"
-    )
+    tool = root / "tools/research/topic_index.py"
+    if not tool.is_file():
+        if not (root / "docs/spec/evidence.md").is_file():
+            return []  # a repository with no research (the small ones of test_checks.py)
+        return ["tools/research/topic_index.py is gone, docs/spec/evidence.md is not"]
+    spec = importlib.util.spec_from_file_location("topic_index", tool)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module.index_errors(root)

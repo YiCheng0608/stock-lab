@@ -1221,6 +1221,13 @@ class TopicIndex(unittest.TestCase):
     def test_the_working_tree_index_is_current(self):
         self.assertEqual(topic_index_errors(), [])
 
+    def test_a_missing_tool_is_not_a_pass_where_there_is_research(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(topic_index_errors(Path(tmp)), [])
+            (Path(tmp) / "docs/spec").mkdir(parents=True)
+            (Path(tmp) / "docs/spec/evidence.md").write_text("x", encoding="utf-8")
+            self.assertEqual(len(topic_index_errors(Path(tmp))), 1)
+
     def test_the_repository_mode_asks_it(self):
         with unittest.mock.patch(
             "stock_lab_checks.topic_index_errors", return_value=["old"]
