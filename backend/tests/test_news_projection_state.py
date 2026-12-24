@@ -317,6 +317,24 @@ def test_the_stale_mark_is_rolled_back_with_its_correction(database):
         assert db.scalar(select(Event)).description == "text"
 
 
+def test_a_flush_marks_the_projection_once_however_many_events(database, statements):
+    """Once an Event, correcting the whole table took 9.6 s instead of 1.1 s."""
+
+    _seeded(database)
+    with database() as db:
+        for number in range(4):
+            _event(db, title=f"more {number}")
+        news().project_news(db)
+        db.commit()
+        statements.clear()
+        for row in db.scalars(select(Event)):
+            row.description = "corrected"
+        db.commit()
+        marks = [s for s in statements if s.startswith("UPDATE news_projection_state")]
+        assert len(marks) == 1, statements
+        assert _stored_fingerprint(db) == "stale"
+
+
 @pytest.mark.parametrize("module", ["app.models", "worker.pipeline"])
 def test_a_process_without_the_api_marks_its_corrections(database, module):
     """The mark comes with ``app.models``: a writer cannot run without it (#1869)."""

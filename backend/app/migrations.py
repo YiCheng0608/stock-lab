@@ -1617,6 +1617,26 @@ def _fallback_upgrade_on_connection(connection) -> None:
             "VALUES ('0088_group_rank_snapshots', CURRENT_TIMESTAMP)"
         )
     )
+    # 0089 adds a partial index to news_items (#1869). create_all makes it for a
+    # new table but not for an existing one; a partial legacy schema without the
+    # columns gets none (as in the Alembic step).
+    news_columns = {
+        row[1] for row in connection.exec_driver_sql('PRAGMA table_info("news_items")')
+    }
+    if {"event_id", "theme_ids_json"} <= news_columns:
+        connection.execute(
+            text(
+                "CREATE INDEX IF NOT EXISTS ix_news_feed_themes"
+                " ON news_items (event_id, theme_ids_json)"
+                " WHERE event_id IS NULL AND theme_ids_json != '[]'"
+            )
+        )
+    connection.execute(
+        text(
+            "INSERT OR REPLACE INTO schema_migrations(version, applied_at) "
+            "VALUES ('0089_news_feed_themes_index', CURRENT_TIMESTAMP)"
+        )
+    )
 
 
 def _fallback_upgrade(target_engine: Engine) -> None:
