@@ -78,8 +78,9 @@ def theme_news_condition(db: Session, theme_id: str) -> ColumnElement[bool]:
             ),
         )
     )
-    # Written out, not bound: SQLite uses the partial index ix_news_feed_themes only for a query with its
-    # own terms. An item that names no theme matches none, so the term drops nothing (#1869).
+    # Written out, not bound: SQLite uses the partial index ix_news_feed_themes
+    # only for a query with its own terms. An item that names no theme matches
+    # none, so the term drops nothing (#1869).
     names_a_theme = literal_column("news_items.theme_ids_json != '[]'")
     ids = [of_member_events]
     for no_event in (without_event, event_gone):
