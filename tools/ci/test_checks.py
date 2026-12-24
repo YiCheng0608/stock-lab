@@ -34,7 +34,9 @@ from stock_lab_checks import (
     RUNTIME_PATHS,
     WINDOWS_SCRIPT,
     repository_errors,
+    RESEARCH_OWN_URIS,
     research_read_errors,
+    research_tool_errors,
     topic_index_errors,
     windows_runtime_errors,
 )
@@ -1296,6 +1298,69 @@ class ResearchRead(unittest.TestCase):
             "tools/ci/test_x.py": self.MOUNT + self.OLD,
         }
         self.assertEqual(self.check(files), [])
+
+
+class ResearchTool(unittest.TestCase):
+    """A tool of tools/research opens the research DB through read_db.py (#1881): the third
+    time one that did not failed on the :ro volume was #1875."""
+
+    OWN = 'con = sqlite3.connect(f"{db.resolve().as_uri()}?mode=ro", uri=True)\n'
+    SHARED = "con = lib.connect_read_only(db)\n"
+
+    def check(self, files: dict[str, str], known: dict[str, int]) -> list[str]:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        for name, text in files.items():
+            (root / name).parent.mkdir(parents=True, exist_ok=True)
+            (root / name).write_text(text, encoding="utf-8")
+        return research_tool_errors(sorted(files), root, known)
+
+    def test_the_working_tree_has_only_the_known_ones(self):
+        self.assertEqual(research_tool_errors(), [])
+
+    def test_the_repository_mode_asks_it(self):
+        with unittest.mock.patch(
+            "stock_lab_checks.research_tool_errors", return_value=["own"]
+        ):
+            self.assertIn("own", repository_errors())
+
+    def test_the_known_list_only_gets_shorter(self):
+        first = {
+            "backtest_baseline": 1,
+            "history_backfill": 1,
+            "industry_members": 1,
+            "news_full_name_aliases": 1,
+            "news_relation_diff": 2,
+            "news_two_char_hits": 1,
+            "restore_instruments": 1,
+            "synthetic_history": 1,
+        }
+        for name, count in RESEARCH_OWN_URIS.items():
+            self.assertLessEqual(count, first.get(Path(name).stem, 0), name)
+
+    def test_a_new_tool_with_its_own_connection_fails(self):
+        new = "tools/research/round99_research.py"
+        for text in (self.OWN, self.OWN.replace("mode=ro", "immutable=1")):
+            errors = self.check({new: "import sqlite3\n" + text}, {})
+            self.assertEqual(len(errors), 1, errors)
+            self.assertTrue(errors[0].startswith(f"{new}:2: "), errors)
+            self.assertIn("evidence_lib.connect_read_only", errors[0])
+
+    def test_a_known_tool_may_not_get_another_nor_keep_a_number_it_lost(self):
+        old = "tools/research/old.py"
+        self.assertEqual(self.check({old: self.OWN}, {old: 1}), [])
+        self.assertIn("2 mode=ro", self.check({old: self.OWN * 2}, {old: 1})[0])
+        self.assertIn("lower its number", self.check({old: self.SHARED}, {old: 1})[0])
+
+    def test_the_entry_the_shared_connection_tests_and_other_tools_pass(self):
+        files = {
+            "tools/research/read_db.py": self.OWN,
+            "tools/research/round99_research.py": self.SHARED,
+            "tools/research/test_x.py": self.OWN,
+            "tools/ops/x.py": self.OWN,
+        }
+        self.assertEqual(self.check(files, {}), [])
 
 
 class CheckoutTime(unittest.TestCase):

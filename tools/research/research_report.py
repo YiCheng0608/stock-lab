@@ -57,9 +57,10 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[2]
-if str(ROOT / "backend") not in sys.path:
-    sys.path.insert(0, str(ROOT / "backend"))
-from app.json_storage import json_reader  # noqa: E402
+for _path in (ROOT / "backend", ROOT / "tools" / "research"):
+    if str(_path) not in sys.path:
+        sys.path.insert(0, str(_path))
+import read_db  # noqa: E402
 
 HORIZONS = (5, 20)
 BENCHMARK_TYPES = ("stock", "ipo")
@@ -450,9 +451,9 @@ def _parser() -> argparse.ArgumentParser:
 
 
 def connect_read_only(db: Path) -> sqlite3.Connection:
-    con = sqlite3.connect(f"{db.resolve().as_uri()}?mode=ro", uri=True)
-    con.execute("PRAGMA query_only=1")
-    return json_reader(con)
+    """By the rule of read_db.py (#1881): also on a :ro mount with no -shm there."""
+
+    return read_db.connect(db)
 
 
 def quantile(values: Sequence[float], q: float) -> float:
