@@ -11,7 +11,8 @@ it and asks it what only stock-lab has:
   product_paths(paths)       the product sources that need an Issue (rules a, b, f)
   screenshot_paths(paths)    the paths that need a screenshot (rule c), and
   SCREENSHOT_SCOPE           what the rule c message calls them
-  repository_errors()        the repository mode's own checks: no Windows execution layer
+  repository_errors()        the repository mode's own checks: no Windows execution layer;
+                             the research DB on a :ro mount is read with read_db.py (#1865)
 
 Moved out of checks.py unchanged (#1514): what each rule passes and refuses is what it was.
 Only the standard library: the changes and pr jobs have no setup-python.
@@ -302,6 +303,87 @@ def windows_runtime_errors(
     return errors
 
 
+# --- the repository mode: how the research DB is read on a read-only mount ---------------
+
+# The research volume mounted read-only, and a connection that opens a database read-only by
+# its URI. Together they fail with "unable to open database file" once the last writer closed
+# and took the -shm along (eight times, #486 to #1862), and immutable=1 written by hand skips
+# the rows still in a -wal without an error. tools/research/read_db.py decides (#1865).
+RESEARCH_READ_ONLY = re.compile(
+    r"stock-lab-research\S*?(?::ro\b|,(?:ro|readonly)\b)", re.I
+)
+READ_ONLY_URI = re.compile(r"[?&](?:mode=ro|immutable=1)\b")
+FENCE = re.compile(r"\s*(?:>\s*)*(```+|~~~+)")
+# Files whose commands people copy or run. Not read: evidence.md, whose commands are the record
+# of runs already made, and the unit tests, which hold the bad examples.
+RESEARCH_READ_FILES = re.compile(r"(?:docs/|tools/|\.claude/|[^/]+\.md$).*", re.DOTALL)
+RESEARCH_READ_SUFFIXES = (".md", ".sh", ".py", ".cjs")
+RESEARCH_READ_SKIPPED = re.compile(r"docs/spec/evidence\.md|(?:.*/)?test_[^/]*\.py")
+
+
+def fenced_blocks(text: str) -> list[list[tuple[int, str]]]:
+    """The fenced code blocks of a Markdown text, as (line number, line)."""
+    blocks: list[list[tuple[int, str]]] = []
+    fence = ""
+    for number, line in enumerate(text.splitlines(), 1):
+        match = FENCE.match(line)
+        if fence:
+            if (
+                match
+                and match[1].startswith(fence)
+                and not line.strip("> \t").strip(fence[0])
+            ):
+                fence = ""
+            else:
+                blocks[-1].append((number, line))
+        elif match:
+            fence = match[1]
+            blocks.append([])
+    return blocks
+
+
+def research_read_errors(
+    names: list[str] | None = None, root: Path = ROOT
+) -> list[str]:
+    """A fenced block of a document, or a whole tool, that mounts the research volume :ro and
+    opens a database by a mode=ro or immutable=1 URI itself.
+
+    Not seen: the mount and the connection in two different blocks or files, a volume name
+    held in a variable, and commands written inline in prose.
+    """
+    if names is None:
+        listed = git(
+            "ls-files", "-z", "--cached", "--others", "--exclude-standard", cwd=root
+        )
+        names = sorted({n.decode("utf-8") for n in listed.split(b"\0") if n})
+    errors = []
+    for name in names:
+        if (
+            not name.endswith(RESEARCH_READ_SUFFIXES)
+            or not RESEARCH_READ_FILES.fullmatch(name)
+            or RESEARCH_READ_SKIPPED.fullmatch(name)
+            or not (root / name).is_file()
+        ):
+            continue
+        text = (root / name).read_text(encoding="utf-8")
+        if name.endswith(".md"):
+            units = fenced_blocks(text)
+        else:
+            units = [list(enumerate(text.splitlines(), 1))]
+        for unit in units:
+            if not any(RESEARCH_READ_ONLY.search(line) for _, line in unit):
+                continue
+            errors.extend(
+                f"{name}:{number}: opens the research DB itself ({match[0][1:]}) on a "
+                ":ro mount, which fails when no -shm is next to it; use "
+                "tools/research/read_db.py --sql or --py (docs/ops/RESEARCH_DB.md, #1865)"
+                for number, line in unit
+                if (match := READ_ONLY_URI.search(line))
+            )
+    return errors
+
+
 def repository_errors() -> list[str]:
-    """The repository mode's project checks: no Windows execution layer."""
-    return windows_runtime_errors()
+    """The repository mode's project checks: no Windows execution layer, and the research DB
+    read through its one entry."""
+    return windows_runtime_errors() + research_read_errors()
