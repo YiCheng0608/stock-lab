@@ -7,7 +7,7 @@ from datetime import date, timedelta
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, select, text
+from sqlalchemy import create_engine, event, select, text
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
@@ -561,3 +561,36 @@ def test_the_work_does_not_grow_with_the_signals_of_other_days(db, client):
     assert _members(client) == before_body
     # 2,000 rows more; a few steps of index depth at most, not one per row.
     assert after - before < 100, (before, after)
+
+
+def test_the_statement_count_does_not_grow_with_the_members(db, client):
+    """Two reads per member were 418 of the largest theme's 432 statements (#1866)."""
+
+    _seed(db)
+    _members(client)  # what a session reads once (the TAIEX sessions) is not counted
+    sent = []
+
+    def before(_conn, _cursor, statement, _parameters, _context, _many):
+        sent.append(statement)
+
+    event.listen(db.get_bind(), "before_cursor_execute", before)
+    try:
+        _members(client)
+        few, sent[:] = len(sent), []
+        for n in range(20):
+            item = _instrument(db, f"{5000 + n}")
+            _bar(db, item, PREVIOUS, 100.0)
+            _bar(db, item, T, 101.0)
+            db.add(
+                GroupMembership(
+                    group_id=GROUP, instrument_id=item.id, valid_from=DAYS[0]
+                )
+            )
+        db.commit()
+        sent.clear()
+        body = _members(client)
+    finally:
+        event.remove(db.get_bind(), "before_cursor_execute", before)
+    assert body["meta"]["total"] == 25
+    assert _by_symbol(body)["5000"]["change_pct"] == pytest.approx(0.01)
+    assert len(sent) == few, (few, len(sent))

@@ -123,7 +123,12 @@ from .group_flow import stored_workbench_flow as group_flow_view
 from .list_status import hot_stocks as hot_stocks_view
 from .list_status import mine as mine_view
 from .market_overview import market_bars_count, market_overview
-from .theme_member_view import member_columns, member_context, sort_members
+from .theme_member_view import (
+    latest_bars,
+    member_columns,
+    member_context,
+    sort_members,
+)
 from .theme_table import THEME_CANDIDATE_GROUP_TYPE, parse_membership_source
 from .news import (
     _is_verified_theme_for_instrument,
@@ -2552,9 +2557,9 @@ def theme_members(
         if run and run.status == "success"
         else None
     )
-    context = member_context(
-        db, as_of, score, (instrument.id for _membership, instrument in memberships)
-    )
+    ids = [instrument.id for _membership, instrument in memberships]
+    context = member_context(db, as_of, score, ids)
+    bars = latest_bars(db, ids, effective_date)
     members: list[dict[str, Any]] = []
     for membership, instrument in memberships:
         if (
@@ -2564,15 +2569,7 @@ def theme_members(
             not in f"{instrument.symbol} {instrument.name}".casefold()
         ):
             continue
-        latest_bar = db.scalar(
-            select(MarketBar)
-            .where(
-                MarketBar.instrument_id == instrument.id,
-                MarketBar.trading_date <= effective_date,
-            )
-            .order_by(desc(MarketBar.trading_date), desc(MarketBar.id))
-            .limit(1)
-        )
+        latest_bar = bars.get(instrument.id)
         members.append(
             {
                 **(instrument_dict(instrument) or {}),

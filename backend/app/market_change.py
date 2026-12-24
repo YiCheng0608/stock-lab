@@ -71,6 +71,12 @@ def no_close_status(
     return "unverified"
 
 
+def previous_bar_key(instrument_id: int, day: date) -> tuple[Any, ...]:
+    """Where ``sessions`` holds a stock's bar of ``day`` (None: it has none)."""
+
+    return ("bar", instrument_id, day)
+
+
 def adjacent_change(
     db: Session,
     instrument_id: int,
@@ -91,7 +97,8 @@ def adjacent_change(
     day). No earlier close stands in: the exchange's reference price is not
     the last traded close.
     ``missing`` means no traded bar on the day. ``sessions`` caches the TAIEX
-    lookup across the stocks of one response.
+    lookup across the stocks of one response, and may hold the previous bars a
+    caller read in one batch (``previous_bar_key``, #1866).
     """
 
     close = traded_close(bar)
@@ -112,12 +119,16 @@ def adjacent_change(
     days = sessions[trading_date]
     if len(days) < 2 or days[-1] != trading_date:
         return market
-    previous = db.scalar(
-        select(MarketBar).where(
-            MarketBar.instrument_id == instrument_id,
-            MarketBar.trading_date == days[-2],
+    key = previous_bar_key(instrument_id, days[-2])
+    if key in sessions:
+        previous = sessions[key]
+    else:
+        previous = db.scalar(
+            select(MarketBar).where(
+                MarketBar.instrument_id == instrument_id,
+                MarketBar.trading_date == days[-2],
+            )
         )
-    )
     previous_close = traded_close(previous)
     if previous is not None and previous.source != bar.source:
         return market
