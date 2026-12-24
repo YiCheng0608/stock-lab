@@ -15,8 +15,17 @@ description: 名額有空、看板沒有可派的單時，統籌從研究候選�
 ## 1. 先看能不能開
 
 ```bash
-gh issue list --label research-loop --state open --json number,title
+python3.12 tools/research/topic_index.py next
 ```
+
+它一次讀完 #1314、看板待辦與 open 的研究單，照本節與第 2 步印出下一步，只提示，不開單、不改 #1314：
+
+| exit | 意思 | 做什麼 |
+| ---: | --- | --- |
+| 0 | 印出下一項，或 #1314 沒有「候選」時的五處 | 照第 2 步 |
+| 10 | 看板有可派的產品單 | 先派產品單 |
+| 11 | 研究單滿 2 張 | 停 |
+| 12 | 下一項是「新一輪」，但連續兩輪沒有新的「有證據」 | 照[研究規則](../../../docs/spec/evidence.md#研究規則)第 6 條在 #1 回報；補資料與評估照排，新一輪由統籌決定 |
 
 - 已有 2 張就停：研究單同時最多 2 張，留 1 個名額給產品單與急件。
 - 剛加 label 的單，搜尋索引可能慢一分鐘才列出；剛開過單就以自己記得的為準。
@@ -45,6 +54,31 @@ gh issue list --label research-loop --state open --json number,title
 
 不為了填名額硬登記假設，也不重開沒過的假設（見「不做」）；資料評估不受這句限制。
 
+**加列之前、開單之前先查重複**：
+
+```bash
+python3.12 tools/research/topic_index.py check <新題.json>
+```
+
+```json
+{"title": "…", "kind": "假設", "mechanism": "依什麼選股、為什麼有效", "data": "用的資料", "params": "…",
+ "keywords": ["中文名稱", "英文名稱"], "literature": ["Huang (2015)"], "row": 134}
+```
+
+`kind` 是「假設」「資料」「工具」「診斷」其中一個；已經在 #1314 的列寫 `row`，才不會比到自己。
+
+| exit | 意思 | 做什麼 |
+| ---: | --- | --- |
+| 0 | 新題，或已說明可以放行 | 輸出貼進新單 |
+| 1 | 和做過、沒過、不登記的重複 | 不開。印出的重開條件成立才加 `"reopen": [{"id": "…", "n": 1, "evidence": "<連結>", "measured": {"<名稱>": 55}}]`（有數字門檻才要 `measured`） |
+| 3 | 疑似 | 讀印出的原單，不同的逐筆加 `"not_same": [{"id": "…", "why": "…"}]`；`keywords` 在文件裡找到的，`id` 寫「文件」 |
+| 64 | 欄位不夠或 GitHub 沒讀到，判不了 | 補齊再跑 |
+
+- 名稱、代號與參數不比，改名或調參仍是同一題。
+- 原單沒寫重開條件時，只有統籌的 `決定：` 能放行：加 `"decision": "<留言連結>"`。評估選定之後的回補單常會比到自己的評估單，也用選定它的那則 `決定：`。
+- 登記過的假設要跑下一段：加 `"continues": {"id": "CK1", "segment": "探索段"}`，判沒過的不能用。
+- 查的是 [`topic_index.json`](../../../tools/research/topic_index.json)。每週投入與結果用 `topic_index.py week [2026-W52]`；時數是開單到關單（含等待），不是工時。
+
 排序：先補資料、再登記；同一機制不重複。登記前先對照 `evidence.md` 各輪的不登記理由與「前 N 輪用過的結構」。
 
 ## 3. 開單與派工
@@ -62,7 +96,8 @@ gh issue list --label research-loop --state open --json number,title
 
 ## 4. 回寫清單
 
-- 研究單結案時，那一列改成「完成 #<n>：<一句結果>」。
+- 研究單結案時，那一列改成「完成 #<n>：<一句結果>」。`check`、`next` 每次讀線上的 #1314，不必等索引更新；印出「快照過期」時，下一個研究 PR 跑 `topic_index.py build --refresh`。
+- 改到 `evidence.md` 的登記、狀態紀錄、不登記，或 `DATA_SOURCES.md` 兩張「評估過」表的 PR，同一個 PR 跑 `topic_index.py build`，沒跑 CI 會紅。表裡讀不出來的（沒有代號的題目、重開條件）寫進 `topic_notes.json`，新的機制在 `topic_lexicon.json` 補同義詞。
 - 有後續的另加一列：評估選定 → 回補；回補驗收 → 新一輪；探索段沒過 → 不加列，同一假設不重跑。
 - 使用者的點子：加一列，「依據」寫留言連結，在 #1314 回覆排在第幾項、要先補什麼資料。要用新來源或付費的，照 [AGENTS「角色」](../../../AGENTS.md#角色)在 #1 留「待使用者」。
 
