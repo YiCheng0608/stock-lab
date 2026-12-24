@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, select
+from sqlalchemy import create_engine, event, select, text
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -1818,6 +1818,41 @@ def test_done_results_prefers_the_newest_equivalent_version(db):
         key: row.prompt_version
         for key, row in news_llm.done_results(db, ids, "news_v2").items()
     } == {older.id: "news_v2"}
+
+
+def test_done_results_are_found_by_item_not_by_status(db):
+    """By status SQLite reads every done result ever stored for the ten items of a page (#1866)."""
+
+    items = _add_news(db, 10)
+    db.add_all(_v3_row(item) for item in items)
+    # The order the production database made its indexes in: the status one is tried first there.
+    db.execute(text("DROP INDEX ix_news_llm_results_llm_status"))
+    db.execute(
+        text(
+            "CREATE INDEX ix_news_llm_results_llm_status ON news_llm_results (llm_status)"
+        )
+    )
+    db.commit()
+    sent = []
+
+    def before(_conn, _cursor, statement, parameters, _context, _many):
+        sent.append((statement, parameters))
+
+    engine = db.get_bind()
+    event.listen(engine, "before_cursor_execute", before)
+    try:
+        found = news_llm.done_results(db, [item.id for item in items], PROMPT_VERSION)
+    finally:
+        event.remove(engine, "before_cursor_execute", before)
+    assert len(found) == 10
+    [(statement, parameters)] = sent
+    [line] = [
+        row[-1]
+        for row in db.connection().exec_driver_sql(
+            f"EXPLAIN QUERY PLAN {statement}", parameters
+        )
+    ]
+    assert "news_item_id=?" in line and "llm_status" not in line, line
 
 
 # Issue #450 -------------------------------------------------------------------
