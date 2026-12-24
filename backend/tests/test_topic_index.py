@@ -1,0 +1,724 @@
+"""tools/research/topic_index.py: the index of research topics and its checks (#1876).
+
+fixtures/topic_index/cases.json has the replays of #1830, #1852, #1862 and #1875 with the exit
+each must give on index.json, the entries of 2026-12-25 they are compared with; next_*.json are
+saved GitHub answers for ``next``. The index itself is built from a small round 99 (``SMALL``),
+so registering the next real round turns nothing here red: that the committed index is current
+is asked by checks.py repository. The two 符合重開 cases are made-up evidence: they test the program, no such evidence exists.
+"""
+
+from __future__ import annotations
+
+import copy
+import importlib.util
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+FIXTURES = Path(__file__).with_name("fixtures") / "topic_index"
+CASES = json.loads((FIXTURES / "cases.json").read_text(encoding="utf-8"))
+
+_spec = importlib.util.spec_from_file_location(
+    "topic_index", ROOT / "tools/research/topic_index.py"
+)
+ti = importlib.util.module_from_spec(_spec)
+sys.modules["topic_index"] = ti
+_spec.loader.exec_module(ti)
+
+LEXICON = ti.load(ti.LEXICON)
+FROZEN = json.loads((FIXTURES / "index.json").read_text(encoding="utf-8"))
+DECISION = "https://github.com/YiCheng0608/stock-lab/issues/1314#issuecomment-1"
+
+
+@pytest.fixture
+def entries():
+    return copy.deepcopy(FROZEN)
+
+
+def judge(topic, entries, hits=()):
+    return ti.judge(topic, entries, LEXICON, lambda words: list(hits))
+
+
+def explained(topic, entries):
+    """The topic with a reason for every 疑似, as a person would write them."""
+    found = ti.matches(topic, ti.comparable(topic["kind"], entries), LEXICON)
+    why = [
+        {"id": m["entry"]["id"], "why": "測試：看過原單，不同"}
+        for m in found
+        if m["verdict"] == ti.SUSPECT
+    ]
+    return {**topic, "not_same": why}
+
+
+def by_id(entries, id_):
+    return next(e for e in entries if e["id"] == id_)
+
+
+# --- check ------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("name", CASES)
+def test_the_replayed_topics_get_the_exit_written_down_first(name, entries):
+    case = CASES[name]
+    topic = case["topic"]
+    if "符合重開" in name:
+        topic = explained(topic, entries)
+    code, lines = judge(topic, entries)
+    assert code == case["exit"], "\n".join(lines)
+    if case["original"]:
+        e = by_id(entries, case["original"])
+        text = "\n".join(lines)
+        assert case["original"] in text
+        assert all(f"#{n}" in text for n in e["issues"])
+        for c in e["reopen"] or []:
+            assert c["text"] in text
+
+
+def test_what_is_short_of_a_condition_is_named(entries):
+    _, lines = judge(CASES["1862 證據不足"]["topic"], entries)
+    assert any("要 ≥ 50，你給 39.6" in x for x in lines)
+    _, lines = judge(CASES["1852 證據不足"]["topic"], entries)
+    assert any("這個憑據 #1852 檢查過" in x for x in lines)
+
+
+def test_what_lets_a_topic_through_is_named(entries):
+    for name in ("1852 符合重開", "1862 符合重開"):
+        _, lines = judge(explained(CASES[name]["topic"], entries), entries)
+        assert any("放行：符合重開條件，第" in x and "憑" in x for x in lines), name
+
+
+def test_a_condition_without_evidence_or_with_a_wrong_number_stays_shut(entries):
+    topic = copy.deepcopy(CASES["1862 符合重開"]["topic"])
+    for change in ({"evidence": ""}, {"n": 7}, {"measured": {}}):
+        claim = {**topic["reopen"][0], **change}
+        assert judge({**topic, "reopen": [claim]}, entries)[0] == ti.REPEAT, change
+
+
+@pytest.mark.parametrize(
+    "proof",
+    [
+        "#1862",
+        "https://github.com/YiCheng0608/stock-lab/issues/1862#issuecomment-1",
+        "https://github.com/a/b/issues/9002",
+        "看 issues/9002",
+        "#9002 #1862",
+    ],
+)
+def test_the_original_itself_or_another_repo_is_no_new_evidence(entries, proof):
+    topic = copy.deepcopy(CASES["1862 符合重開"]["topic"])
+    topic["reopen"][0]["evidence"] = proof
+    assert judge(topic, entries)[0] == ti.REPEAT
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf")])
+def test_a_measure_that_is_no_number_does_not_pass(entries, value):
+    topic = copy.deepcopy(CASES["1862 符合重開"]["topic"])
+    topic["reopen"][0]["measured"] = {"探索段每季最低有值比例（%）": value}
+    assert judge(topic, entries)[0] == ti.REPEAT
+
+
+def test_an_original_without_a_noted_condition_sends_the_reader_to_it(entries):
+    _, lines = judge(CASES["1830 改名"]["topic"], entries)
+    assert any("索引沒有記，請看原單" in x for x in lines)
+    assert not any("原單沒有寫" in x for x in lines)
+
+
+def test_the_conditions_the_rounds_state_are_in_the_notes():
+    noted = ti.load(ti.NOTES)["reopen"]
+    assert {"U4", "AB3", "AU2", "AK1", "AW1", "BA3"} <= set(noted)
+
+
+def test_a_reason_clears_a_suspect_but_never_a_repeat(entries):
+    study = CASES["1875 診斷"]["topic"]
+    assert judge(explained(study, entries), entries)[0] == ti.NEW
+    one = explained(study, entries)["not_same"][1:]
+    assert judge({**study, "not_same": one}, entries)[0] == ti.SUSPECT
+    again = {**CASES["1830 改名"]["topic"], "not_same": [{"id": "CK1", "why": "不同"}]}
+    assert judge(again, entries)[0] == ti.REPEAT
+
+
+def test_a_blank_reason_is_no_reason(entries):
+    study = explained(CASES["1875 診斷"]["topic"], entries)
+    study["not_same"][0]["why"] = " "
+    assert judge(study, entries)[0] == ti.SUSPECT
+
+
+def test_a_repeat_with_no_condition_needs_the_link_of_a_decision(entries):
+    topic = CASES["1830 調參"]["topic"]
+    code, lines = judge({**topic, "decision": DECISION}, entries)
+    assert code == ti.NEW
+    assert any("CK1" in x for x in lines) and any(DECISION in x for x in lines)
+    for link in (
+        "統籌說可以",
+        "#1314",
+        "https://github.com/a/b/issues/1#issuecomment-1",
+    ):
+        assert judge({**topic, "decision": link}, entries)[0] == ti.REPEAT, link
+
+
+def test_a_decision_does_not_stand_in_for_a_written_condition(entries):
+    topic = {
+        **explained(CASES["1852 沒有新證據"]["topic"], entries),
+        "decision": DECISION,
+    }
+    assert judge(topic, entries)[0] == ti.REPEAT
+
+
+def ck1_next(segment="探索段"):
+    topic = CASES["1830 調參"]["topic"]
+    return {**topic, "continues": {"id": "CK1", "segment": segment}}
+
+
+def test_the_next_segment_of_a_registered_hypothesis_is_no_repeat(entries):
+    ck1 = by_id(entries, "CK1")
+    ck1.update(state="已登記，還沒有結果", segments=None)
+    code, lines = judge(ck1_next(), entries)
+    assert code == ti.NEW and "CK1" in lines[-1]
+    assert judge(ck1_next("驗證段"), entries)[0] == ti.REPEAT
+    ck1["segments"] = {"exploration": "探索通過"}
+    assert judge(ck1_next("驗證段"), entries)[0] == ti.NEW
+    assert judge(ck1_next(), entries)[0] == ti.REPEAT
+
+
+def test_a_hypothesis_that_failed_is_not_run_again(entries):
+    assert judge(ck1_next(), entries)[0] == ti.REPEAT
+    assert judge(ck1_next("驗證段"), entries)[0] == ti.REPEAT
+
+
+def test_another_topic_cannot_pass_as_the_next_segment(entries):
+    by_id(entries, "CK1").update(state="已登記，還沒有結果", segments=None)
+    topic = {**ck1_next(), "mechanism": "買進前 120 日動能大的"}
+    assert judge(topic, entries)[0] == ti.REPEAT
+
+
+def test_a_mechanism_nobody_can_read_is_no_next_segment(entries):
+    by_id(entries, "CK1").update(state="已登記，還沒有結果", segments=None)
+    topic = {**ck1_next(), "mechanism": "董事會星期幾開會"}
+    code, lines = judge(topic, entries)
+    assert not any("放行，同一個假設的下一段" in x for x in lines)
+    assert any("讀不出新題的機制" in x for x in lines)
+    assert code == ti.REPEAT
+
+
+WORDS = {  # what the original is about, in words the lexicon does not have
+    "CK1": "前一年送件上市的新品多的公司先買",
+    "資料 #1862：財報的兌換損益（季，累計）": "進口成本占比高的公司，在本國貨幣走強時先買",
+}
+
+
+def named(id_, **claim):
+    return {**CASES["新題"]["topic"], "mechanism": WORDS[id_], **claim}
+
+
+def test_an_original_the_topic_names_is_a_repeat_in_any_words(entries):
+    fx = "資料 #1862：財報的兌換損益（季，累計）"
+    assert not ti.matches(named("CK1"), entries, LEXICON)
+    assert not ti.matches(named(fx), entries, LEXICON)
+    segment = {"continues": {"id": "CK1", "segment": "驗證段"}}
+    code, lines = judge(named("CK1", **segment), entries)
+    assert code == ti.REPEAT and "#1830" in "\n".join(lines)
+    assert judge(named("CK1", **segment, decision=DECISION), entries)[0] == ti.NEW
+    share = "探索段每季最低有值比例（%）"
+    claim = {"id": fx, "n": 1, "measured": {share: 39.6}, "evidence": "#1862"}
+    code, lines = judge(named(fx, reopen=[claim]), entries)
+    assert code == ti.REPEAT and any("要 ≥ 50，你給 39.6" in x for x in lines)
+    claim = {**claim, "measured": {share: 55}, "evidence": "#9002"}
+    assert judge(named(fx, reopen=[claim]), entries)[0] == ti.NEW
+
+
+def test_a_named_original_is_not_explained_away(entries):
+    """A 疑似 the topic itself claims to reopen is no longer for not_same to clear."""
+    study = explained(CASES["1875 診斷"]["topic"], entries)
+    study["reopen"] = [{"id": "X1", "n": 1, "evidence": "#9002"}]
+    assert judge(study, entries)[0] == ti.REPEAT
+
+
+@pytest.mark.parametrize(
+    "claim",
+    [
+        {"continues": {"id": "CK9", "segment": "探索段"}},
+        {"reopen": [{"id": "CK9", "n": 1, "evidence": "#9002"}]},
+    ],
+    ids=["continues", "reopen"],
+)
+def test_an_original_the_index_does_not_have_is_not_judged(entries, claim):
+    code, lines = judge(named("CK1", **claim), entries)
+    assert code == ti.UNJUDGED and "CK9" in lines[0]
+
+
+def test_a_decision_counts_next_to_a_claim_with_no_condition_to_claim(entries):
+    topic = CASES["1830 調參"]["topic"]
+    topic = {**topic, "reopen": [{"id": "CK1", "n": 1, "evidence": "#9002"}]}
+    assert judge(topic, entries)[0] == ti.REPEAT
+    assert judge({**topic, "decision": DECISION}, entries)[0] == ti.NEW
+
+
+@pytest.mark.parametrize(
+    ("id_", "seen"),
+    [
+        ("AK1", (1139, 1157)),
+        ("AU2", (1295, 1304)),
+        ("AQ3", (1266, 1304)),
+        ("AB3", (1290, 1296)),
+    ],
+)
+def test_evidence_a_later_round_already_looked_at_does_not_count_again(id_, seen):
+    original = {"reopen": ti.load(ti.NOTES)["reopen"][id_]["conditions"], "issues": []}
+    for n in seen:
+        ok, why = ti.reopened({"id": id_, "n": 1, "evidence": f"#{n}"}, original)
+        assert not ok and "檢查過" in why, n
+    assert ti.reopened({"id": id_, "n": 1, "evidence": "#9002"}, original)[0]
+
+
+def test_a_tool_repeats_an_earlier_tool(entries):
+    row = {**by_id(entries, "#1314 第 129 項"), "data": "工具"}
+    row.update(id="#1314 第 900 項", mechanism="簡單動能的比較基準", issues=[9000])
+    topic = CASES["1875 診斷"]["topic"]
+    assert judge(topic, [*entries, row])[0] == ti.REPEAT
+    assert judge(topic, entries)[0] == ti.SUSPECT
+
+
+def test_an_unknown_mechanism_the_documents_mention_is_not_waved_through(entries):
+    topic = CASES["新題"]["topic"]
+    code, lines = judge(topic, entries, ["「星期」1 處：docs/spec/evidence.md:9"])
+    assert code == ti.SUSPECT and any("evidence.md:9" in x for x in lines)
+
+
+def test_a_mention_in_the_documents_counts_next_to_other_suspects(entries):
+    study = explained(CASES["1875 診斷"]["topic"], entries)
+    hits = ["「動能」1 處：docs/spec/evidence.md:9"]
+    assert judge(study, entries, hits)[0] == ti.SUSPECT
+    study["not_same"].append({"id": "文件", "why": "測試：講的是別的事"})
+    assert judge(study, entries, hits)[0] == ti.NEW
+
+
+def test_the_documents_are_searched_for_every_keyword(small):
+    found = ti.mentions(["漂流瓶", "絕不會出現的詞彙"], small)
+    assert ["漂流瓶" in x for x in found] == [True, True]
+    assert "docs/spec/evidence.md:" in found[0] and "DATA_SOURCES.md:" in found[1]
+
+
+def test_too_little_to_judge_is_not_a_pass(entries):
+    topic = CASES["新題"]["topic"]
+    for name in ("title", "mechanism", "data", "keywords", "kind"):
+        short = {k: v for k, v in topic.items() if k != name}
+        assert judge(short, entries)[0] == ti.UNJUDGED, name
+    assert judge([], entries)[0] == ti.UNJUDGED
+
+
+@pytest.mark.parametrize(
+    "wrong",
+    [
+        {"literature": "Hsu (2022)"},
+        {"literature": [2022]},
+        {"keywords": "商標"},
+        {"keywords": ["商標", 5]},
+        {"row": "131"},
+        {"params": 5},
+        {"continues": "CK1"},
+        {"continues": {"id": "CK1"}},
+        {"continues": {"id": "CK1", "segment": "下一段"}},
+        {"reopen": {"id": "CK1"}},
+        {"reopen": [{"id": "CK1", "n": "1"}]},
+        {"reopen": [{"id": "CK1", "n": 1, "measured": None}]},
+        {"not_same": ["CK1"]},
+        {"not_same": [{"id": "CK1", "why": 1}]},
+        {"decision": 1},
+        {"kind": ["假設"]},
+        {"literatures": ["Hsu (2022)"]},
+    ],
+    ids=str,
+)
+def test_a_field_of_the_wrong_type_is_not_judged(entries, wrong):
+    topic = {**CASES["新題"]["topic"], **wrong}
+    assert judge(topic, entries)[0] == ti.UNJUDGED
+
+
+def test_the_command_never_leaves_with_repeat_when_it_could_not_judge(
+    tmp_path, capsys, monkeypatch
+):
+    good = tmp_path / "good.json"
+    good.write_text(json.dumps(CASES["新題"]["topic"]), encoding="utf-8")
+    (tmp_path / "bad.json").write_text("{", encoding="utf-8")
+    (tmp_path / "bytes.json").write_bytes(b"\xff\xfe\x00")
+    (tmp_path / "list.json").write_text("[]", encoding="utf-8")
+    for name in ("none.json", "bad.json", "bytes.json", "list.json", "."):
+        assert ti.main(["check", str(tmp_path / name), "--offline"]) == ti.UNJUDGED, (
+            name
+        )
+    for name in ("none.json", "bad.json", "list.json"):
+        asked = ["check", str(good), "--input", str(tmp_path / name)]
+        assert ti.main(asked) == ti.UNJUDGED, name
+    monkeypatch.setattr(ti, "load", lambda *a: 1 / 0)
+    assert ti.main(["check", str(good), "--offline"]) == ti.UNJUDGED
+    assert "ZeroDivisionError" in capsys.readouterr().err
+
+
+OTHER = {**CASES["新題"]["topic"], "mechanism": "董事會星期幾開會"}
+
+
+@pytest.mark.parametrize(
+    ("paper", "original"),
+    [
+        ("Hsu et al. (2022)", "ZZ1"),
+        ("Tuzel 2010", "ZZ2"),
+        ("Lazy (1999)", "第 99 輪 B"),
+    ],
+)
+def test_the_paper_of_an_original_is_a_suspect(small, paper, original):
+    """A registered hypothesis has its papers in the text of its round, not in the table."""
+    code, lines = judge({**OTHER, "literature": [paper]}, ti.build(small))
+    assert code == ti.SUSPECT
+    assert original in "\n".join(lines) and "同一篇文獻" in "\n".join(lines)
+
+
+def test_a_paper_of_another_topic_is_not_put_on_a_hypothesis(small):
+    built = {e["id"]: e for e in ti.build(small)}
+    assert built["ZZ1"]["papers"] == ["Hsu 2022"]
+    assert built["ZZ2"]["papers"] == ["Tuzel 2010"]
+
+
+def test_a_paper_that_cannot_be_read_is_not_judged(entries):
+    code, lines = judge({**OTHER, "literature": ["Hsu (2022)", "hsu 2022"]}, entries)
+    assert code == ti.UNJUDGED and "讀得出作者與年" in lines[0]
+
+
+def test_the_closest_original_is_printed_first(entries):
+    _, lines = judge(CASES["1875 診斷"]["topic"], entries)
+    assert lines[0].startswith(("疑似：X1", "疑似：X2"))
+
+
+# --- next -------------------------------------------------------------------------------
+
+
+def round_(n, state="沒有通過（探索段）", **more):
+    known = {"id": f"ZY{n}", "kind": ti.HYPOTHESIS, "round": n, "state": state}
+    return ti.entry(**{**known, **more})
+
+
+BARREN = [round_(96, "通過 → H9"), round_(97), round_(98, "前瞻觀察")]
+WAITING = round_(99, "已登記，還沒有結果", id="ZZ1")
+
+
+def next_step(name, entries=BARREN):
+    doc = json.loads((FIXTURES / f"next_{name}.json").read_text(encoding="utf-8"))
+    code, lines = ti.next_step(doc, list(entries))
+    return code, "\n".join(lines)
+
+
+def test_no_candidate_prints_the_five_places_in_order_and_the_stop():
+    code, text = next_step("exhausted")
+    assert code == 0 and "停手提示：第 97、98 輪" in text
+    at = [text.index(place) for place in ti.PLACES]
+    assert at == sorted(at) and len(at) == 5
+
+
+def test_a_product_issue_goes_first():
+    code, text = next_step("product")
+    assert code == ti.YIELD and "#2002" in text
+    assert "#1875" not in text and "#2001" not in text  # research; still waiting
+
+
+def test_two_open_research_issues_stop_it():
+    code, text = next_step("full")
+    assert code == ti.FULL and "#1874" in text and "第 135 項" not in text
+
+
+def test_two_barren_rounds_hold_back_a_new_round_but_not_data():
+    code, text = next_step("candidates")
+    assert code == ti.STOP
+    assert "被停手提示擋住：第 134 項" in text
+    assert "不受停手限制的下一項：第 135 項" in text
+
+
+def test_a_round_that_passed_lifts_the_stop():
+    code, text = next_step("candidates", [*BARREN, round_(99, "通過 → H10")])
+    assert code == 0 and "停手" not in text and "下一項：第 134 項" in text
+
+
+@pytest.mark.parametrize(
+    "registered",
+    [
+        WAITING,
+        {**WAITING, "state": "登記", "segments": {"exploration": "探索通過"}},
+    ],
+    ids=["no result yet", "exploration passed"],
+)
+def test_the_stop_does_not_hold_back_a_round_already_registered(registered):
+    """The new round before it only compares itself with ZZ1, and stays held back."""
+    code, text = next_step("ongoing", [*BARREN, registered])
+    assert code == ti.STOP and "被停手提示擋住：第 134 項" in text
+    assert "不受停手限制的下一項：第 136 項" in text
+
+
+def test_a_registered_round_that_failed_is_held_back_again():
+    _, text = next_step("ongoing", [*BARREN, {**WAITING, **round_(99, id="ZZ1")}])
+    assert "不受停手限制的下一項：第 135 項" in text
+
+
+@pytest.mark.parametrize("item", ["第九十九輪的探索段", "ZZ1 的探索段", "第 99 輪 ZZ1"])
+def test_the_ways_a_row_names_a_registered_round(item):
+    assert ti.ongoing({"item": item}, [WAITING])
+    assert not ti.ongoing({"item": f"新一輪：對照{item}"}, [WAITING])
+
+
+def test_one_barren_round_is_not_two_and_a_waiting_round_does_not_count():
+    done = [round_(1, "通過 → H2"), round_(2, "前瞻觀察")]
+    assert ti.barren([*done, round_(3, "已登記，還沒有結果")]) == [2]
+    assert ti.barren([*done, round_(3, "不登記", kind=ti.CANDIDATE)]) == [3, 2]
+
+
+def test_a_partial_answer_is_not_judged(entries):
+    doc = json.loads((FIXTURES / "next_exhausted.json").read_text(encoding="utf-8"))
+    with pytest.raises(ti.SourceError):
+        ti.next_step({**doc, "errors": [{}]}, entries)
+
+
+# --- the index --------------------------------------------------------------------------
+
+EVIDENCE = """# 研究
+### 狀態紀錄
+
+| 代號 | 輪 | 狀態 | 日期 | 對母體 t（探索／驗證） | 報告 |
+| --- | --- | --- | --- | --- | --- |
+| ZZ1 | 99 | 沒有通過（探索段） | 2027-01-02 | 0.10 | [#9010](https://x/9010) |
+
+### 第九十九輪：ZZ1、ZZ2
+
+- 加入本段的 PR（#9001）合併那天是登記日。
+- ZZ1 照 Hsu, Li & Tseng (2022) 的做法。
+- ZZ2：Tuzel (2010)。
+- **ZZ3 不登記**（買進商標變多的，Solo 2001）：同一張表。
+- **B 不登記**（商標件數的分母用季底市值，Lazy 1999）：離原文較遠。
+- 提問時另外考慮過、沒列的：
+  - 漂流瓶（Other 1988），和 ZZ1 不同。
+
+| 代號 | 方向 | 定義 | N／K | 需要的資料 | 起日 |
+| --- | --- | --- | --- | --- | --- |
+| ZZ1 | 事件 | 新註冊商標多的（見下） | 20／20 | 日線 | 2014-06-30 |
+| ZZ2 | 事件 | 不動產占比高的 | 20／20 | 日線 | 2014-06-30 |
+
+**考慮過、不登記的**（不計入累計）
+- **ZZ4**（專利的類別數，Late 1977）：多一個選擇。
+- ZZ1 每月換倉、近 12 個月：有前視。
+- 第 4、5 個：寫不出不同的機制，不湊數。
+
+- 這一條不在清單裡。
+
+## 之後
+"""
+SOURCES = """# 來源
+### 評估過暫不收的來源
+
+[#9020](https://x/9020) 評估過：
+
+| 資料 | 端點 | 為什麼暫不收 |
+| --- | --- | --- |
+| 漂流瓶的月數列 | 某處 | 停更 |
+
+到達的時間：
+
+| 資料 | 17:30 | 21:12 |
+| --- | --- | --- |
+| 三大法人 | 有 | 沒有量 |
+
+### 評估過沒有免費來源的資料
+
+[#9021](https://x/9021) 查過：
+
+- **海報的張數**：查無。
+
+## 之後
+"""
+SMALL = {
+    ti.EVIDENCE: EVIDENCE,
+    ti.SOURCES: SOURCES,
+    "docs/ops/RESEARCH_DB.md": "",
+    f"tools/research/{ti.NOTES}": '{"entries": [], "mechanism": {}, "reopen": {}}',
+    f"tools/research/{ti.LEDGER}": '{"entries": []}',
+}
+STAMP = {"created": "2027-01-01T00:00:00Z", "closed": "2027-01-01T02:30:00Z"}
+
+
+def listed_row(n, item, issues, state="完成", conclusion=None):
+    return {
+        "row": n,
+        "item": item,
+        "type": "新一輪",
+        "basis": "",
+        "state": state,
+        "issues": issues,
+        "conclusion": conclusion,
+    }
+
+
+@pytest.fixture
+def small(tmp_path):
+    rows = [
+        listed_row(1, "第九十九輪 ZZ1 的探索段", [9010]),
+        listed_row(2, "另一題（登記時寫明和 ZZ1 的相關）", [9011]),
+        listed_row(3, "還沒開的題目", [], state="候選"),
+    ]
+    github = {"rows": rows, "issues": {"9001": STAMP, "9010": STAMP, "9011": STAMP}}
+    files = {
+        **SMALL,
+        f"tools/research/{ti.GITHUB}": json.dumps(github, ensure_ascii=False),
+        f"tools/research/{ti.LEXICON}": json.dumps(LEXICON, ensure_ascii=False),
+    }
+    for name, text in files.items():
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_text(text, encoding="utf-8")
+    (tmp_path / "tools/research" / ti.INDEX).write_text(
+        ti.dump(ti.build(tmp_path)), encoding="utf-8"
+    )
+    return tmp_path
+
+
+def edit(root, name, old, new):
+    path = root / name
+    text = path.read_text(encoding="utf-8")
+    assert old in text
+    path.write_text(text.replace(old, new, 1), encoding="utf-8")
+
+
+def errors_after(root, name, old, new):
+    edit(root, name, old, new)
+    return "\n".join(ti.index_errors(root))
+
+
+def test_the_index_just_built_is_current(small):
+    assert ti.index_errors(small) == []
+
+
+def test_every_form_of_a_refused_topic_is_read(small):
+    built = {e["id"]: e for e in ti.build(small) if e["kind"] == ti.CANDIDATE}
+    assert list(built) == ["ZZ3", "第 99 輪 B", "ZZ4", "第 99 輪考慮過 2"]
+    # said by the hypothesis it is a variant of
+    assert "商標" in ti.concepts(built["第 99 輪考慮過 2"]["mechanism"], LEXICON)
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "- **ZZ3 之二 不登記**：理由。",
+        "- **ZZ5～ZZ7 不登記**（三個）：理由。",
+        "ZZ5 不登記：理由。",
+        "- **ZZ5** 這一輪不登記：理由。",
+    ],
+)
+def test_a_refused_topic_in_a_form_nobody_reads_fails(small, line):
+    after = "- 提問時另外考慮過"
+    errors = errors_after(small, ti.EVIDENCE, after, f"{line}\n{after}")
+    assert "第 99 輪有讀不出來的不登記" in errors
+
+
+def test_a_list_of_refused_topics_with_no_item_to_read_fails(small):
+    old = "**考慮過、不登記的**（不計入累計）\n"
+    errors = errors_after(small, ti.EVIDENCE, old, f"{old}\n1. 專利：理由。\n\n")
+    assert "第 99 輪有讀不出來的不登記" in errors
+
+
+def test_a_list_headed_refused_alone_is_read_too(small):
+    old = "**考慮過、不登記的**（不計入累計）"
+    assert errors_after(small, ti.EVIDENCE, old, "**不登記的**") == ""
+
+
+def test_a_code_read_twice_says_how_to_write_it(small):
+    new = "- **ZZ4**（專利的類別數）：再提一次。\n- ZZ1 每月換倉"
+    errors = errors_after(small, ti.EVIDENCE, "- ZZ1 每月換倉", new)
+    assert "ZZ4 重複" in errors and "同 ZZ4：" in errors
+
+
+def test_a_topic_the_index_lacks_fails(small):
+    new = "- **ZZ6 不登記**（買進商標多的）：同一個機制。\n- **B 不登記**"
+    assert "ZZ6" in errors_after(small, ti.EVIDENCE, "- **B 不登記**", new)
+
+
+def test_a_new_round_the_index_lacks_fails(small):
+    new = "### 第一輪：ZY1\n\n| 代號 | 方向 | 定義 |\n| --- | --- | --- |\n"
+    new += "| ZY1 | 事件 | 買進商標多的 |\n\n## 之後"
+    assert "ZY1" in errors_after(small, ti.EVIDENCE, "## 之後", new)
+    built = {e["id"]: e for e in ti.build(small)}
+    assert built["ZY1"]["state"] == "已登記，還沒有結果"
+
+
+def test_a_round_nobody_can_read_or_a_mechanism_without_words_fails(small):
+    new = "### 第一輪：沒有登記\n\n文字。\n\n## 之後"
+    assert "第 1 輪沒有一筆讀得出來" in errors_after(small, ti.EVIDENCE, "## 之後", new)
+    errors = errors_after(small, ti.EVIDENCE, "新註冊商標多的", "某物多的")
+    assert "ZZ1（第 99 輪）讀不出機制" in errors
+
+
+def test_a_changed_status_or_a_new_data_verdict_fails(small):
+    errors = errors_after(small, ti.EVIDENCE, "| 沒有通過（探索段） |", "| 通過 → H3 |")
+    assert "ZZ1" in errors
+    new = "- **某資料**：查無。\n- **海報"
+    assert "某資料" in errors_after(small, ti.SOURCES, "- **海報", new)
+
+
+def test_a_table_of_something_else_is_no_verdict(small):
+    data = [e for e in ti.build(small) if e["kind"] == ti.DATA]
+    assert [e["mechanism"] for e in data] == ["漂流瓶的月數列", "海報的張數"]
+    assert [e["conclusion"] for e in data] == ["停更", "查無。"]
+
+
+def test_a_written_reopening_condition_must_be_in_the_notes(small):
+    new = "- **重開的條件**：有新資料。\n- **B 不登記**"
+    errors = errors_after(small, ti.EVIDENCE, "- **B 不登記**", new)
+    assert "第 99 輪寫了重開的條件" in errors
+
+
+def test_an_absent_value_is_null(small):
+    built = {e["id"]: e for e in ti.build(small)}
+    assert built["ZZ1"]["reopen"] is None and built["ZZ1"]["no_reopen"] is None
+    waiting = built["#1314 第 3 項"]
+    assert waiting["hours"] is None and waiting["date"] is None
+
+
+def test_a_row_that_only_compares_itself_is_not_the_original(small):
+    built = {e["id"]: e for e in ti.build(small)}
+    assert built["ZZ1"]["issues"] == [9001, 9010] and built["ZZ1"]["hours"] == 5.0
+
+
+@pytest.mark.parametrize(
+    "row", ["| 7 | 少一欄 | 新一輪 | 候選 |", "|8| 多 | 一 | 欄 | 的 | 列 |"]
+)
+def test_a_row_of_the_wrong_shape_is_named(row):
+    good = "| 1 | 題目 | 新一輪 | 依據 | 候選 |\n"
+    with pytest.raises(ti.SourceError, match=f"第 {row.strip('| ')[0]} 項"):
+        ti.list_rows(good + row)
+
+
+def test_a_live_row_the_snapshot_lacks_is_compared_and_reported(entries):
+    body = "| 900 | 新一輪：依漂流瓶數選股 | 新一輪 | 測試 | 候選 |\n"
+    live = ti.list_rows(body)
+    merged, stale = ti.with_live_rows(entries, live)
+    assert stale == [900]
+    assert [e["id"] for e in merged if e["kind"] == ti.ROW] == ["#1314 第 900 項"]
+
+
+def test_a_week_counts_an_issue_once():
+    stamp = {"created": "2026-12-20T14:00:00Z", "closed": "2026-12-20T16:30:00Z"}
+    row = {"type": "工具", "conclusion": None}
+    snapshot = {
+        "rows": [{**row, "issues": [5]}, {**row, "issues": [5, 6]}],
+        "issues": {"5": stamp, "6": {**stamp, "closed": None}},
+    }
+    # 16:30 UTC on Sunday is Monday in Taipei, the next ISO week
+    assert ti.weeks(snapshot) == ["2026-W52：1 張，開單到關單（含等待）共 2.5 小時"]
+
+
+def test_the_replay_compares_a_topic_with_earlier_ones_only(entries, monkeypatch):
+    monkeypatch.syspath_prepend(str(ROOT / "tools/research"))
+    import topic_replay
+
+    results = {r["id"]: r for r in topic_replay.replay(entries, LEXICON)}
+    assert "X1" not in results  # round 1 has nothing before it
+    assert (
+        results["BZ3"]["verdict"] == "重複" and "CC3" not in results["BZ3"]["closest"]
+    )
+    table = topic_replay.table(list(results.values()))
+    assert any(x.startswith("| 當時登記的 |") for x in table)

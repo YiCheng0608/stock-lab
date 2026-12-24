@@ -1,0 +1,12 @@
+{
+"1830 改名": {"exit": 1, "original": "CK1", "topic": {"kind": "假設", "data": "品牌註冊公報", "keywords": ["zzq-one", "zzq-two"], "title": "新品上市力", "mechanism": "前一年品牌註冊件數多的公司先買"}},
+"1830 調參": {"exit": 1, "original": "CK1", "topic": {"kind": "假設", "data": "日線", "keywords": ["zzq-one", "zzq-two"], "title": "CK2", "mechanism": "前一年新註冊的商標件數除以總資產，大者先", "params": "每月換倉、不除總資產、至少 3 件"}},
+"1852 沒有新證據": {"exit": 1, "original": "CM1～CM6", "topic": {"kind": "假設", "data": "日線", "keywords": ["zzq-one", "zzq-two"], "title": "大盤好才進場", "mechanism": "指數條件加在突破與拉回的進場訊號"}},
+"1852 證據不足": {"exit": 1, "original": "CM1～CM6", "topic": {"kind": "假設", "data": "日線", "keywords": ["zzq-one", "zzq-two"], "title": "第 2 版判定下重看指數條件", "mechanism": "指數條件加在突破與拉回的進場訊號", "reopen": [{"id": "CM1～CM6", "n": 2, "evidence": "https://github.com/YiCheng0608/stock-lab/issues/1839"}]}},
+"1852 符合重開": {"exit": 0, "original": "CM1～CM6", "topic": {"kind": "假設", "data": "日線", "keywords": ["zzq-one", "zzq-two"], "title": "新的 t 算法下重看指數條件", "mechanism": "指數條件加在突破與拉回的進場訊號", "reopen": [{"id": "CM1～CM6", "n": 2, "evidence": "https://github.com/YiCheng0608/stock-lab/issues/9001#issuecomment-1"}]}},
+"1862 證據不足": {"exit": 1, "original": "資料 #1862：財報的兌換損益（季，累計）", "topic": {"kind": "假設", "data": "日線", "keywords": ["zzq-one", "zzq-two"], "title": "台幣受惠股", "mechanism": "公司層級的匯率曝險：台幣升貶對誰有利，受惠的先買", "reopen": [{"id": "資料 #1862：財報的兌換損益（季，累計）", "n": 1, "measured": {"探索段每季最低有值比例（%）": 39.6}, "evidence": "#9002"}]}},
+"1862 符合重開": {"exit": 0, "original": "資料 #1862：財報的兌換損益（季，累計）", "topic": {"kind": "假設", "data": "日線", "keywords": ["zzq-one", "zzq-two"], "title": "台幣受惠股", "mechanism": "公司層級的匯率曝險：台幣升貶對誰有利，受惠的先買", "reopen": [{"id": "資料 #1862：財報的兌換損益（季，累計）", "n": 1, "measured": {"探索段每季最低有值比例（%）": 55}, "evidence": "#9002"}]}},
+"新題": {"exit": 0, "original": null, "topic": {"kind": "假設", "data": "董事會日期", "keywords": ["zzq-one", "zzq-two"], "title": "董事會星期幾", "mechanism": "董事會排在星期幾開會"}},
+"1875 診斷": {"exit": 3, "original": "X1", "topic": {"kind": "診斷", "data": "日線", "keywords": ["zzq-one", "zzq-two"], "title": "個股的簡單基準", "mechanism": "一個事先寫死的簡單動能，和現行名單、同池等權、加權指數放同一張表，只列不判", "row": 131}},
+"1875 改成登記假設": {"exit": 1, "original": "X1", "topic": {"kind": "假設", "data": "日線", "keywords": ["zzq-one", "zzq-two"], "title": "個股的簡單基準", "mechanism": "一個事先寫死的簡單動能，和現行名單、同池等權、加權指數放同一張表，只列不判", "row": 131}}
+}
