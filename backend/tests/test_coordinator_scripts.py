@@ -993,6 +993,7 @@ def test_dispatch_help_shows_the_line_it_sends(dispatch: Harness) -> None:
     assert _notice("<path>") in help_text.stdout
     assert "additionalDirectories" in help_text.stdout
     assert "30000" not in help_text.stdout
+    assert "docs/ops/WORKFLOW_REFERENCE.md 派工" in help_text.stdout  # exit 5 (#1860)
     workflow = (ROOT / "docs" / "WORKFLOW.md").read_text(encoding="utf-8")
     reference = (ROOT / "docs/ops/WORKFLOW_REFERENCE.md").read_text(encoding="utf-8")
     assert _notice("<path>") in reference
@@ -1055,6 +1056,19 @@ def _assert_not_sent(dispatch: Harness, result: subprocess.CompletedProcess) -> 
     return line
 
 
+def _assert_points_at_sending_by_hand(error: str) -> None:
+    """#1860 AC-2: the message names 派工 of the reference, which has the command that sends
+    the line; each document it names comes with a section, and both exist."""
+    named = re.findall(r"(docs/[\w/]+\.md)(?:「([^」]+)」)?", error)
+    assert ("docs/ops/WORKFLOW_REFERENCE.md", "派工") in named, error
+    sections = {}
+    for path, heading in named:
+        text = (ROOT / path).read_text(encoding="utf-8")
+        assert heading and f"\n## {heading}\n" in text, f"{path} has no 「{heading}」"
+        sections[heading] = text.split(f"\n## {heading}\n")[1].split("\n## ")[0]
+    assert "\norca terminal send --terminal <handle>" in sections["派工"]
+
+
 @pytest.mark.parametrize(
     "screen, kind",
     [(TRUST_MENU, "信任框"), (PERMISSION_MENU, "確認框")],
@@ -1081,6 +1095,7 @@ def test_dispatch_stops_at_a_menu_without_sending(
         assert (
             "Do you want to proceed?" in line["error"] and "3 不允許" in line["error"]
         )
+    _assert_points_at_sending_by_hand(line["error"])
 
 
 @pytest.mark.parametrize(
@@ -1147,6 +1162,7 @@ def test_dispatch_stops_when_orca_refuses_the_send_at_a_menu(
     assert result.returncode == 5, result.stdout + result.stderr
     line = _json_line(result)
     assert line["sent"] is False and "agent_prompt_blocked" in line["error"]
+    _assert_points_at_sending_by_hand(line["error"])
     assert not [c for c in dispatch.calls("gh") if "updateProjectV2" in c]
 
 

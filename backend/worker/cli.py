@@ -1571,6 +1571,18 @@ def main() -> None:
     patent_map_parser.add_argument(
         "--out", help="對照表的路徑（預設 DIR/name_map.json）"
     )
+    patent_map_parser.add_argument(
+        "--heads-out",
+        help="只讀整包，把每份申報的抬頭與附註候選存成這個檔（.jsonl.gz），不產生對照表",
+    )
+    patent_map_parser.add_argument(
+        "--part", help="配 --heads-out：k/n，只讀第 k 份（例 1/2，可和 2/2 同時跑）"
+    )
+    patent_map_parser.add_argument(
+        "--heads",
+        action="append",
+        help="由 --heads-out 的檔產生對照表，不讀整包（分幾份就給幾次）",
+    )
     patent_apply_parser = patent_subparsers.add_parser(
         "apply",
         help="讀已存的 raw 寫 patent_grants（0 個請求）：已寫的期 unchanged，可得日"
@@ -1712,7 +1724,18 @@ def main() -> None:
         "中斷的重跑從頭寫；只在研究 DB 跑、持有維護模式",
     )
     us_apply_parser.add_argument(
-        "--replace", action="store_true", help="清掉四張表重寫（換了對照表時）"
+        "--replace", action="store_true", help="清掉四張表重寫（要有 zip）"
+    )
+    us_apply_parser.add_argument(
+        "--rematch",
+        action="store_true",
+        help="已寫的權利人列依 us_name_map.json 重對公司（換了對照表時；不讀 zip、"
+        "0 個請求，列數不變）",
+    )
+    us_apply_parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="配 --rematch：只印會變動的列數，不寫",
     )
     us_drop_parser = us_patents_subparsers.add_parser(
         "drop-zips",
@@ -2998,7 +3021,13 @@ def _run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> N
             args.dir, manual=args.manual, chinese=args.chinese_map, db_path=DB_PATH
         )
     elif args.command == "us-patents" and args.us_patents_command == "apply":
-        result = run_us_patents_apply(args.dir, replace=args.replace, db_path=DB_PATH)
+        result = run_us_patents_apply(
+            args.dir,
+            replace=args.replace,
+            rematch_only=args.rematch,
+            dry_run=args.dry_run,
+            db_path=DB_PATH,
+        )
     elif args.command == "us-patents" and args.us_patents_command == "drop-zips":
         result = run_us_patents_drop_zips(args.dir, db_path=DB_PATH)
     elif args.command == "patent-gazette" and args.patent_gazette_command == "fetch":
@@ -3013,7 +3042,13 @@ def _run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> N
         )
     elif args.command == "patent-gazette" and args.patent_gazette_command == "name-map":
         result = run_patent_name_map(
-            args.dir, manual=args.manual, out=args.out, db_path=DB_PATH
+            args.dir,
+            manual=args.manual,
+            out=args.out,
+            heads=args.heads,
+            heads_out=args.heads_out,
+            part=args.part,
+            db_path=DB_PATH,
         )
     elif (
         args.command == "commodity-prices"

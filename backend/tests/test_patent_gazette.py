@@ -7,6 +7,7 @@ in this file.  The expected values are counted by hand from ``issue_xml``.
 
 from __future__ import annotations
 
+import gzip
 import hashlib
 import io
 import json
@@ -1088,6 +1089,383 @@ def test_filing_name_reads_the_auditors_addressee():
     assert pg.filing_name(twice) == "甲乙銀行股份有限公司"
 
 
+# #1851: a note's abbreviation of a subsidiary, twice more in the text.
+SUBSIDIARY_NOTE = (
+    "<p>(二)子公司甲子電子(杭州)有限公司(以下簡稱甲子杭州)設立於杭州</p>"
+    "<p>甲子電子(杭州)有限公司</p><p>甲子電子(杭州)有限公司</p>"
+)
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        # An English addressee and an English 本公司: no Chinese name, never the
+        # subsidiary's.
+        ("<p>ALPHA CORP. 公鑒：</p><p>ALPHA CORP.(以下簡稱本公司)</p>", None),
+        # The English or the former name, or 及子公司, between name and 公鑒.
+        (
+            "<p>會計師查核報告 甲母股份有限公司（ALPHA CO., LTD.） 公鑒：</p>",
+            "甲母股份有限公司",
+        ),
+        (
+            "<p>甲母股份有限公司（原名：乙母股份有限公司）及子公司 公鑒：</p>",
+            "甲母股份有限公司",
+        ),
+        ("<p>甲母股份有限公司 董事會及股東 公鑒：</p>", "甲母股份有限公司"),
+        # The note's number "(一)" is no part of the name.
+        (
+            "<p>會計師查核報告甲母股份有限公司 公鑒：</p>"
+            "<p>(一)甲母股份有限公司(以下簡稱本公司)</p>",
+            "甲母股份有限公司",
+        ),
+        # The end of the name is a subsidiary's name, seen more often.
+        (
+            "<p>會計師查核報告開曼東甲股份有限公司 公鑒：</p>"
+            "<p>開曼東甲股份有限公司(以下簡稱「本公司」)</p>"
+            "<p>東甲股份有限公司</p><p>東甲股份有限公司</p>"
+            "<p>東甲股份有限公司</p><p>東甲股份有限公司</p>",
+            "開曼東甲股份有限公司",
+        ),
+        # No addressee: the company the notes call 本公司.
+        ("<p>(一)甲母股份有限公司(以下稱「本公司」)於</p>", "甲母股份有限公司"),
+        (
+            "<p>甲母股份有限公司(ALPHA CO., LTD.,以下簡稱為本公司)於</p>",
+            "甲母股份有限公司",
+        ),
+        (
+            "<p>甲母股份有限公司(原名:乙母股份有限公司,以下簡稱本公司)</p>",
+            "甲母股份有限公司",
+        ),
+        (
+            "<p>甲母股份有限公司,原名乙母股份有限公司,(以下稱「本公司」)</p>",
+            "甲母股份有限公司",
+        ),
+        (
+            "<p>一○八年經股東會決議更名為甲母股份有限公司(以下稱「本公司」)</p>",
+            "甲母股份有限公司",
+        ),
+        # Neither: the report opens with the company's balance sheet; its word
+        # goes before the notes', where a former name may still stand.
+        (
+            "<p>甲母股份有限公司及子公司民國一○三年六月三十日之合併資產負債表</p>"
+            "<p>甲舊股份有限公司(以下簡稱本公司)</p>",
+            "甲母股份有限公司",
+        ),
+        (
+            "<p>甲母股份有限公司 公鑑：甲母股份有限公司及其子公司"
+            "民國104年3月31日之合併資產負債表</p>",
+            "甲母股份有限公司",
+        ),
+        # The number of the report ends in letters.
+        (
+            "<p>核閱報告書NO.00111021CA甲母股份有限公司董事會公鑒：</p>"
+            "<p>甲母股份有限公司</p><p>甲母股份有限公司</p>",
+            "甲母股份有限公司",
+        ),
+        # A character of the name lost: what is left is no name.
+        ("<p>甲?科技股份有限公司 公鑒：</p>", None),
+        # Only the subsidiaries are named.
+        ("<p>本公司及子公司(以下簡稱本集團)</p>", None),
+    ],
+)
+def test_a_subsidiary_in_the_notes_is_never_the_company(text, expected):
+    assert pg.filing_name(text + SUBSIDIARY_NOTE) == expected
+
+
+def test_build_name_map_keeps_subsidiaries_out_and_former_names_in(factory, tmp_path):
+    """#1851: four companies through the whole map: a -KY whose filings name only
+    subsidiaries, one turned into a holding company whose old name went to a
+    subsidiary, one renamed, and one whose addressee has its English name."""
+
+    def report(name: str) -> str:
+        return f"<p>會計師查核報告 {name} 公鑒：</p>{SUBSIDIARY_NOTE}"
+
+    member = "tifrs-fr1-m1-ci-cr-{}-{}.html".format
+    with factory() as db:
+        first = instrument(db, "1111")
+        second = instrument(db, "2222")
+        instrument(db, "3333")
+        instrument(db, "4444", status="delisted")
+        _capture(
+            db,
+            sources.TWSE_LISTED_ENDPOINT,
+            [
+                {"公司代號": "1111", "公司名稱": "開曼甲母股份有限公司"},
+                {"公司代號": "2222", "公司名稱": "乙實業控股股份有限公司"},
+                {"公司代號": "3333", "公司名稱": "丙新名股份有限公司"},
+            ],
+        )
+        _capture(db, sources.TPEX_LISTED_ENDPOINT, [])
+        _archive(
+            db,
+            tmp_path,
+            {
+                member("1111", "2015Q4"): report("ALPHA CORP."),
+                member("1111", "2018Q4"): report("ALPHA CORP."),
+                member("2222", "2015Q4"): report("乙實業股份有限公司"),
+                member("2222", "2018Q4"): report("乙實業控股股份有限公司"),
+                member("3333", "2015Q4"): report("丙舊名股份有限公司"),
+                member("3333", "2018Q4"): report("丙新名股份有限公司"),
+                member("4444", "2015Q4"): report("丁母股份有限公司(DELTA INC.)"),
+            },
+        )
+        _note_rows(
+            db,
+            [
+                (
+                    XbrlMainlandInvestee,
+                    first,
+                    "甲子電子(杭州)有限公司",
+                    1.0,
+                    2015,
+                    "investee",
+                ),
+                (XbrlInvestee, second, "乙實業股份有限公司", 1.0, 2018, None),
+            ],
+        )
+        db.commit()
+        built = pg.build_name_map(db)
+    names = pg.NameMap(pg.entry_of(e) for e in built["entries"])
+
+    def found(name: str, day: date):
+        entry = names.match(name, day)
+        return entry and (entry.symbol, entry.relation)
+
+    before, after = date(2016, 6, 1), date(2019, 6, 1)
+    # The subsidiary is a subsidiary, the listing's name the company.
+    assert found("甲子電子(杭州)有限公司", before) == ("1111", "subsidiary")
+    assert found("開曼甲母股份有限公司", before) == ("1111", "self")
+    # The old name is the company's until the change, a subsidiary's after.
+    assert found("乙實業股份有限公司", before) == ("2222", "self")
+    assert found("乙實業股份有限公司", after) == ("2222", "subsidiary")
+    assert found("乙實業控股股份有限公司", after) == ("2222", "self")
+    # A rename: both names, each in its time.
+    assert found("丙舊名股份有限公司", before) == ("3333", "self")
+    assert found("丙新名股份有限公司", after) == ("3333", "self")
+    assert found("丁母股份有限公司", before) == ("4444", "self")
+
+
+def _named_quarters(*names: str) -> list[dict]:
+    """The heads of one company's quarters from 2015Q1, each naming NAMES in turn."""
+
+    return [
+        {
+            "symbol": "1111",
+            "year": 2015 + at // 4,
+            "quarter": at % 4 + 1,
+            **pg.filing_head(f"<p>{name} 公鑒：</p>"),
+        }
+        for at, name in enumerate(names)
+    ]
+
+
+def test_a_slip_of_a_few_quarters_is_the_companys_usual_name():
+    def names(*given: str) -> list[str]:
+        found = pg.filing_names(_named_quarters(*given), {"1111"})[0]["1111"]
+        return [found[q] for q in sorted(found)]
+
+    usual = "和甲建設股份有限公司"
+    # A character stuck before it, its first one lost: once in eight quarters.
+    assert names(*[usual] * 6, "和" + usual, usual) == [usual] * 8
+    assert names(usual[1:], *[usual] * 7) == [usual] * 8
+    # A name of the latest quarters may be a rename to a part of the old one.
+    for quarters in (1, 2, 3):
+        renamed = names(*[usual] * 13, *[usual[1:]] * quarters)
+        assert renamed == [usual] * 13 + [usual[1:]] * quarters
+    # A rename stays, however short; so does an end seen more than a slip.
+    assert names("乙丙建設股份有限公司", *[usual] * 7)[0] == "乙丙建設股份有限公司"
+    assert names(*[usual[1:]] * 4, *[usual] * 13)[0] == usual[1:]
+    # The home may be all that parts a -KY from its subsidiary: never dropped.
+    home = "英屬開曼群島商" + usual
+    assert names(*[usual] * 4, home, *[usual] * 3)[4] == home
+    # Three times as often is not more than three times.
+    stuck = "和" + usual
+    assert names(usual, stuck, *[usual] * 2)[1] == stuck
+    assert names(usual, stuck, *[usual] * 3)[1] == usual
+
+
+def _self_entries(factory, listed: str, heads: list[dict]) -> set[tuple]:
+    with factory() as db:
+        instrument(db, "1111")
+        listing = [{"公司代號": "1111", "公司名稱": listed}]
+        _capture(db, sources.TWSE_LISTED_ENDPOINT, listing)
+        _capture(db, sources.TPEX_LISTED_ENDPOINT, [])
+        db.commit()
+        built = pg.build_name_map(db, heads=heads)
+    return {(e["name"], e["valid_from"], e["valid_to"]) for e in built["entries"]}
+
+
+@pytest.mark.parametrize("whole", [0, 3])
+def test_a_name_whose_first_character_the_file_lost(factory, whole):
+    # A few quarters whole, then "?" for the rare character: the whole name's,
+    # from today's list when no quarter has it.
+    name = "円星科技股份有限公司"
+    heads = _named_quarters(*[name] * whole, *["?" + name[1:]] * 8)
+    assert _self_entries(factory, name, heads) == {(name, None, None)}
+    # Known nowhere: no name rather than the rest of one.
+    assert pg.filing_names(heads[whole:], {"1111"}) == ({}, {})
+
+
+def test_the_notes_name_before_the_company_was_limited_by_shares(factory):
+    name, former = "甲設計股份有限公司", "甲設計有限公司"
+    heads = _named_quarters(*[name] * 6)
+    note = f"<p>{name} 公鑒：</p><p>{former}（以下稱「本公司」）設立於台北市。</p>"
+    heads[0] |= pg.filing_head(note)
+    assert _self_entries(factory, name, heads) == {
+        (name, None, None),
+        (former, None, "2015-09-30"),
+    }
+    # Another company of the notes stays out, whatever the form.
+    other = note.replace(former, "乙設計有限公司")
+    heads[0] |= pg.filing_head(other)
+    assert pg.filing_names(heads, {"1111"})[1] == {}
+
+
+def test_a_name_with_the_english_one_stuck_before_it(factory):
+    name = "臻鼎科技控股股份有限公司"
+    stuck = "ZhenDingTechnologyHoldingLimited" + name
+    assert _self_entries(factory, name, _named_quarters(*[stuck] * 8)) == {
+        (stuck, None, None),
+        (name, None, None),
+        (name, "2016-10-01", None),  # today's list
+    }
+
+
+def test_a_new_name_with_the_former_one_in_brackets(factory):
+    former, name = "丙舊名股份有限公司", "丙新名股份有限公司"
+    both = "丙新名(原丙舊名)股份有限公司"
+    heads = _named_quarters(*[former] * 4, *[both] * 4, *[name] * 4)
+    days = ("2015-10-01", "2017-07-02")
+    assert _self_entries(factory, name, heads) == {
+        (former, None, "2016-07-01"),
+        (both, *days),
+        (name, *days),
+        (name, "2016-10-01", None),
+    }
+    # A place in brackets is part of the name.
+    place = "丙控股(開曼)股份有限公司"
+    assert pg._bare_names(place, {place}, place) == set()
+
+
+def test_an_english_name_the_notes_end_in_chinese(factory):
+    name = "AppliedCodeCorporation"
+    heads = _named_quarters(*[name + "股份有限公司"] * 8)
+    found = _self_entries(factory, name, heads)
+    assert (name, None, None) in found
+    # Not when today's list has another name.
+    assert pg._bare_names(name + "股份有限公司", set(), "OtherInc.") == set()
+
+
+def test_the_rest_of_a_latin_name_is_no_name_unless_it_is_the_companys(factory):
+    heads = _named_quarters(*["ABC光電股份有限公司"] * 8)
+    assert _self_entries(factory, "ABC光電股份有限公司", heads) == {
+        ("ABC光電股份有限公司", None, None)
+    }
+
+
+def test_the_listing_without_the_home_dates_as_the_filings_name(factory, tmp_path):
+    with factory() as db:
+        instrument(db, "1111")
+        listing = [{"公司代號": "1111", "公司名稱": "甲母股份有限公司"}]
+        _capture(db, sources.TWSE_LISTED_ENDPOINT, listing)
+        _capture(db, sources.TPEX_LISTED_ENDPOINT, [])
+        db.commit()
+        heads = _named_quarters(*["英屬開曼群島商甲母股份有限公司"] * 8)
+        built = pg.build_name_map(db, heads=heads)
+    assert {(e["name"], e["valid_from"]) for e in built["entries"]} == {
+        ("英屬開曼群島商甲母股份有限公司", None),
+        ("甲母股份有限公司", None),
+    }
+
+
+def test_the_map_from_stored_heads_is_the_archives_map(factory, tmp_path):
+    # Two archives in two parts, the later one first: no archive read again.
+    with factory() as db:
+        instrument(db, "1111")
+        instrument(db, "2222")
+        listing = [{"公司代號": "1111", "公司名稱": "甲新名股份有限公司"}]
+        _capture(db, sources.TWSE_LISTED_ENDPOINT, listing)
+        _capture(db, sources.TPEX_LISTED_ENDPOINT, [])
+        for quarter, name in (("2015Q4", "甲舊名"), ("2018Q4", "甲新名")):
+            members = {
+                f"tifrs-fr1-m1-ci-cr-{symbol}-{quarter}.html": (
+                    f"<p>{name}{end}股份有限公司 公鑒：</p>"
+                )
+                for symbol, end in (("1111", ""), ("2222", "二"), ("9999", "三"))
+            }
+            _archive(db, tmp_path, members)
+        db.commit()
+        built = pg.build_name_map(db)
+        paths = [tmp_path / "heads-1.jsonl.gz", tmp_path / "heads-2.jsonl.gz"]
+        known = {"1111", "2222"}
+        counts = [
+            pg.write_heads(path, pg.archive_heads(db, known, part=(k, 2)))
+            for k, path in enumerate(paths, 1)
+        ]
+        assert counts == [2, 2]
+        again = pg.build_name_map(db, heads=pg.read_heads(paths[::-1]))
+    assert len(built["entries"]) == 4
+    assert again["entries"] == built["entries"]
+    with pytest.raises(pg.Refused, match="twice"):
+        list(pg.read_heads([paths[0], paths[0]]))
+
+
+@pytest.mark.parametrize(
+    "lack", ["a part not given", "an archive not read", "no heads, one not read"]
+)
+def test_heads_of_other_archives_than_the_stored_write_no_map(
+    factory, tmp_path, monkeypatch, lack
+):
+    monkeypatch.setattr(pg, "research_refusal", lambda _p: None)
+    monkeypatch.setattr("app.db.SessionLocal", factory)
+    with factory() as db:
+        instrument(db, "1111")
+        _capture(db, sources.TWSE_LISTED_ENDPOINT, [])
+        _capture(db, sources.TPEX_LISTED_ENDPOINT, [])
+        for quarter, name in (("2015Q4", "甲舊名"), ("2018Q4", "甲新名")):
+            member = f"tifrs-fr1-m1-ci-cr-1111-{quarter}.html"
+            _archive(db, tmp_path, {member: f"<p>{name}股份有限公司 公鑒：</p>"})
+        db.commit()
+        stored = db.execute(
+            select(RawPayload.id, RawPayload.payload_path)
+            .where(RawPayload.source == "mops_tifrs")
+            .order_by(RawPayload.id)
+        ).all()
+    paths = [str(tmp_path / f"heads-{k}.jsonl.gz") for k in (1, 2)]
+
+    def write(k: int) -> str:
+        done = pg.run_name_map(None, heads_out=paths[k - 1], part=f"{k}/2")
+        return done["status"]
+
+    assert [write(1), write(2)] == ["success", "success"]
+    target = tmp_path / "map" / pg.NAME_MAP
+    whole = pg.run_name_map(str(target.parent), heads=paths)
+    assert (whole["status"], whole["entries"]) == ("success", 2)
+    before = target.read_bytes()
+    given: list[str] | None = paths
+    if lack == "a part not given":
+        given = paths[:1]
+    else:
+        Path(stored[1].payload_path).unlink()
+        assert write(2) == "partial"
+    if lack == "no heads, one not read":
+        given = None  # the archives themselves
+    refused = pg.run_name_map(str(target.parent), heads=given)
+    assert refused["status"] == "refused"
+    assert f"no filing of raw payloads [{stored[1].id}]" in refused["error"]
+    assert target.read_bytes() == before
+
+
+def test_heads_cut_short_are_refused(tmp_path):
+    path = tmp_path / "heads.jsonl.gz"
+    pg.write_heads(path, [])
+    assert list(pg.read_heads([path])) == []
+    with gzip.open(path, "wt", encoding="utf-8") as out:
+        out.write('{"symbol": "1111"}\n')
+    with pytest.raises(pg.Refused, match="cut short"):
+        list(pg.read_heads([path]))
+
+
 def test_normalize_unifies_the_listings_short_forms():
     assert pg.normalize("中福國際(股)公司") == pg.normalize("中福國際股份有限公司")
     assert pg.normalize("邁&#33834;科技　股份有限公司") == "邁\u842a科技股份有限公司"
@@ -1318,6 +1696,23 @@ def _note_rows(db, rows: list[tuple]) -> None:
         else:
             db.add(XbrlMainlandInvestee(row_kind=kind, name=name, **common))
     db.flush()
+
+
+@pytest.mark.parametrize("year, added", [(2015, False), (2020, True)])
+def test_a_bare_name_that_is_an_own_investee_then_is_left_out(factory, year, added):
+    name = "丙新名股份有限公司"
+    heads = _named_quarters(
+        *["丙新名(原丙舊名)股份有限公司"] * 4, *["丁母股份有限公司"] * 4
+    )
+    with factory() as db:
+        company = instrument(db, "1111")
+        _capture(db, sources.TWSE_LISTED_ENDPOINT, [])
+        _capture(db, sources.TPEX_LISTED_ENDPOINT, [])
+        # A tenth of it: no subsidiary, a company of its own all the same.
+        _note_rows(db, [(XbrlInvestee, company, name, 0.1, year, None)])
+        db.commit()
+        entries = pg.build_name_map(db, heads=heads)["entries"]
+    assert (name in {e["name"] for e in entries}) is added
 
 
 def test_name_map_reads_the_mainland_investees(factory):

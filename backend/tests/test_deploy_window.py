@@ -99,7 +99,8 @@ def _serve_args() -> argparse.Namespace:
 
 def test_every_morning_job_fires_inside_the_window(mw, monkeypatch):
     """A morning trigger moved out of 08:10-08:50 (or notify later than 08:45) fails here:
-    move the window in morning_window.py and docs/RELEASE.md with it (#1618)."""
+    move the window in morning_window.py, docs/RELEASE.md and docs/ops/WORKFLOW_REFERENCE.md
+    deploy.sh 的拒絕條件 with it (#1618)."""
 
     monkeypatch.delenv("STOCK_MONITOR", raising=False)
     triggers = serve.triggers(_serve_args())

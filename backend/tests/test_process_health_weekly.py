@@ -211,6 +211,14 @@ def week(tmp_path: Path, monkeypatch, capsys) -> Week:
 # --- AC-4: the cap, no second Issue, the original again -----------------------------------
 
 
+@pytest.mark.parametrize("manual", ["docs/WORKFLOW.md", "docs/RELEASE.md"])
+def test_the_reference_the_manuals_link_to_is_read(manual: str) -> None:
+    """#1860 AC-1: the rules #1857 moved out of the two manuals are compared too."""
+    root = Path(__file__).resolve().parents[2]
+    assert "](ops/WORKFLOW_REFERENCE.md" in (root / manual).read_text("utf-8")
+    assert {manual, "docs/ops/WORKFLOW_REFERENCE.md"} <= set(tool.RULE_DOCS)
+
+
 def test_at_most_two_new_issues_a_week(week: Week) -> None:
     for day, doc in enumerate(("docs/WORKFLOW.md", "docs/RELEASE.md")):
         week.disagree(doc)

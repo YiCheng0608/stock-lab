@@ -211,7 +211,7 @@ guard_dir() {
   printf '%s' "$out"
 }
 
-# --- Docker resources of a closed task (#360; close_task.sh, docs/WORKFLOW.md 任務流程第 6 步)
+# --- Docker resources of a closed task (#360; close_task.sh, docs/ops/WORKFLOW_REFERENCE.md 結案)
 # Every docker call has a time limit; timeout answers 124 (137 after -k) when it ran out and
 # 127 when there is no docker command.
 docker_timeout="${CLOSE_TASK_DOCKER_TIMEOUT:-30}"
@@ -291,7 +291,7 @@ docker_task_issues() {
 }
 
 # The production compose project (workflow.json compose_project, STOCK_COMPOSE_PROJECT first as
-# in deploy.sh): its api, web and scheduler run all the time on the host (docs/ops/RELEASE.md),
+# in deploy.sh): its api, web and scheduler run all the time on the host (docs/RELEASE.md),
 # so they do not hold up the prune (#941).
 docker_prod_project="${STOCK_COMPOSE_PROJECT:-${wf_compose_project:-}}"
 
