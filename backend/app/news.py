@@ -18,11 +18,14 @@ from typing import Iterable, Iterator, TypeVar
 from sqlalchemy import or_, select
 from sqlalchemy import text as sql_text
 from sqlalchemy.orm import Session
+from sqlalchemy.orm.attributes import flag_modified
 
 from .clock import utcnow
 from .fingerprints import aggregate, digest, taxonomy_digest
 from .json_storage import json_length_sql
 from .models import (
+    NEWS_PROJECTION_STALE,
+    NEWS_PROJECTION_STATE_KEY,
     Event,
     GroupMembership,
     Instrument,
@@ -570,7 +573,6 @@ def _project_events(db: Session, events: list[Event]) -> int:
 # longer matches and the next GET (or ``worker.cli news-project``) projects
 # every Event again (#476).
 NEWS_PROJECTION_VERSION = "news_projection_v1"
-NEWS_PROJECTION_STATE_KEY = "official_events"
 
 # Events: rows, the newest id and times, and content totals.  ``updated_at``
 # moves on every ORM write that changes a row; the totals catch a Core or raw
@@ -616,6 +618,9 @@ def _record_projection(db: Session) -> None:
         state = NewsProjectionState(key=NEWS_PROJECTION_STATE_KEY)
         db.add(state)
     state.fingerprint = digest(basis)
+    # Written even when equal to what this session loaded: a correction in this
+    # transaction marked the stored row stale behind the loaded object.
+    flag_modified(state, "fingerprint")
     state.basis_json = basis
     state.projected_at = utcnow()
     db.flush()
@@ -732,20 +737,37 @@ def project_touched_news(db: Session, events: Iterable[Event]) -> int:
     return changed
 
 
+# What a GET compares (#1869): the newest ids and the counts, from indexes alone.
+# ``_EVENT_AGGREGATE`` begins with the same two values, so the stored basis has them.
+_EVENT_COUNT = "SELECT count(*), max(id) FROM events"
+
+
 def ensure_news_projection(db: Session) -> bool:
     """Project only when the inputs changed since the last projection.
 
-    Returns whether anything was written (the caller commits).  An unchanged
-    database costs the fingerprint's few aggregates and writes nothing.
+    Returns whether anything was written (the caller commits).  Runs on every
+    news GET, so it reads indexes and the small taxonomy tables, never the
+    Event rows (#1869: 124 MB from disk).  A correction through the ORM or an
+    ``update(Event)`` left the state marked stale (``app.models``).  Raw SQL that rewrites an
+    Event in place is seen by the writers' full fingerprint
+    (``projection_checkpoint``: the next collect) or ``news-project``.
     """
 
     state = db.get(NewsProjectionState, NEWS_PROJECTION_STATE_KEY)
-    basis = news_projection_basis(db)
-    if state is not None and state.fingerprint == digest(basis):
-        return False
-    if state is None and basis["events"][0] == "0" and basis["news_items"][0] == "0":
+    events = aggregate(db, _EVENT_COUNT)
+    items = aggregate(db, _NEWS_AGGREGATE)
+    if state is None and events[0] == "0" and items[0] == "0":
         # No Event and no projected item: a projection would write nothing,
         # so a read of such a database stays a read.
         return False
+    if state is not None and state.fingerprint != NEWS_PROJECTION_STALE:
+        stored = state.basis_json
+        if (
+            stored.get("version") == NEWS_PROJECTION_VERSION
+            and stored.get("events", [])[:2] == events
+            and stored.get("news_items") == items
+            and stored.get("taxonomy") == taxonomy_digest(db)
+        ):
+            return False
     project_news(db)
     return True

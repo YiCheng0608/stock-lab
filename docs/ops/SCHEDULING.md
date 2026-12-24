@@ -133,12 +133,13 @@ period_backfill 步驟呼叫 [`worker.period_backfill.run_period_backfill(目標
   - `events backfill`：每個日期 commit 前投影該日的事件，結束時做一次完整投影。回補期間每 commit 一個日期，之後的第一個新聞 GET 會對不上指紋，完整投影一次（約 3 秒）並寫下新指紋，再之後的 GET 就不投影；改版前是每次 GET 都投影。
   - `themes`。
   - `industry repair --apply`、`instruments repair --apply`（狀態同步會結束族群成員的期間）。
-- **GET 只做檢查**：`/api/news`、`/api/news/{id}` 重算指紋（副本上約 60 ms）並和上次存下的比對，不同時才完整投影並寫入，否則什麼都不寫。`/api/dashboard` 與首頁的兩支 GET 不讀新聞，也不檢查、不投影（[#1665](https://github.com/YiCheng0608/stock-lab/issues/1665)）：指紋落後時由下一個寫入路徑或新聞 GET 補上。DB 裡沒有任何官方事件、也沒有已投影的新聞時也不寫。指紋包含：
-  - `NEWS_PROJECTION_VERSION`。
-  - Event：筆數、最大 id、最大 `collected_at` 與 `updated_at`，以及標題、內容、details、來源、endpoint、raw id、標的、日期、類型的總和。
-  - 已投影 NewsItem 的筆數與最大 id。
-  - 上述三表的 hash。
-- **`events.updated_at`**：ORM 每次寫入有變動的 Event 時更新（`onupdate`）。Core、`bulk_*` 或原生 SQL 改 Event 時不會自動更新，那種寫法要自己設這個欄位；內容總和是第二道防線。目前寫 Event 的只有 `pipeline._upsert_event`，走 ORM。
+- **GET 只做檢查**：`/api/news`、`/api/news/{id}` 拿下面標「GET」的幾項和上次存下的比對，不同時才完整投影並寫入，否則什麼都不寫。GET 只讀索引與小表，不讀 Event 的內容（[#1869](https://github.com/YiCheng0608/stock-lab/issues/1869)：整張表約 124 MB，不在記憶體時要從磁碟讀）；完整指紋由寫入端比對（collect 開始時的 `projection_checkpoint`）。`/api/dashboard` 與首頁的兩支 GET 不讀新聞，也不檢查、不投影（[#1665](https://github.com/YiCheng0608/stock-lab/issues/1665)）：指紋落後時由下一個寫入路徑或新聞 GET 補上。DB 裡沒有任何官方事件、也沒有已投影的新聞時也不寫。完整指紋包含：
+  - `NEWS_PROJECTION_VERSION`（GET）。
+  - Event：筆數、最大 id（GET）；最大 `collected_at` 與 `updated_at`，以及標題、內容、details、來源、endpoint、raw id、標的、日期、類型的總和。
+  - 已投影 NewsItem 的筆數與最大 id（GET）。
+  - 上述三表的 hash（GET）。
+- **更正既有 Event**：經 ORM 或 session 的 `update(Event)` 改的，同一筆交易就把投影標成過期（`app.models` 的監聽；rollback 時標記一起消失），下一個新聞 GET 會補投影。**用原生 SQL 或 `bulk_*` 直接改內容的，GET 看不到**：改完要跑 `python -m worker.cli news-project`，不跑就要等下一次 collect（完整指紋對不上，整批投影）。目前寫 Event 內容的只有 `pipeline._write_event`，走 ORM；新增看不到的寫法會被測試擋下（[GUARDRAILS](../GUARDRAILS.md#規則與強制手段)）。`tools/ops/convert_json.py` 只換 `details_json` 的儲存格式，內容不變，不必重新投影。
+- **`events.updated_at`**：ORM 與 `update(Event)` 改到 Event 時更新（`onupdate`）；原生 SQL 不會自動更新，要自己設，沒設時由完整指紋的內容總和接住。
 - **規則變更**：改了投影規則，讓同一筆 Event 投影出不同結果時，要升 `NEWS_PROJECTION_VERSION`。部署後跑一次 `python -m worker.cli news-project`，讓第一個開頁的人不必等投影（[RELEASE](../RELEASE.md#含-migration-的版本)）。
 
 ## 首頁的預算與只讀

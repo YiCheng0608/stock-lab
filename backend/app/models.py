@@ -7,6 +7,7 @@ from sqlalchemy import (
     DDL,
     JSON,
     Boolean,
+    Connection,
     Date,
     DateTime,
     Float,
@@ -18,8 +19,15 @@ from sqlalchemy import (
     UniqueConstraint,
     event,
     text,
+    update,
 )
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import (
+    Mapped,
+    ORMExecuteState,
+    Session,
+    mapped_column,
+    object_session,
+)
 
 from .clock import utcnow
 from .db import Base
@@ -3236,9 +3244,9 @@ class NewsProjectionState(Base):
     """The fingerprint the official-event news projection last ran against (#476).
 
     One row (``key`` = ``official_events``).  ``app.news.project_news`` writes
-    it after a full projection; the news GETs recompute the fingerprint and
-    project again only when it differs (the dashboard and home GETs never
-    project, #1665).
+    it after a full projection; the news GETs compare its cheap parts and
+    project again only when they differ or an Event was corrected since (the
+    dashboard and home GETs never project, #1665).
     """
 
     __tablename__ = "news_projection_state"
@@ -3247,6 +3255,38 @@ class NewsProjectionState(Base):
     fingerprint: Mapped[str] = mapped_column(String(64))
     basis_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
     projected_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+NEWS_PROJECTION_STATE_KEY = "official_events"
+# A fingerprint no digest equals: a stored Event was corrected since.
+NEWS_PROJECTION_STALE = "stale"
+
+
+# Here and not in app.news: whoever can write an Event has imported this module,
+# so no writer can leave the mark out (#1869).
+def _mark_news_projection_stale(connection: Connection | Session) -> None:
+    connection.execute(
+        update(NewsProjectionState)
+        .where(NewsProjectionState.key == NEWS_PROJECTION_STATE_KEY)
+        .values(fingerprint=NEWS_PROJECTION_STALE)
+    )
+
+
+@event.listens_for(Event, "after_update")
+def _event_corrected(_mapper: Any, connection: Connection, target: Event) -> None:
+    """An ORM correction marks the news projection stale in its own transaction."""
+
+    session = object_session(target)
+    if session is None or session.is_modified(target):
+        _mark_news_projection_stale(connection)
+
+
+@event.listens_for(Session, "do_orm_execute")
+def _events_corrected_by_statement(state: ORMExecuteState) -> None:
+    """So does a session's ``update(Event)`` statement."""
+
+    if state.is_update and state.statement.table.name == Event.__tablename__:
+        _mark_news_projection_stale(state.session)
 
 
 class NewsItem(Base):

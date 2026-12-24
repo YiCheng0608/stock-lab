@@ -360,3 +360,9 @@ def test_a_theme_is_read_from_its_own_events_not_from_the_whole_news_table(
         line for line in plan if "events" in line and "instrument_id=?" in line
     ]
     assert "USING COVERING INDEX" in events_line, plan
+    # Whether an item's event is gone is asked of an index too, never of each event's row (#1869).
+    # The one read by row is the date of the items already kept.
+    others = [line for line in plan if "events" in line and line != events_line]
+    by_row = [line for line in others if "USING COVERING INDEX" not in line]
+    assert len(others) == 2 and len(by_row) == 1, plan
+    assert by_row[0].endswith("LEFT-JOIN"), plan

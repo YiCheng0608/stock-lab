@@ -635,8 +635,9 @@ LISTED_ONLY = {
     "research_report": {"connect_read_only"},
     # the name map's rows: which of two missing reasons, not a value
     "worker/patent_gazette.py": {"entry_of", "normalize", "_day"},
-    # the connection; the API's hooks on any engine
+    # the connection; the news projection's hook on any session (#1869); the API's on any engine
     "app/json_storage.py": {"json_reader", "read_stage", "stage_path"},
+    "app/models.py": {"_events_corrected_by_statement"},
     "app/packed_json.py": {"_register"},
     "app/response_cache.py": {"_after_cursor_execute", "_on_rollback"},
 }  # fmt: skip

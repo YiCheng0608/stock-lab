@@ -456,6 +456,21 @@ def test_a_member_whose_latest_bar_is_older_than_members_as_of(db, client):
     assert (c["excess_return_5d"], c["excess_return_20d"]) == (0.01, 0.2)
 
 
+def test_a_bar_after_members_as_of_is_not_the_latest_bar(db, client):
+    """``latest_bars`` stops at the day the page is of (#1869)."""
+
+    _seed(db)
+    member = db.scalar(select(Instrument).where(Instrument.symbol == "1101"))
+    _bar(db, member, T + timedelta(days=3), 120.0, turnover=9e9)
+    db.commit()
+    row = _by_symbol(_members(client))["1101"]
+    assert (row["latest_bar"]["date"], row["latest_bar"]["close"]) == (
+        T.isoformat(),
+        102.0,
+    )
+    assert (row["change_pct"], row["turnover"]) == (0.02, 5e9)
+
+
 def test_a_member_outside_member_returns_has_no_relative_return(db, client):
     _seed(db)
     rows = _by_symbol(_members(client))

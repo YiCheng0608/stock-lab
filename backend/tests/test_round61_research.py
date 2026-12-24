@@ -425,6 +425,9 @@ NOT_JUDGED = {
     "app/json_storage.py": dict.fromkeys(
         ("json_reader", "read_stage", "stage_path"), "the connection"
     ),
+    "app/models.py": {
+        "_events_corrected_by_statement": "the news projection's hook on any session"
+    },
     "app/packed_json.py": {"_register": "the connection"},
     "app/response_cache.py": dict.fromkeys(
         ("_after_cursor_execute", "_on_rollback"), "the API's hooks on any engine"
