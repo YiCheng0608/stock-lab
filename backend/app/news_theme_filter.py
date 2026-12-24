@@ -7,6 +7,8 @@ theme's memberships are read and checked once, and the database keeps the items 
 
 from __future__ import annotations
 
+from datetime import date
+
 from sqlalchemy import ColumnElement, and_, exists, false, func, or_, select, union_all
 from sqlalchemy.orm import Session, aliased
 
@@ -54,13 +56,16 @@ def theme_news_condition(db: Session, theme_id: str) -> ColumnElement[bool]:
         .where(GroupMembership.id.in_(verified))
     )
     without_event = NewsItem.event_id.is_(None)
-    # An event_id whose event is gone counts as no event, as in the per-item rule. Found on the event_id index
-    # alone (the range keeps SQLite on it), so only such an item's row is read.
+    # An event_id whose event is gone counts as no event, as in the per-item rule. Both sides are read from an
+    # index alone (the ranges keep SQLite on them), so only such an item's row is read: asking for each event by
+    # its id read the whole events table (#1869).
     linked = aliased(NewsItem)
     event_gone = NewsItem.id.in_(
         select(linked.id).where(
             linked.event_id >= 0,
-            ~exists().where(Event.id == linked.event_id).correlate(linked),
+            linked.event_id.not_in(
+                select(Event.id).where(Event.event_date >= date.min)
+            ),
         )
     )
     ids = [of_member_events]

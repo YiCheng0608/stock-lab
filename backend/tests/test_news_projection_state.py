@@ -4,8 +4,9 @@ The worker projects before committing what it writes (collect, the MOPS event
 backfill, the theme table, the industry repair, ``news-project``) and stores
 the fingerprint it ran against; ``/api/news`` and ``/api/news/{id}`` compare
 it with the database and project only on a difference: a new event, an event
-corrected in place (through the ORM, or by Core or raw SQL without
-``updated_at``), a membership change, or a bump of ``NEWS_PROJECTION_VERSION``.
+corrected in place through the ORM or an ``update(Event)``, a deleted row, a
+membership change, or a bump of ``NEWS_PROJECTION_VERSION``.  Raw SQL that
+rewrites an event in place is projected by the next writer (#1869).
 ``/api/dashboard`` and the home endpoints read no news and write nothing,
 whatever the fingerprint says (#1665).
 
@@ -208,16 +209,13 @@ def test_an_orm_correction_with_the_same_collected_at_is_projected(
 @pytest.mark.parametrize(
     "statement",
     [
-        # Core, without updated_at: the content totals change.
+        # Core, without updated_at: the statement itself marks the state (#1869).
         lambda: update(Event).values(description="a longer corrected text"),
+        lambda: update(Event).values(description="TEXT"),
         lambda: update(Event).values(details_json={"published_at": "2026-09-04"}),
-        # Raw SQL keeping the length, but setting updated_at as a writer must.
-        lambda: text(
-            "UPDATE events SET description = 'TEXT', "
-            "updated_at = '2026-09-05 00:00:00.000000'"
-        ),
+        lambda: update(Event.__table__).values(description="TEXT"),
     ],
-    ids=["core_description", "core_details", "raw_sql_with_updated_at"],
+    ids=["core_description", "core_same_length", "core_details", "core_table"],
 )
 def test_a_non_orm_correction_is_projected(database, client, projections, statement):
     _seeded(database)
@@ -231,6 +229,107 @@ def test_a_non_orm_correction_is_projected(database, client, projections, statem
         event = db.scalar(select(Event))
         item = db.scalar(select(NewsItem))
         assert item.summary == event.description
+
+
+RAW_CORRECTIONS = {
+    "content": "UPDATE events SET description = 'a longer corrected text'",
+    "updated_at": "UPDATE events SET description = 'TEXT', "
+    "updated_at = '2026-09-05 00:00:00.000000'",
+}
+
+
+@pytest.mark.parametrize("statement", RAW_CORRECTIONS.values(), ids=RAW_CORRECTIONS)
+@pytest.mark.parametrize("writer", ["collect", "news-project"])
+def test_a_raw_sql_correction_is_projected_by_the_next_writer(
+    database, client, projections, statement, writer
+):
+    """A GET reads no Event row, so it cannot see raw SQL that rewrites one in
+    place; the writers' full fingerprint does (#1869)."""
+
+    _seeded(database)
+    with database() as db:
+        db.execute(text(statement))
+        db.commit()
+        corrected = db.scalar(select(Event)).description
+    projections.clear()
+    client.get("/api/news")
+    assert projections == []
+    if writer == "collect":
+        result = _historical_collect(DAY, "listed news", force=False)
+        assert result["news_projection"]["reason"] == "fingerprint_stale"
+    else:
+        importlib.import_module("worker.news_projection").run_news_project()
+    assert _summaries(database)["first"] == corrected
+    assert _current(database)
+
+
+@pytest.mark.parametrize("table", ["events", "news_items"])
+def test_a_deleted_row_is_projected(database, client, projections, table):
+    """The counts see raw SQL that deletes an event or a projected item."""
+
+    _seeded(database)
+    with database() as db:
+        _event(db, title="second")
+        news().project_news(db)
+        db.commit()
+        # The older of the two: the newest id stays.
+        if table == "events":
+            db.execute(text("UPDATE news_items SET event_id = NULL WHERE id = 1"))
+        db.execute(text(f"DELETE FROM {table} WHERE id = 1"))
+        db.commit()
+    projections.clear()
+    client.get("/api/news")
+    assert projections == [1]
+
+
+def test_a_correction_rolled_back_or_without_a_change_projects_nothing(
+    database, client, projections
+):
+    _seeded(database)
+    with database() as db:
+        db.scalar(select(Event)).description = "never stored"
+        db.flush()
+        db.rollback()
+        row = db.scalar(select(Event))
+        row.description = str(row.description)
+        db.commit()
+    projections.clear()
+    client.get("/api/news")
+    assert projections == []
+
+
+def test_a_correction_projected_in_its_own_transaction_is_current(database):
+    """The stored mark is overwritten even when the fingerprint comes out equal."""
+
+    _seeded(database)
+    with database() as db:
+        assert news().ensure_news_projection(db) is False  # loads the state
+        db.execute(update(Event).values(description="TEXT"))
+        news().project_news(db)
+        db.commit()
+    assert _summaries(database) == {"first": "TEXT"}
+    assert _current(database)
+
+
+def test_the_news_gets_never_read_the_event_rows_to_check(database, client, statements):
+    """124 MB from disk a request on the production copy, once out of memory
+    (#1869): the check reads the events by an index alone."""
+
+    _seeded(database)
+    with database() as db:
+        item = db.scalar(select(NewsItem.id))
+    for path in ("/api/news?theme_id=none", f"/api/news/{item}"):
+        statements.clear()
+        assert client.get(path).status_code == 200
+        checks = [s for s in statements if "count(*)" in s and "FROM events" in s]
+        assert checks, path
+        with database() as db:
+            for statement in checks:
+                plan = [
+                    row[-1]
+                    for row in db.execute(text(f"EXPLAIN QUERY PLAN {statement}"))
+                ]
+                assert plan and all("USING COVERING INDEX" in p for p in plan), plan
 
 
 def test_a_membership_change_is_projected(database, client, projections):
