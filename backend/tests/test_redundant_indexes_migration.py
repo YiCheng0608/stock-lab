@@ -39,8 +39,8 @@ def _alembic(engine):
     return config
 
 
-def _indexes(path: Path) -> dict[str, tuple[str, bool, tuple[str, ...]]]:
-    """Index name -> (table, unique, columns) of every index of the file."""
+def _indexes(path: Path) -> dict[str, tuple[str, bool, tuple[str, ...], bool]]:
+    """Index name -> (table, unique, columns, partial) of every index of the file."""
 
     found = {}
     with sqlite3.connect(path) as connection:
@@ -56,20 +56,24 @@ def _indexes(path: Path) -> dict[str, tuple[str, bool, tuple[str, ...]]]:
                     info[2]
                     for info in connection.execute(f'PRAGMA index_info("{row[1]}")')
                 )
-                found[row[1]] = (table, bool(row[2]), columns)
+                found[row[1]] = (table, bool(row[2]), columns, bool(row[4]))
     return found
 
 
 def _redundant(indexes) -> list[str]:
-    """Ordinary indexes whose columns start another index of their table."""
+    """Ordinary indexes whose columns start another index of their table.
+
+    A partial index lacks rows, so it covers none (as in ``drop_plan``).
+    """
 
     found = []
-    for name, (table, unique, columns) in indexes.items():
-        if unique:
+    for name, (table, unique, columns, partial) in indexes.items():
+        if unique or partial:
             continue
-        for other, (other_table, _, other_columns) in indexes.items():
+        for other, (other_table, _, other_columns, other_partial) in indexes.items():
             if (
                 other != name
+                and not other_partial
                 and other_table == table
                 and other_columns[: len(columns)] == columns
                 and (len(other_columns) > len(columns) or other < name)
@@ -120,7 +124,7 @@ def test_the_upgrade_drops_exactly_the_listed_indexes_and_keeps_a_covering_one(
     assert {name for _, name, _ in plan} == dropped
     report = []
     for table, name, cover in plan:
-        cover_table, _, cover_columns = after[cover]
+        cover_table, _, cover_columns, _ = after[cover]
         columns = before[name][2]
         assert cover_table == table
         assert len(cover_columns) >= len(columns)

@@ -9,7 +9,17 @@ from __future__ import annotations
 
 from datetime import date
 
-from sqlalchemy import ColumnElement, and_, exists, false, func, or_, select, union_all
+from sqlalchemy import (
+    ColumnElement,
+    and_,
+    exists,
+    false,
+    func,
+    literal_column,
+    or_,
+    select,
+    union_all,
+)
 from sqlalchemy.orm import Session, aliased
 
 from .models import Event, GroupMembership, Instrument, NewsItem, ThemeGroup
@@ -68,11 +78,14 @@ def theme_news_condition(db: Session, theme_id: str) -> ColumnElement[bool]:
             ),
         )
     )
+    # Written out, not bound: SQLite uses the partial index ix_news_feed_themes only for a query with its
+    # own terms. An item that names no theme matches none, so the term drops nothing (#1869).
+    names_a_theme = literal_column("news_items.theme_ids_json != '[]'")
     ids = [of_member_events]
     for no_event in (without_event, event_gone):
         stored = func.json_each(NewsItem.theme_ids_json).table_valued("value")
         named = exists(select(1).select_from(stored).where(stored.c.value == theme_id))
-        ids.append(select(NewsItem.id).where(no_event, named))
+        ids.append(select(NewsItem.id).where(no_event, names_a_theme, named))
     return and_(
         or_(
             NewsItem.time_consistency.is_(None),

@@ -360,6 +360,9 @@ def test_a_theme_is_read_from_its_own_events_not_from_the_whole_news_table(
         line for line in plan if "events" in line and "instrument_id=?" in line
     ]
     assert "USING COVERING INDEX" in events_line, plan
+    # The items without an event come from the index of those that name a theme (0089).
+    [feed_line] = [line for line in news_lines if "ix_news_feed_themes" in line]
+    assert "USING COVERING INDEX" in feed_line, plan
     # Whether an item's event is gone is asked of an index too, never of each event's row (#1869).
     # The one read by row is the date of the items already kept.
     others = [line for line in plan if "events" in line and line != events_line]

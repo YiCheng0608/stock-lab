@@ -748,8 +748,8 @@ def ensure_news_projection(db: Session) -> bool:
     Returns whether anything was written (the caller commits).  Runs on every
     news GET, so it reads indexes and the small taxonomy tables, never the
     Event rows (#1869: 124 MB from disk).  A correction through the ORM or an
-    ``update(Event)`` left the state marked stale (``app.models``).  Raw SQL that rewrites an
-    Event in place is seen by the writers' full fingerprint
+    ``update(Event)`` left the state marked stale (``app.models``).  Raw SQL
+    that rewrites an Event in place is seen by the writers' full fingerprint
     (``projection_checkpoint``: the next collect) or ``news-project``.
     """
 

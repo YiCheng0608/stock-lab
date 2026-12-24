@@ -26,7 +26,6 @@ from sqlalchemy.orm import (
     ORMExecuteState,
     Session,
     mapped_column,
-    object_session,
 )
 
 from .clock import utcnow
@@ -3264,7 +3263,7 @@ NEWS_PROJECTION_STALE = "stale"
 
 # Here and not in app.news: whoever can write an Event has imported this module,
 # so no writer can leave the mark out (#1869).
-def _mark_news_projection_stale(connection: Connection | Session) -> None:
+def _mark_news_projection_stale(connection: Connection) -> None:
     connection.execute(
         update(NewsProjectionState)
         .where(NewsProjectionState.key == NEWS_PROJECTION_STATE_KEY)
@@ -3272,13 +3271,16 @@ def _mark_news_projection_stale(connection: Connection | Session) -> None:
     )
 
 
-@event.listens_for(Event, "after_update")
-def _event_corrected(_mapper: Any, connection: Connection, target: Event) -> None:
-    """An ORM correction marks the news projection stale in its own transaction."""
+@event.listens_for(Session, "after_flush")
+def _events_corrected(session: Session, _context: Any) -> None:
+    """An ORM correction marks the news projection stale in its own transaction.
 
-    session = object_session(target)
-    if session is None or session.is_modified(target):
-        _mark_news_projection_stale(connection)
+    Once a flush, however many Events it corrected.
+    """
+
+    events = (row for row in session.dirty if isinstance(row, Event))
+    if any(session.is_modified(row) for row in events):
+        _mark_news_projection_stale(session.connection())
 
 
 @event.listens_for(Session, "do_orm_execute")
@@ -3286,7 +3288,7 @@ def _events_corrected_by_statement(state: ORMExecuteState) -> None:
     """So does a session's ``update(Event)`` statement."""
 
     if state.is_update and state.statement.table.name == Event.__tablename__:
-        _mark_news_projection_stale(state.session)
+        _mark_news_projection_stale(state.session.connection())
 
 
 class NewsItem(Base):
@@ -3308,6 +3310,14 @@ class NewsItem(Base):
         Index("ix_news_category", "category"),
         Index("ix_news_source_kind", "source_kind"),
         Index("ix_news_event", "event_id"),
+        # The theme filter's items without an event; app.news_theme_filter carries
+        # the same two terms, else SQLite does not use it (#1869).
+        Index(
+            "ix_news_feed_themes",
+            "event_id",
+            "theme_ids_json",
+            sqlite_where=text("event_id IS NULL AND theme_ids_json != '[]'"),
+        ),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)

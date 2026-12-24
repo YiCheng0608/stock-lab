@@ -4,8 +4,9 @@ The news GETs do not read the event rows.  A correction through the ORM or a
 session's ``update(Event)`` marks the projection stale (``app.models``); raw
 SQL and the ``bulk_*`` methods do not, so the news would keep the old text until
 the next collect.  A Core ``insert``/``delete`` is seen by the count alone, not
-when the two cancel out.  A new one of any of these fails here: write through the ORM, or project in the same transaction and add the
-file to ``ALLOWED`` with the reason.
+when the two cancel out.  A new one of any of these fails here: write through
+the ORM, or project in the same transaction and add the file to ``ALLOWED`` with
+the reason.
 
 Not seen: SQL whose table name is a variable (``tools/ops/convert_json.py``,
 which repacks ``details_json`` and changes no content).
