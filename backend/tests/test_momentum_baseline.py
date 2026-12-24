@@ -363,8 +363,7 @@ def test_a_wal_database_without_side_files_is_read_on_a_read_only_mount(
     own = report.connect_read_only
     folder.chmod(0o555)
     try:
-        with pytest.raises(sqlite3.OperationalError):
-            pr.copy_facts(db)
+        assert pr.copy_facts(db)["latest"]  # the tools' own way too, since #1881
         with tool.reading(db):
             assert pr.copy_facts(db)["latest"]
             reader = lib.connect_read_only(db)

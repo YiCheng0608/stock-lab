@@ -633,6 +633,10 @@ LISTED_ONLY = {
         "_load_chips", "_load_revenues", "_load_quarters", "_joined_periods",
     },
     "research_report": {"connect_read_only"},
+    "read_db": {
+        "connect", "open_db", "_stamp", "_side_files", "_changed", "_check",
+        "_ImmutableConnection",
+    },
     # the name map's rows: which of two missing reasons, not a value
     "worker/patent_gazette.py": {"entry_of", "normalize", "_day"},
     # the connection; the news projection's hook on any session (#1869); the API's on any engine

@@ -15,15 +15,20 @@ and the next step on stderr. ``sl_json`` is registered (compressed JSON columns,
 --py FILE [ARG ...]   the script runs as ``__main__`` with the connection as the global ``con``
                       and ARG in ``sys.argv``; its exit code is this tool's
 
-FILE ``-`` is stdin (``docker run -i``). Another tool can import ``open_db`` instead.
+FILE ``-`` is stdin (``docker run -i``). Another tool calls ``connect`` instead, as
+``connect_read_only`` of research_report.py and regime_report.py do (#1881).
 
 An immutable read takes no lock. When, by the end, a side file is there or the main file's
 mtime or size changed, a writer opened the database meanwhile: exit 1, do not use the output.
+``connect`` asks that itself: at every close, at the next open of the same file, and at the
+exit of the process for a connection nobody closed or whose close found a change.
 """
 
 from __future__ import annotations
 
 import argparse
+import atexit
+import os
 import sqlite3
 import sys
 from contextlib import closing
@@ -41,6 +46,12 @@ DEFAULT_DB = "/data/stock.db"
 
 class ReadError(Exception):
     pass
+
+
+class ChangedWhileRead(SystemExit):
+    """What was read immutable may mix two states. A SystemExit, so neither a tool's nor
+    SQLAlchemy's ``except Exception`` turns it into a finished run: the message goes to
+    stderr and the exit code is 1."""
 
 
 def _side_files(db: Path) -> dict[str, int]:
@@ -86,6 +97,81 @@ def open_db(db: Path) -> tuple[sqlite3.Connection, bool]:
     json_reader(connection)
     connection.execute("PRAGMA query_only=ON")
     return connection, immutable
+
+
+def _changed(db: Path, before: tuple[int, int] | None) -> str | None:
+    """Why what was read immutable since ``before`` is not to be used, or None."""
+    if db.is_file() and not _side_files(db) and _stamp(db) == before:
+        return None
+    return (
+        f"{db} changed while it was read immutable (no side files at the start): "
+        "a writer opened it meanwhile. Do not use the output; rerun"
+    )
+
+
+# Of each file ``connect`` read immutable: its stamp before the first of those reads (all the
+# reads of one run are of one state) and how many of the connections are still open.
+_first_stamp: dict[Path, tuple[int, int]] = {}
+_still_open: dict[Path, int] = {}
+
+
+def _check(db: Path) -> None:
+    problem = _changed(db, _first_stamp[db])
+    if problem:
+        raise ChangedWhileRead(f"read_db: {problem}")
+
+
+class _ImmutableConnection(sqlite3.Connection):
+    """Raises ChangedWhileRead when it is closed and the file is not the one it opened. It
+    then still counts as open: where that raise is lost (a thread, a connection the garbage
+    collector closes), ``_check_unclosed`` ends the process with 1."""
+
+    db: Path | None = None
+
+    def close(self) -> None:
+        super().close()
+        db, self.db = self.db, None
+        if db is not None:  # the first close only
+            _check(db)
+            _still_open[db] -= 1
+
+
+def connect(db: Path) -> sqlite3.Connection:
+    """The connection of ``open_db`` for a tool that closes it itself; read immutable, a
+    database changed meanwhile ends the run (ChangedWhileRead) instead of giving output."""
+    db = db.resolve()
+    before = _stamp(db) if db.is_file() else None
+    connection, immutable = open_db(db)
+    if immutable:
+        connection.close()
+        connection = sqlite3.connect(
+            f"{db.as_uri()}?mode=ro&immutable=1", uri=True, factory=_ImmutableConnection
+        )
+        json_reader(connection)
+        connection.execute("PRAGMA query_only=ON")
+        connection.db = db
+        _first_stamp.setdefault(db, before)
+        _still_open[db] = _still_open.get(db, 0) + 1
+    if db in _first_stamp:
+        try:
+            _check(db)
+        except ChangedWhileRead:
+            connection.close()
+            raise
+    return connection
+
+
+@atexit.register
+def _check_unclosed() -> None:
+    """A connection nobody closed was never asked. Nothing raised here changes the exit code
+    any more, so end the process."""
+    for db, count in _still_open.items():
+        problem = _changed(db, _first_stamp[db]) if count else None
+        if problem:
+            print(f"read_db: {problem}", file=sys.stderr)
+            sys.stdout.flush()
+            sys.stderr.flush()
+            os._exit(1)
 
 
 def _statements(text: str):
@@ -165,11 +251,8 @@ def main(argv: list[str] | None = None) -> int:
                     run_script(connection, args.py[0], source, args.py[1:])
                 except SystemExit as stop:
                     code = stop.code
-        if immutable and (_side_files(db) or _stamp(db) != before):
-            raise ReadError(
-                f"{db} changed while it was read immutable (no side files at the start): "
-                "a writer opened it meanwhile. Do not use the output; rerun"
-            )
+        if immutable and (problem := _changed(db, before)):
+            raise ReadError(problem)
     except ReadError as error:
         print(f"read_db: {error}", file=sys.stderr)
         return 1
