@@ -96,7 +96,8 @@ def member_context(
                 .where(
                     Signal.instrument_id.in_(ids),
                     Signal.signal_date == as_of,
-                    Signal.status == "conditional",
+                    # concat("") keeps SQLite off the status index, as in decision._tier_signals (#1866).
+                    Signal.status.concat("") == "conditional",
                     Signal.data_quality == "complete",
                     readable_signal(),
                 )
