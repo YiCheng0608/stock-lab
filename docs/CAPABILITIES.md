@@ -117,5 +117,6 @@
 | 能力 | 現況 | 依據 | 規格 |
 |---|---|---|---|
 | PR 驗證 | CI 每個 PR 依改動範圍在假資料庫上端到端驗證受影響的主導航，master 每晚跑全套 | — | — |
+| 研究題目查重 | 做過、沒過、不登記與評估過的題目有索引；新題重複或疑似時失敗，並印出原單與重開條件 | [#1876](https://github.com/YiCheng0608/stock-lab/issues/1876) | [research-loop](../.claude/skills/research-loop/SKILL.md) |
 | V1 範圍 | 2026-10-17 基線的 M1～M3 核心條件都已實作 | — | [2026-10-17 基線](ROADMAP.md#v1-範圍基線2026-10-17-核定) |
 | V1 發布驗收 | V1-G7 發布驗收已於 2026-11-02 結案（排程窗口 2026-10-27～11-02），V1 milestone 已關閉 | [V1-G7 發布驗收](https://github.com/YiCheng0608/stock-lab/issues/260) | — |
