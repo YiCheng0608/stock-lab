@@ -16,21 +16,34 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 # The small taxonomy and identity tables, as SQL that reads them in primary
-# key order.  Memberships and groups whole: the news projection reads the
+# key order.  Memberships and groups whole: the projections read the
 # sources and periods, group names, types and status.  Of the instruments only
 # what the projections read: exchange, symbol and industry (news), status,
 # type, ETF category and listing date (action tiers).  The name and the
 # watchlist flag are read live by the pages, so changing them invalidates
 # nothing.  Columns are read as stored, so a change by the ORM, Core or raw SQL
 # shows.
+_INSTRUMENTS_QUERY = (
+    "instruments",
+    "SELECT id, market, exchange, symbol, industry, status, instrument_type, "
+    "etf_category, listing_date FROM instruments ORDER BY id",
+)
 _TAXONOMY_QUERIES = (
     ("group_memberships", "SELECT * FROM group_memberships ORDER BY id"),
     ("theme_groups", "SELECT * FROM theme_groups ORDER BY id"),
+    _INSTRUMENTS_QUERY,
+)
+# The same without the inactive groups and their memberships, which
+# ``app.news._project_events`` never loads: the theme candidates the daily
+# proposes after collect (#1869).  Activating a group adds its rows here.
+_ACTIVE_TAXONOMY_QUERIES = (
     (
-        "instruments",
-        "SELECT id, market, exchange, symbol, industry, status, instrument_type, "
-        "etf_category, listing_date FROM instruments ORDER BY id",
+        "group_memberships",
+        "SELECT m.* FROM group_memberships m JOIN theme_groups g "
+        "ON g.id = m.group_id WHERE g.active IS 1 ORDER BY m.id",
     ),
+    ("theme_groups", "SELECT * FROM theme_groups WHERE active IS 1 ORDER BY id"),
+    _INSTRUMENTS_QUERY,
 )
 
 
@@ -46,8 +59,18 @@ def digest(value: Any) -> str:
 def taxonomy_digest(db: Session) -> str:
     """One hash of the membership, group and instrument rows (see above)."""
 
+    return _rows_digest(db, _TAXONOMY_QUERIES)
+
+
+def active_taxonomy_digest(db: Session) -> str:
+    """``taxonomy_digest`` of what the news projection reads: active groups only."""
+
+    return _rows_digest(db, _ACTIVE_TAXONOMY_QUERIES)
+
+
+def _rows_digest(db: Session, queries: tuple[tuple[str, str], ...]) -> str:
     hasher = hashlib.sha256()
-    for table, sql in _TAXONOMY_QUERIES:
+    for table, sql in queries:
         hasher.update(f"\x00{table}\x00".encode())
         for row in db.execute(text(sql)):
             hasher.update(repr(tuple(row)).encode("utf-8"))

@@ -137,7 +137,7 @@ period_backfill 步驟呼叫 [`worker.period_backfill.run_period_backfill(目標
   - `NEWS_PROJECTION_VERSION`（GET）。
   - Event：筆數、最大 id（GET）；最大 `collected_at` 與 `updated_at`，以及標題、內容、details、來源、endpoint、raw id、標的、日期、類型的總和。
   - 已投影 NewsItem 的筆數與最大 id（GET）。
-  - 上述三表的 hash（GET）。
+  - 上述三表的 hash（GET），只算啟用（`active`）的群組與它們的成員：投影不讀沒啟用的群組，所以題材探索在 collect 之後寫的候選題材不會讓投影過期（[#1869](https://github.com/YiCheng0608/stock-lab/issues/1869)）；群組被啟用或停用時會。action tier 的指紋仍算全部。
 - **更正既有 Event**：經 ORM 或 session 的 `update(Event)` 改的，同一筆交易就把投影標成過期（`app.models` 的監聽；rollback 時標記一起消失），下一個新聞 GET 會補投影。**用原生 SQL 或 `bulk_*` 直接改內容的，GET 看不到**：改完要跑 `python -m worker.cli news-project`，不跑就要等下一次 collect（完整指紋對不上，整批投影）。目前寫 Event 內容的只有 `pipeline._write_event`，走 ORM；新增看不到的寫法會被測試擋下（[GUARDRAILS](../GUARDRAILS.md#規則與強制手段)）。`tools/ops/convert_json.py` 只換 `details_json` 的儲存格式，內容不變，不必重新投影。
 - **`events.updated_at`**：ORM 與 `update(Event)` 改到 Event 時更新（`onupdate`）；原生 SQL 不會自動更新，要自己設，沒設時由完整指紋的內容總和接住。
 - **規則變更**：改了投影規則，讓同一筆 Event 投影出不同結果時，要升 `NEWS_PROJECTION_VERSION`。部署後跑一次 `python -m worker.cli news-project`，讓第一個開頁的人不必等投影（[RELEASE](../RELEASE.md#含-migration-的版本)）。
