@@ -279,8 +279,16 @@ def inputs(allowed, tmp_path):
             "--segment", "used"]  # fmt: skip
 
 
-def test_the_four_share_dates_money_and_costs(inputs, tmp_path, copy_db):
+def test_the_four_share_dates_money_and_costs(inputs, tmp_path, copy_db, monkeypatch):
     before = hashlib.sha256(copy_db.read_bytes()).hexdigest()
+    asked, real = [], tool.trade
+
+    def recorded(picks, quote, first, last, hold, top):
+        result = real(picks, quote, first, last, hold, top)
+        asked.append((first, last, hold, top, result))
+        return result
+
+    monkeypatch.setattr(tool, "trade", recorded)
     first, second = tmp_path / "a", tmp_path / "b"
     holds = ["--hold", "5", "--hold", "10"]
     assert command(tool, [*inputs, *holds, "--out", str(first)]) == 0
@@ -294,6 +302,24 @@ def test_the_four_share_dates_money_and_costs(inputs, tmp_path, copy_db):
     for name in paths:
         assert (first / name).read_bytes() == (second / name).read_bytes(), name
     cells = [json.loads(p.read_text("utf-8")) for p in (first / "cells").iterdir()]
+    # Per cell the list, the momentum and the pool: the same sessions, accounts
+    # and curve length; five shares of an account each, the pool all its names.
+    assert len(asked) == 2 * len(cells) * len(tool.TRADED)
+    spans = {(c["first_session"], c["last_session"], c["hold"]) for c in cells}
+    days = [day.isoformat() for day in base.trading_days(base.SESSIONS)]
+    traded_spans = set()
+    for at in range(0, len(asked), len(tool.TRADED)):
+        three = asked[at : at + len(tool.TRADED)]
+        assert len({call[:3] for call in three}) == 1
+        assert [call[3] for call in three] == [5, 5, None]
+        start, end, hold = three[0][:3]
+        for *_, result in three:
+            assert len(result.returns["net"]) == end - start + 1
+            assert len(result.returns["gross"]) == end - start + 1
+        traded_spans.add((end - start + 1, hold))
+    assert traded_spans == {
+        (days.index(end) - days.index(start) + 1, hold) for start, end, hold in spans
+    }
     for cell in cells:
         assert cell["baseline_check"] == "same"
         dates = {m["samples"]["matured"] for m in cell["methods"].values()}
