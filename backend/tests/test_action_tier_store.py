@@ -40,6 +40,7 @@ from app.models import (
     PortfolioPosition,
     Signal,
     StrategyLevel,
+    ThemeGroup,
 )
 from test_action_tiers import AS_OF, HOLDING_STATES, build_market
 
@@ -264,6 +265,20 @@ def membership_change(db):
     )
 
 
+def a_theme_candidate(db):
+    # The news projection skips inactive groups (#1869); this hash does not.
+    db.add(ThemeGroup(id="candidate-x", name="x", active=False))
+    db.flush()
+    db.add(
+        GroupMembership(
+            group_id="candidate-x",
+            instrument_id=_id(db, "K3"),
+            valid_from=AS_OF,
+            role="candidate",
+        )
+    )
+
+
 def instrument_change(db):
     db.execute(
         update(Instrument)
@@ -319,6 +334,7 @@ CHANGES = [
     candidates_rerun,
     group_scores_rerun,
     membership_change,
+    a_theme_candidate,
     instrument_change,
     a_new_event,
     a_backfilled_bar,
