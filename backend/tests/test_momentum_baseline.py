@@ -7,6 +7,8 @@ import hashlib
 import importlib.util
 import json
 import random
+import shutil
+import sqlite3
 import sys
 from datetime import timedelta
 from pathlib import Path
@@ -319,6 +321,48 @@ def test_the_four_share_dates_money_and_costs(inputs, tmp_path, copy_db):
     tool.write_csv(first / "paired.csv", cells)
     lines = (first / "paired.csv").read_text("utf-8").splitlines()
     assert len(lines) == 1 + len(cells) * len(tool.PAIRS) * 2 * 2
+
+
+def test_a_wal_database_without_side_files_is_read_on_a_read_only_mount(
+    copy_db, tmp_path
+):
+    folder = tmp_path / "volume"
+    folder.mkdir()
+    db = folder / "stock.db"
+    shutil.copy(copy_db, db)
+    con = sqlite3.connect(db)
+    con.execute("pragma journal_mode=wal")
+    con.close()  # the last connection takes the -wal and -shm along
+    report = lib.research_report()
+    own = report.connect_read_only
+    folder.chmod(0o555)
+    try:
+        with pytest.raises(sqlite3.OperationalError):
+            pr.copy_facts(db)
+        with tool.reading(db):
+            assert pr.copy_facts(db)["latest"]
+            reader = lib.connect_read_only(db)
+            with pytest.raises(sqlite3.OperationalError):
+                reader.execute("create table x (y)")
+            reader.close()
+        assert report.connect_read_only is own
+    finally:
+        folder.chmod(0o755)
+
+
+def test_a_database_changed_while_read_is_not_to_be_used(
+    tmp_path, copy_db, monkeypatch
+):
+    db = tmp_path / "stock.db"
+    shutil.copy(copy_db, db)
+    monkeypatch.setattr(
+        tool.read_db, "open_db", lambda path: (sqlite3.connect(path), True)
+    )
+    with pytest.raises(tool.MomentumError):
+        with tool.reading(db):
+            lib.connect_read_only(db).close()
+            with db.open("ab") as handle:
+                handle.write(b"x")
 
 
 def test_a_baseline_unlike_1697_stops_the_run(inputs, tmp_path):

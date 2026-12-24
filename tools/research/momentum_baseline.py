@@ -54,6 +54,7 @@ import hold_grid as hg  # noqa: E402
 import hold_paired as hp  # noqa: E402
 import perf_panel as pp  # noqa: E402
 import portfolio_research as pr  # noqa: E402
+import read_db  # noqa: E402
 import round10_research as r10  # noqa: E402
 
 VERSION = 1
@@ -97,6 +98,35 @@ NOTES = (
 
 class MomentumError(Exception):
     """The run does not hold what the definitions promise."""
+
+
+# --- the database on a read-only mount ------------------------------------------------
+
+
+@contextmanager
+def reading(db: Path) -> Iterator[None]:
+    """Every connection of the run opened by ``read_db.open_db``, the entry of
+    docs/ops/RESEARCH_DB.md: the research volume is mounted :ro, where the
+    tools' own way fails once the last writer took the -shm along.  A database
+    changed while it was read raises: that output is not to be used."""
+
+    report = lib.research_report()
+    own, before = report.connect_read_only, read_db._stamp(db)
+    immutable = False
+
+    def connect(path: Path):
+        nonlocal immutable
+        connection, unlocked = read_db.open_db(path)
+        immutable = immutable or unlocked
+        return connection
+
+    report.connect_read_only = connect
+    try:
+        yield
+    finally:
+        report.connect_read_only = own
+    if immutable and (read_db._side_files(db) or read_db._stamp(db) != before):
+        raise MomentumError(f"{db} changed while it was read; use a new --out")
 
 
 # --- the inputs ------------------------------------------------------------------------
@@ -1037,18 +1067,19 @@ def main(argv: list[str] | None = None) -> int:
     if problems:
         print(json.dumps({"refused": problems}))
         return 2
-    different = run(
-        db,
-        Path(args.out),
-        Path(args.lists),
-        Path(args.evidence) if args.evidence else None,
-        args.segment or SEGMENTS,
-        args.pool or tuple(MAIN),
-        args.hold or HOLDS,
-        args.force,
-        args.first,
-        progress=lambda text: print(text, file=sys.stderr, flush=True),
-    )
+    with reading(db):
+        different = run(
+            db,
+            Path(args.out),
+            Path(args.lists),
+            Path(args.evidence) if args.evidence else None,
+            args.segment or SEGMENTS,
+            args.pool or tuple(MAIN),
+            args.hold or HOLDS,
+            args.force,
+            args.first,
+            progress=lambda text: print(text, file=sys.stderr, flush=True),
+        )
     print(json.dumps({"out": args.out, "baseline_differs": different}))
     return 3 if different else 0
 
