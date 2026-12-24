@@ -133,6 +133,21 @@ def test_a_database_changed_while_read_ends_the_run(research, module, how) -> No
 
 
 @pytest.mark.parametrize("module", MODULES)
+def test_a_change_found_in_a_thread_still_ends_the_process(research, module) -> None:
+    """A thread drops the SystemExit of the close; the check at exit gives the 1."""
+    script = (
+        "import threading\n"
+        "def work():\n"
+        "    con = report.connect_read_only(db)\n    rows(con)\n    writer()\n"
+        "    con.close()\n"
+        "thread = threading.Thread(target=work)\nthread.start()\nthread.join()\n"
+    )
+    result = run(module, research(), script)
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "Do not use the output" in result.stderr
+
+
+@pytest.mark.parametrize("module", MODULES)
 def test_a_writer_after_the_last_close_is_not_the_runs(research, module) -> None:
     result = run(module, research(), READ + "writer()\n")
     assert (result.returncode, result.stdout) == (0, "2\n"), result.stderr

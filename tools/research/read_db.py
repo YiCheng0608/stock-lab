@@ -21,7 +21,7 @@ FILE ``-`` is stdin (``docker run -i``). Another tool calls ``connect`` instead,
 An immutable read takes no lock. When, by the end, a side file is there or the main file's
 mtime or size changed, a writer opened the database meanwhile: exit 1, do not use the output.
 ``connect`` asks that itself: at every close, at the next open of the same file, and at the
-exit of the process for a connection nobody closed.
+exit of the process for a connection nobody closed or whose close found a change.
 """
 
 from __future__ import annotations
@@ -122,7 +122,9 @@ def _check(db: Path) -> None:
 
 
 class _ImmutableConnection(sqlite3.Connection):
-    """Raises ChangedWhileRead when it is closed and the file is not the one it opened."""
+    """Raises ChangedWhileRead when it is closed and the file is not the one it opened. It
+    then still counts as open: where that raise is lost (a thread, a connection the garbage
+    collector closes), ``_check_unclosed`` ends the process with 1."""
 
     db: Path | None = None
 
@@ -130,8 +132,8 @@ class _ImmutableConnection(sqlite3.Connection):
         super().close()
         db, self.db = self.db, None
         if db is not None:  # the first close only
-            _still_open[db] -= 1
             _check(db)
+            _still_open[db] -= 1
 
 
 def connect(db: Path) -> sqlite3.Connection:

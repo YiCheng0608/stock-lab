@@ -41,7 +41,7 @@ MSYS_NO_PATHCONV=1 docker run "${RO[@]}" "$IMG" python -B tools/research/read_db
 - 以 `immutable=1` 讀的途中有程式開了 DB（旁邊多了檔，或主檔的修改時間、大小變了）也 exit 1，那次的輸出不能用，重跑。
 - `tools/research` 的工具以 `evidence_lib.connect_read_only`（或 `regime_report.connect_read_only`）開 DB，兩者都呼叫 `read_db.connect`，規則同上（[#1881](https://github.com/YiCheng0608/stock-lab/issues/1881)）：沒有 `-shm` 也能讀，不必自己換連線。以 `immutable=1` 讀時，每次關閉連線、同一次執行再開同一個 DB、程式結束時還有沒關的連線，都核對 DB 有沒有被動過；動過就 exit 1，stderr 寫 `Do not use the output`，已經寫出的檔也不能用。最後一個連線關閉之後才動的不算。
 - 還沒走這條規則的是 `backtest_baseline.orm_session`（[決定](https://github.com/YiCheng0608/stock-lab/issues/1881#issuecomment-8044149522)）：`three_zone_preview` 凍結的 `definitions_sha256` 含它的原始碼，改了就要重新凍結。
-  - 會碰到的工具：`backtest_baseline`（`rebuild_range`，`hold_grid` 共用）、`same_pool_compare`、`perf_panel`、`round58_research`～`round60_research`、`three_zone_preview`、`forward_watch`。平常讀可寫的副本不會碰到；直接以 `:ro` 掛研究 volume、旁邊沒有 `-shm` 時，走到那一步會報 `unable to open database file` 並以非 0 結束。
+  - 會碰到的工具：`backtest_baseline`（`rebuild_range`，`hold_grid`、`entry_compare` 共用）、`same_pool_compare`、`perf_panel`、`round58_research`～`round60_research`、`three_zone_preview`、`forward_watch`。以 `:ro` 掛研究 volume、旁邊沒有 `-shm` 時，走到那一步會報 `unable to open database file` 並以非 0 結束。`backtest_baseline`、`hold_grid`、`entry_compare`、`round58_research` 等平常就是這樣跑的，起跑前先看旁邊有沒有 `-shm`；讀可寫的副本不會碰到。
   - 怎麼繞：讀副本（[`copy_db.py`](LOCAL.md#取正式-db-的唯讀副本)）；或照 `momentum_baseline.reading` 的寫法，在執行期間把 `orm_session` 換成經 `read_db.connect` 開的連線（只換 `connect_read_only` 沒有用）。`three_zone_preview` 會核對這個函式的雜湊，只能讀副本。
   - 什麼時候改：`three_zone_preview` 因為別的原因要換版本時，一併改 `orm_session`。
 - 其他自己開連線的既有工具與理由列在 `tools/ci/stock_lab_checks.py` 的 `RESEARCH_OWN_URIS`。其中 `industry_members.py build --research-db` 也是在 `:ro` 掛載上讀研究 DB，遇到同樣的錯誤時讀副本。
