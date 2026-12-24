@@ -133,7 +133,7 @@ bash tools/ops/deploy.sh "$TAG" --operator "<誰，依據的 #1 留言>"
 - **時間**：`init-db` 會先做遷移前的 schema 檢查。0023 → 0024 在正式副本上約 4 分鐘（238.5 s，建 index 本身不到 1 秒）；0025 → 0026 約 1 分 40 秒（98.9 s，含回補 15,614 筆 `events.updated_at`，[#476](https://github.com/YiCheng0608/stock-lab/issues/476)）；0026 → 0027 約 2 分 16 秒（136 s，2026-11-05 副本 3.0 GB，只建空表 `emerging_issuers`，[#512](https://github.com/YiCheng0608/stock-lab/issues/512)；名冊要等升級後第一次 collect 才有資料，在那之前興櫃候選照「查無」隱藏）。這段時間 api 照常服務。
   - 2026-12-21 在 5.94 GB 的正式副本上，`init-db` 0081 → 0082（只建空表 `workbench_flows`，[#1717](https://github.com/YiCheng0608/stock-lab/issues/1717)）花 1,487 秒（約 25 分鐘），幾乎都花在 `alembic/env.py` 遷移前後兩次整庫 `integrity_check`；這段時間會隨 DB 變大而變長，排部署時段時要算進去。
 - **部署後的補算**（#476 起）：第 6 步完成後，在新的 api 容器跑以下命令，`action-tiers` 放最後。`news-project` 與 `action-tiers` 不跑也不會錯，只是第一個開新聞頁（`news-project`）或行動頁（`action-tiers`）的人要等即時計算；首頁與 dashboard 的 GET 不補投影（#1665），投影落後時要等下一個寫入路徑或新聞 GET：
-  - `docker compose -p "$P" exec api python -m worker.cli news-project`：tag 改了投影規則（`NEWS_PROJECTION_VERSION`），或第一次部署含 #476 的版本時跑。
+  - `docker compose -p "$P" exec api python -m worker.cli news-project`：tag 改了投影規則（`NEWS_PROJECTION_VERSION`）或 GET 比對的內容（例如 [#1869](https://github.com/YiCheng0608/stock-lab/issues/1869) 起群組與成員只算啟用的），或第一次部署含 #476 的版本時跑。
   - **tag 改了 `STRATEGY_LEVELS_VERSION` 時**（例如 #925 的 `strategy_levels_v2`），要對每個有舊版本列的訊號日跑 `strategy-levels`：
     - 為什麼要補：個股頁策略總表、候選的 `entry_plan` 與 action tier 的接近成立只讀現行版本的列。不補的話，任何舊日期的策略總表都寫「這個資料日的條件明細尚未產生」，`/api/candidates?date=<舊日>` 的 `entry_plan` 是 null。
     - 命令：先以唯讀連線列出日期，再逐日跑。
