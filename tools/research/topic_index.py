@@ -84,7 +84,7 @@ _REFERENCE = re.compile(
 )
 _CHINESE = "[一二三四五六七八九十]+"
 # 「**考慮過、不登記的**」, the list some rounds keep their refused topics in.
-_CONSIDERED = re.compile(r"(?:\*\*|#+ )[^*]*考慮過[^*]*不登記")
+_CONSIDERED = re.compile(r"(?:\*\*|#+ )(?:[^*]*考慮過[^*]*不登記|不登記的)")
 _DIGITS = {c: i for i, c in enumerate("零一二三四五六七八九")}
 
 
@@ -249,7 +249,11 @@ def unread(lines: list[str]) -> list[str]:
             below = next((x for x in lines[at + 1 :] if x.strip()), "")
             if not below.startswith("- "):
                 found.append(line)
-        elif re.match(r"- (?:\*\*)?[^*（：，。]{1,30}不登記(?:\*\*|（|：|$)", line):
+        elif re.match(
+            r"- (?:\*\*)?[^*（：，。]{1,30}不登記(?:\*\*|（|：|$)", line
+        ) or re.match(
+            rf"(?:- )?{_CODE}[^（：，。]{{0,12}}不登記(?!的|理由)", plain(line)
+        ):
             if not refused([line]):
                 found.append(line)
     return found
@@ -563,7 +567,11 @@ def build(root: Path = ROOT) -> list[dict]:
                 )
     found += rows
     ids = [item["id"] for item in found]
-    problems += [f"{i} 重複" for i in sorted({i for i in ids if ids.count(i) > 1})]
+    problems += [
+        f"{i} 重複：同一個代號讀到兩次。只是再提一次的，不要寫成行首的「{i}（…）」，"
+        f"改成「同 {i}：…」；是新題就換沒用過的代號"
+        for i in sorted({i for i in ids if ids.count(i) > 1})
+    ]
     by_id = {item["id"]: item for item in found}
     for id_, reopen in notes["reopen"].items():
         if id_ not in by_id:
@@ -769,8 +777,8 @@ def continued(claim: dict, topic: dict, entries: list[dict], lexicon: dict):
     """(allowed, why) of a topic that is the next segment of a registered hypothesis."""
     id_, segment = claim.get("id"), claim.get("segment")
     e = next((e for e in entries if e["id"] == id_ and e["kind"] == HYPOTHESIS), None)
-    if e is None or segment not in SEGMENTS:
-        return False, f"索引沒有假設 {id_}，或段不是「探索段」「驗證段」"
+    if e is None:
+        return False, f"{id_} 不是登記過的假設，沒有下一段"
     core = concepts(topic["mechanism"], lexicon)
     if not core:
         return False, f"讀不出新題的機制，不能確定是 {id_} 的下一段"
@@ -890,11 +898,14 @@ _NEEDED = {
 }
 _OPTIONAL = {
     "params": (lambda v: isinstance(v, str), "字串"),
-    "literature": (_words, '字串的清單，例如 ["Huang (2015)"]'),
+    "literature": (
+        lambda v: _words(v) and all(map(papers, v)),
+        '字串的清單，每筆讀得出作者與年，例如 ["Huang (2015)"]；中文文獻放 keywords',
+    ),
     "row": (_whole, "整數"),
     "continues": (
-        lambda v: _item(v, id=_text, segment=_text),
-        '{"id", "segment"}',
+        lambda v: _item(v, id=_text, segment=lambda x: _text(x) and x in SEGMENTS),
+        '{"id", "segment"}，segment 是「探索段」或「驗證段」',
     ),
     "reopen": (
         lambda v: _items(
@@ -936,6 +947,15 @@ def judge(topic, entries: list[dict], lexicon: dict, found_in) -> tuple[int, lis
     missing = unjudged(topic)
     if missing:
         return UNJUDGED, ["判不了：" + "；".join(missing)]
+    claims = {c["id"]: c for c in topic.get("reopen") or []}
+    # The originals the topic names itself: it says it is the same, so each is 重複 whatever
+    # words its mechanism uses, and only a claim that holds or a 決定 lets it through.
+    named = set(claims)
+    if topic.get("continues"):
+        named.add(topic["continues"]["id"])
+    unknown = sorted(named - {e["id"] for e in entries})
+    if unknown:
+        return UNJUDGED, [f"判不了：索引沒有 {'、'.join(unknown)}，id 照索引的寫"]
     if topic.get("continues"):
         ok, why = continued(topic["continues"], topic, entries, lexicon)
         if ok:
@@ -943,15 +963,9 @@ def judge(topic, entries: list[dict], lexicon: dict, found_in) -> tuple[int, lis
         lines = [f"不是可以接著跑的下一段：{why}"]
     else:
         lines = []
-    lines += [
-        f"讀不出作者與年，沒有拿來比：{x}（寫成「Huang (2015)」）"
-        for x in topic.get("literature") or []
-        if not papers(x)
-    ]
     decision = decided(topic)
     if topic.get("decision") and not decision:
         lines.append("decision 不是本 repo 的留言連結（…#issuecomment-<id>），不採")
-    claims = {c.get("id"): c for c in topic.get("reopen") or []}
     different = {
         d["id"]: d["why"]
         for d in topic.get("not_same") or []
@@ -960,18 +974,25 @@ def judge(topic, entries: list[dict], lexicon: dict, found_in) -> tuple[int, lis
     found = matches(
         topic, comparable(topic["kind"], entries, topic.get("row")), lexicon
     )
+    met = {m["entry"]["id"]: m for m in found}
+    said = [
+        {**met.get(e["id"], {"entry": e, "same": [], "paper": []}), "verdict": REPEAT}
+        for e in entries
+        if e["id"] in named
+    ]
+    found = said + [m for m in found if m["entry"]["id"] not in named]
     code, left = NEW, {REPEAT: 0, SUSPECT: 0}
     for m in found:
         e = m["entry"]
         ok = False
         why = None
-        if e["id"] in claims:
+        if m["verdict"] == REPEAT and not e["reopen"] and decision:
+            ok, why = True, f"放行：索引沒有記重開條件，統籌決定 {decision}"
+        elif e["id"] in claims:
             ok, why = reopened(claims[e["id"]], e)
             why = ("放行：符合重開條件，" if ok else "不放行：") + why
         elif m["verdict"] == SUSPECT and e["id"] in different:
             ok, why = True, f"已說明不同：{different[e['id']]}"
-        elif m["verdict"] == REPEAT and not e["reopen"] and decision:
-            ok, why = True, f"放行：索引沒有記重開條件，統籌決定 {decision}"
         if not ok:
             left[m["verdict"]] += 1
         label = "重複" if m["verdict"] == REPEAT else "疑似"
@@ -1004,6 +1025,7 @@ def _describe(label: str, m: dict, why: str | None) -> list[str]:
     issues = "、".join(f"#{n}" for n in e["issues"]) or "（沒有單號）"
     basis = [f"相同：{'、'.join(m['same'])}"] if m["same"] else []
     basis += [f"同一篇文獻：{'、'.join(m['paper'])}"] if m["paper"] else []
+    basis = basis or ["新題自己指名"]
     lines = [
         f"{label}：{e['id']}［{e['state']}］{cut(e['mechanism'], 70)}",
         f"  原單 {issues}；{e['source']}；{'；'.join(basis)}",

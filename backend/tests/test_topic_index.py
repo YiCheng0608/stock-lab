@@ -200,6 +200,77 @@ def test_a_mechanism_nobody_can_read_is_no_next_segment(entries):
     code, lines = judge(topic, entries)
     assert not any("放行，同一個假設的下一段" in x for x in lines)
     assert any("讀不出新題的機制" in x for x in lines)
+    assert code == ti.REPEAT
+
+
+WORDS = {  # what the original is about, in words the lexicon does not have
+    "CK1": "前一年送件上市的新品多的公司先買",
+    "資料 #1862：財報的兌換損益（季，累計）": "進口成本占比高的公司，在本國貨幣走強時先買",
+}
+
+
+def named(id_, **claim):
+    return {**CASES["新題"]["topic"], "mechanism": WORDS[id_], **claim}
+
+
+def test_an_original_the_topic_names_is_a_repeat_in_any_words(entries):
+    fx = "資料 #1862：財報的兌換損益（季，累計）"
+    assert not ti.matches(named("CK1"), entries, LEXICON)
+    assert not ti.matches(named(fx), entries, LEXICON)
+    segment = {"continues": {"id": "CK1", "segment": "驗證段"}}
+    code, lines = judge(named("CK1", **segment), entries)
+    assert code == ti.REPEAT and "#1830" in "\n".join(lines)
+    assert judge(named("CK1", **segment, decision=DECISION), entries)[0] == ti.NEW
+    share = "探索段每季最低有值比例（%）"
+    claim = {"id": fx, "n": 1, "measured": {share: 39.6}, "evidence": "#1862"}
+    code, lines = judge(named(fx, reopen=[claim]), entries)
+    assert code == ti.REPEAT and any("要 ≥ 50，你給 39.6" in x for x in lines)
+    claim = {**claim, "measured": {share: 55}, "evidence": "#9002"}
+    assert judge(named(fx, reopen=[claim]), entries)[0] == ti.NEW
+
+
+def test_a_named_original_is_not_explained_away(entries):
+    """A 疑似 the topic itself claims to reopen is no longer for not_same to clear."""
+    study = explained(CASES["1875 診斷"]["topic"], entries)
+    study["reopen"] = [{"id": "X1", "n": 1, "evidence": "#9002"}]
+    assert judge(study, entries)[0] == ti.REPEAT
+
+
+@pytest.mark.parametrize(
+    "claim",
+    [
+        {"continues": {"id": "CK9", "segment": "探索段"}},
+        {"reopen": [{"id": "CK9", "n": 1, "evidence": "#9002"}]},
+    ],
+    ids=["continues", "reopen"],
+)
+def test_an_original_the_index_does_not_have_is_not_judged(entries, claim):
+    code, lines = judge(named("CK1", **claim), entries)
+    assert code == ti.UNJUDGED and "CK9" in lines[0]
+
+
+def test_a_decision_counts_next_to_a_claim_with_no_condition_to_claim(entries):
+    topic = CASES["1830 調參"]["topic"]
+    topic = {**topic, "reopen": [{"id": "CK1", "n": 1, "evidence": "#9002"}]}
+    assert judge(topic, entries)[0] == ti.REPEAT
+    assert judge({**topic, "decision": DECISION}, entries)[0] == ti.NEW
+
+
+@pytest.mark.parametrize(
+    ("id_", "seen"),
+    [
+        ("AK1", (1139, 1157)),
+        ("AU2", (1295, 1304)),
+        ("AQ3", (1266, 1304)),
+        ("AB3", (1290, 1296)),
+    ],
+)
+def test_evidence_a_later_round_already_looked_at_does_not_count_again(id_, seen):
+    original = {"reopen": ti.load(ti.NOTES)["reopen"][id_]["conditions"], "issues": []}
+    for n in seen:
+        ok, why = ti.reopened({"id": id_, "n": 1, "evidence": f"#{n}"}, original)
+        assert not ok and "檢查過" in why, n
+    assert ti.reopened({"id": id_, "n": 1, "evidence": "#9002"}, original)[0]
 
 
 def test_a_tool_repeats_an_earlier_tool(entries):
@@ -249,6 +320,7 @@ def test_too_little_to_judge_is_not_a_pass(entries):
         {"params": 5},
         {"continues": "CK1"},
         {"continues": {"id": "CK1"}},
+        {"continues": {"id": "CK1", "segment": "下一段"}},
         {"reopen": {"id": "CK1"}},
         {"reopen": [{"id": "CK1", "n": "1"}]},
         {"reopen": [{"id": "CK1", "n": 1, "measured": None}]},
@@ -309,9 +381,9 @@ def test_a_paper_of_another_topic_is_not_put_on_a_hypothesis(small):
     assert built["ZZ2"]["papers"] == ["Tuzel 2010"]
 
 
-def test_a_paper_that_cannot_be_read_is_said(entries):
-    _, lines = judge({**OTHER, "literature": ["hsu 2022"]}, entries)
-    assert any("讀不出作者與年" in x and "hsu 2022" in x for x in lines)
+def test_a_paper_that_cannot_be_read_is_not_judged(entries):
+    code, lines = judge({**OTHER, "literature": ["Hsu (2022)", "hsu 2022"]}, entries)
+    assert code == ti.UNJUDGED and "讀得出作者與年" in lines[0]
 
 
 def test_the_closest_original_is_printed_first(entries):
@@ -530,7 +602,12 @@ def test_every_form_of_a_refused_topic_is_read(small):
 
 @pytest.mark.parametrize(
     "line",
-    ["- **ZZ3 之二 不登記**：理由。", "- **ZZ5～ZZ7 不登記**（三個）：理由。"],
+    [
+        "- **ZZ3 之二 不登記**：理由。",
+        "- **ZZ5～ZZ7 不登記**（三個）：理由。",
+        "ZZ5 不登記：理由。",
+        "- **ZZ5** 這一輪不登記：理由。",
+    ],
 )
 def test_a_refused_topic_in_a_form_nobody_reads_fails(small, line):
     after = "- 提問時另外考慮過"
@@ -542,6 +619,17 @@ def test_a_list_of_refused_topics_with_no_item_to_read_fails(small):
     old = "**考慮過、不登記的**（不計入累計）\n"
     errors = errors_after(small, ti.EVIDENCE, old, f"{old}\n1. 專利：理由。\n\n")
     assert "第 99 輪有讀不出來的不登記" in errors
+
+
+def test_a_list_headed_refused_alone_is_read_too(small):
+    old = "**考慮過、不登記的**（不計入累計）"
+    assert errors_after(small, ti.EVIDENCE, old, "**不登記的**") == ""
+
+
+def test_a_code_read_twice_says_how_to_write_it(small):
+    new = "- **ZZ4**（專利的類別數）：再提一次。\n- ZZ1 每月換倉"
+    errors = errors_after(small, ti.EVIDENCE, "- ZZ1 每月換倉", new)
+    assert "ZZ4 重複" in errors and "同 ZZ4：" in errors
 
 
 def test_a_topic_the_index_lacks_fails(small):
