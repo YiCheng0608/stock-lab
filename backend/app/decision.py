@@ -2511,7 +2511,9 @@ def _tier_signals(
         .where(
             Instrument.status == "active",
             Signal.signal_date == as_of,
-            Signal.status.in_(("conditional", "observation")),
+            # Keep the concat(""): it hides the status from the planner. Without it SQLite takes ix_signals_status and
+            # reads every stored observation of every date (316 MB of a 913 MB table) to keep one day's (#1866).
+            Signal.status.concat("").in_(("conditional", "observation")),
             Signal.data_quality == "complete",
             readable_signal(),
         )

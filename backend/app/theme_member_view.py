@@ -14,12 +14,13 @@ from collections.abc import Iterable
 from datetime import date
 from typing import Any
 
-from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy import desc, select
+from sqlalchemy.orm import Session, aliased
 
 from .decision import near_instrument_ids
 from .candidate_runs import read_run as read_candidate_run
-from .market_change import adjacent_change
+from .coverage import verified_taiex_sessions
+from .market_change import adjacent_change, previous_bar_key
 from .models import (
     DailyCandidate,
     GroupDailyScore,
@@ -67,6 +68,49 @@ def _member_returns(
     }
 
 
+def latest_bars(
+    db: Session, instrument_ids: Iterable[int], day: date
+) -> dict[int, MarketBar]:
+    """Each instrument's newest bar on or before ``day``, in one statement (#1866)."""
+
+    newest = aliased(MarketBar)
+    newest_id = (
+        select(newest.id)
+        .where(newest.instrument_id == Instrument.id, newest.trading_date <= day)
+        .order_by(desc(newest.trading_date), desc(newest.id))
+        .limit(1)
+        .correlate(Instrument)
+        .scalar_subquery()
+    )
+    bars = db.scalars(
+        select(MarketBar)
+        .select_from(Instrument)
+        .join(MarketBar, MarketBar.id == newest_id)
+        .where(Instrument.id.in_(list(instrument_ids)))
+    )
+    return {bar.instrument_id: bar for bar in bars}
+
+
+def _sessions_with_previous_bars(
+    db: Session, as_of: date | None, ids: list[int]
+) -> dict[Any, Any]:
+    """``adjacent_change``'s cache: the last two sessions and every member's bar of the first."""
+
+    if as_of is None or not ids:
+        return {}
+    days = verified_taiex_sessions(db, end_date=as_of, limit=2)
+    sessions: dict[Any, Any] = {as_of: days}
+    if len(days) == 2 and days[-1] == as_of:
+        sessions.update({previous_bar_key(item_id, days[0]): None for item_id in ids})
+        for bar in db.scalars(
+            select(MarketBar).where(
+                MarketBar.instrument_id.in_(ids), MarketBar.trading_date == days[0]
+            )
+        ):
+            sessions[previous_bar_key(bar.instrument_id, days[0])] = bar
+    return sessions
+
+
 def member_context(
     db: Session,
     as_of: date | None,
@@ -96,7 +140,8 @@ def member_context(
                 .where(
                     Signal.instrument_id.in_(ids),
                     Signal.signal_date == as_of,
-                    Signal.status == "conditional",
+                    # concat("") keeps SQLite off the status index, as in decision._tier_signals (#1866).
+                    Signal.status.concat("") == "conditional",
                     Signal.data_quality == "complete",
                     readable_signal(),
                 )
@@ -110,8 +155,8 @@ def member_context(
         "ranks": ranks,
         "conditional": conditional,
         "near": near,
-        # One TAIEX session lookup for the whole table.
-        "sessions": {},
+        # One TAIEX session lookup and one read of the previous bars for the whole table.
+        "sessions": _sessions_with_previous_bars(db, as_of, ids),
     }
 
 

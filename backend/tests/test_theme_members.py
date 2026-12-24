@@ -7,7 +7,7 @@ from datetime import date, timedelta
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, select
+from sqlalchemy import create_engine, event, select, text
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
@@ -490,3 +490,107 @@ def test_candidates_and_members_share_one_adjacent_change_rule(db, client):
     from app import market_change
 
     assert candidate_view.adjacent_change is market_change.adjacent_change
+
+
+PRODUCTION_SIGNAL_INDEXES = (
+    ("ix_signals_status", "status"),
+    ("ix_signals_signal_key", "signal_key"),
+    ("ix_signals_signal_date", "signal_date"),
+    ("ix_signals_instrument_date", "instrument_id, signal_date"),
+)
+
+
+def _sqlite_steps(db, call):
+    """SQLite's own instruction count while CALL runs, in tens: work, not time."""
+
+    connection = db.connection().connection.driver_connection
+    ticks = [0]
+
+    def tick():
+        ticks[0] += 1
+        return 0
+
+    connection.set_progress_handler(tick, 10)
+    try:
+        call()
+    finally:
+        connection.set_progress_handler(None, 0)
+    return ticks[0]
+
+
+def test_the_work_does_not_grow_with_the_signals_of_other_days(db, client):
+    """The page needs one day's signals; it used to read those of every day (#1866).
+
+    SQLite took the status index and read 316 MB of stored observations a
+    request, 14 seconds on the production site once they had left the memory.
+    Its two choices cost about the same, so the order the indexes were made in
+    decides; a new database has another order than the production one, copied here.
+    """
+
+    _seed(db)
+    for name, columns in PRODUCTION_SIGNAL_INDEXES:
+        db.execute(text(f"DROP INDEX {name}"))
+    for name, columns in PRODUCTION_SIGNAL_INDEXES:
+        db.execute(text(f"CREATE INDEX {name} ON signals ({columns})"))
+    others = [_instrument(db, f"{5000 + n}") for n in range(200)]
+    db.add_all(
+        GroupMembership(group_id=GROUP, instrument_id=item.id, valid_from=DAYS[0])
+        for item in others
+    )
+    db.commit()
+    before_body = _members(client)
+    before = _sqlite_steps(db, lambda: _members(client))
+    version = db.info["strategies"]["breakout_v3"]
+    db.add_all(
+        Signal(
+            signal_key=f"analysis-{item.symbol}-{T - timedelta(days=back)}-breakout",
+            signal_date=T - timedelta(days=back),
+            instrument_id=item.id,
+            strategy_version_id=version.id,
+            status=status,
+            data_quality="complete",
+            entry_type="breakout",
+            source_report="fixture-bars",
+            rule_evidence_json={},
+        )
+        for item, status in zip(others, ["observation", "conditional"] * 100)
+        for back in range(1, 11)
+    )
+    db.commit()
+    after = _sqlite_steps(db, lambda: _members(client))
+    assert _members(client) == before_body
+    # 2,000 rows more; a few steps of index depth at most, not one per row.
+    assert after - before < 100, (before, after)
+
+
+def test_the_statement_count_does_not_grow_with_the_members(db, client):
+    """Two reads per member were 418 of the largest theme's 432 statements (#1866)."""
+
+    _seed(db)
+    _members(client)  # what a session reads once (the TAIEX sessions) is not counted
+    sent = []
+
+    def before(_conn, _cursor, statement, _parameters, _context, _many):
+        sent.append(statement)
+
+    event.listen(db.get_bind(), "before_cursor_execute", before)
+    try:
+        _members(client)
+        few, sent[:] = len(sent), []
+        for n in range(20):
+            item = _instrument(db, f"{5000 + n}")
+            _bar(db, item, PREVIOUS, 100.0)
+            _bar(db, item, T, 101.0)
+            db.add(
+                GroupMembership(
+                    group_id=GROUP, instrument_id=item.id, valid_from=DAYS[0]
+                )
+            )
+        db.commit()
+        sent.clear()
+        body = _members(client)
+    finally:
+        event.remove(db.get_bind(), "before_cursor_execute", before)
+    assert body["meta"]["total"] == 25
+    assert _by_symbol(body)["5000"]["change_pct"] == pytest.approx(0.01)
+    assert len(sent) == few, (few, len(sent))

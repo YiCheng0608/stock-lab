@@ -317,8 +317,13 @@ def test_an_item_whose_event_is_gone_is_judged_by_its_stored_themes(db, client):
     assert listed(client, theme_id=SEMI) == (by_rule, 1) == (["event gone"], 1)
 
 
-def test_the_memberships_are_found_by_stock_not_once_per_member(db, engine, client):
-    """``rowid=?`` in the plan is a lookup per member for every news item: 1.4 s instead of 0.33 s (#1824)."""
+def test_a_theme_is_read_from_its_own_events_not_from_the_whole_news_table(
+    db, engine, client
+):
+    """The filter starts at the theme's stocks; it used to read every stored item's row (#1866).
+
+    About 190 MB from disk a request on the production copy once the pages had left the memory.
+    """
 
     industry(db, "Semiconductor")
     stocks = [stock(db, f"{2300 + n}") for n in range(30)]
@@ -345,5 +350,13 @@ def test_the_memberships_are_found_by_stock_not_once_per_member(db, engine, clie
                 f"EXPLAIN QUERY PLAN {statement}", parameters
             )
         ]
-    [found] = [line for line in plan if "group_memberships" in line]
-    assert "instrument_id=?" in found and "rowid=?" not in found, plan
+    news_lines = [line for line in plan if "news_items" in line]
+    assert news_lines and not [
+        line for line in news_lines if line.startswith("SCAN")
+    ], plan
+    # The page's rows are fetched by id, and the events by the members' stocks.
+    assert "rowid=?" in news_lines[0], plan
+    [events_line] = [
+        line for line in plan if "events" in line and "instrument_id=?" in line
+    ]
+    assert "USING COVERING INDEX" in events_line, plan

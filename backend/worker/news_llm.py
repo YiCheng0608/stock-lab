@@ -267,7 +267,8 @@ def done_results(
         select(NewsLlmResult).where(
             NewsLlmResult.news_item_id.in_(news_ids),
             NewsLlmResult.prompt_version.in_(versions),
-            NewsLlmResult.llm_status == "done",
+            # concat("") keeps SQLite off the status index, which reads every done result for a few items (#1866).
+            NewsLlmResult.llm_status.concat("") == "done",
         )
     ):
         kept = results.get(row.news_item_id)
