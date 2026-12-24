@@ -584,3 +584,30 @@ def ticking_utcnow(monkeypatch) -> TickingClock:
     ticking = TickingClock()
     monkeypatch.setattr(clock, "datetime", ticking.datetime_class())
     return ticking
+
+
+@pytest.fixture
+def read_only_dir(tmp_path: Path):
+    """Make a directory and its files read-only like the `:ro` volume mount (#486): SQLite
+    can neither create a -shm or -wal next to the database nor write the ones there.
+    Skipped where 0o555 does not stop that (Windows, root); CI's backend job runs it as an
+    ordinary user on Linux."""
+    made: list[Path] = []
+
+    def make(directory: Path) -> Path:
+        for path in directory.iterdir():
+            path.chmod(0o444)
+        directory.chmod(0o555)
+        made.append(directory)
+        try:
+            (directory / "probe").touch()
+        except PermissionError:
+            return directory
+        (directory / "probe").unlink()
+        pytest.skip("a 0o555 directory is still writable here (Windows or root)")
+
+    yield make
+    for directory in made:
+        directory.chmod(0o755)
+        for path in directory.iterdir():
+            path.chmod(0o644)
