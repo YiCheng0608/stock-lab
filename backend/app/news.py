@@ -21,7 +21,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
 
 from .clock import utcnow
-from .fingerprints import aggregate, digest, taxonomy_digest
+from .fingerprints import active_taxonomy_digest, aggregate, digest
 from .json_storage import json_length_sql
 from .models import (
     NEWS_PROJECTION_STALE,
@@ -594,7 +594,7 @@ def news_projection_basis(db: Session) -> dict[str, object]:
         "version": NEWS_PROJECTION_VERSION,
         "events": aggregate(db, _EVENT_AGGREGATE),
         "news_items": aggregate(db, _NEWS_AGGREGATE),
-        "taxonomy": taxonomy_digest(db),
+        "taxonomy": active_taxonomy_digest(db),
     }
 
 
@@ -766,7 +766,7 @@ def ensure_news_projection(db: Session) -> bool:
             stored.get("version") == NEWS_PROJECTION_VERSION
             and stored.get("events", [])[:2] == events
             and stored.get("news_items") == items
-            and stored.get("taxonomy") == taxonomy_digest(db)
+            and stored.get("taxonomy") == active_taxonomy_digest(db)
         ):
             return False
     project_news(db)

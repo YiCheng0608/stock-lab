@@ -44,6 +44,8 @@ from app.models import (
     PortfolioPosition,
     ThemeGroup,
 )
+from app.taxonomy import INDUSTRY_DISPLAY_ZH, canonical_group_id
+from app.theme_table import write_theme_candidate
 from test_mops_event_list import (
     DAY,
     NOW,
@@ -421,6 +423,136 @@ def test_a_membership_change_is_projected(database, client, projections):
         db.commit()
     client.get("/api/news")
     assert projections == [1, 1]
+
+
+CEMENT = canonical_group_id("industry", "Cement")
+
+
+def _industry(database, *, active):
+    """1101 in a verified industry group, projected."""
+
+    with database() as db:
+        _instruments(db)
+        _event(db)
+        stock = db.scalar(select(Instrument).where(Instrument.symbol == "1101"))
+        stock.industry = "01"
+        db.add(
+            ThemeGroup(
+                id=CEMENT,
+                name="Industry · Cement",
+                group_type="official_industry",
+                active=active,
+                display_name_zh=INDUSTRY_DISPLAY_ZH["Cement"],
+                name_status="official",
+            )
+        )
+        db.flush()
+        db.add(
+            GroupMembership(
+                group_id=CEMENT,
+                instrument_id=stock.id,
+                valid_from=date(2020, 1, 1),
+                source="official exchange=TWSE",
+            )
+        )
+        db.flush()
+        news().project_news(db)
+        db.commit()
+
+
+def _propose(database, symbols):
+    """What the daily's theme discovery writes, after collect has projected."""
+
+    with database() as db:
+        stocks = db.scalars(select(Instrument).where(Instrument.symbol.in_(symbols)))
+        written = write_theme_candidate(
+            db,
+            candidate_id="network",
+            name="網通設備",
+            description="d",
+            keywords=["網通"],
+            members=[
+                {
+                    "instrument_id": stock.id,
+                    "relation": "core_business",
+                    "relevance": "high",
+                    "url": "https://example.com",
+                    "quote": "網通",
+                }
+                for stock in stocks
+            ],
+            valid_from=date(2020, 1, 1),
+            provenance={"model": "m", "prompt_version": "theme_discovery_v1"},
+        )
+        db.commit()
+    return written
+
+
+def _items(database):
+    """Every column of every item but the row's own write times."""
+
+    with database() as db:
+        return [
+            {
+                key: value
+                for key, value in row.items()
+                if key not in {"created_at", "updated_at"}
+            }
+            for row in db.execute(text("SELECT * FROM news_items ORDER BY id"))
+            .mappings()
+            .all()
+        ]
+
+
+def test_a_theme_candidate_written_after_collect_is_not_projected(
+    database, client, projections
+):
+    """The daily's theme discovery made the first news GET project everything:
+    15.4 s in production (#1869).  The projection reads active groups only."""
+
+    _industry(database, active=True)
+    before = _items(database)
+    assert CEMENT in before[0]["theme_ids_json"]
+    # A new candidate group, then a member added to the stored one.
+    for symbols, created in ((["1101"], True), (["1101", "7001"], False)):
+        written = _propose(database, symbols)
+        assert written["created"] is created and len(written["added"]) == 1
+        projections.clear()
+        assert client.get("/api/news").status_code == 200
+        assert client.get(f"/api/news/{before[0]['id']}").status_code == 200
+        assert projections == []
+    # Projecting everything anyway writes what is stored already.
+    with database() as db:
+        assert news().project_news(db) == 0
+        db.commit()
+    assert _items(database) == before
+
+
+def test_activating_a_group_projects_its_members(database, client, projections):
+    """An inactive group is not read whatever it is; its activation is."""
+
+    _industry(database, active=False)
+    assert _items(database)[0]["theme_ids_json"] == "[]"
+    for active in (True, False):
+        with database() as db:
+            db.execute(update(ThemeGroup).values(active=active))
+            db.commit()
+        projections.clear()
+        client.get("/api/news")
+        client.get("/api/news")
+        assert projections == [1]
+        assert (CEMENT in _items(database)[0]["theme_ids_json"]) is active
+
+
+def test_an_activated_candidate_is_projected(database, client, projections):
+    _industry(database, active=True)
+    _propose(database, ["1101"])
+    with database() as db:
+        db.get(ThemeGroup, "candidate-network").active = True
+        db.commit()
+    projections.clear()
+    client.get("/api/news")
+    assert projections == [1]
 
 
 def test_a_rule_version_bump_is_projected_once(
