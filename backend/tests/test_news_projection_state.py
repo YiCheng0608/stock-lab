@@ -16,6 +16,8 @@ fingerprint, every test fails on its own.
 
 import importlib
 import socket
+import subprocess
+import sys
 from datetime import date, timedelta
 
 import pytest
@@ -296,6 +298,50 @@ def test_a_correction_rolled_back_or_without_a_change_projects_nothing(
     projections.clear()
     client.get("/api/news")
     assert projections == []
+
+
+def _stored_fingerprint(db):
+    return db.scalar(text("SELECT fingerprint FROM news_projection_state"))
+
+
+def test_the_stale_mark_is_rolled_back_with_its_correction(database):
+    _seeded(database)
+    with database() as db:
+        before = _stored_fingerprint(db)
+        db.scalar(select(Event)).description = "never stored"
+        db.flush()
+        assert _stored_fingerprint(db) == "stale" != before
+        db.rollback()
+    with database() as db:
+        assert _stored_fingerprint(db) == before
+        assert db.scalar(select(Event)).description == "text"
+
+
+@pytest.mark.parametrize("module", ["app.models", "worker.pipeline"])
+def test_a_process_without_the_api_marks_its_corrections(database, module):
+    """The mark comes with ``app.models``: a writer cannot run without it (#1869)."""
+
+    _seeded(database)
+    code = f"""
+import sys
+import {module}
+from sqlalchemy import create_engine, select
+from sqlalchemy.orm import Session
+from app.models import Event
+assert "app.api" not in sys.modules
+if {module!r} == "app.models":
+    assert "app.news" not in sys.modules
+with Session(create_engine(sys.argv[1])) as db:
+    db.scalar(select(Event)).description = "corrected"
+    db.commit()
+"""
+    url = str(database.kw["bind"].url)
+    done = subprocess.run(
+        [sys.executable, "-c", code, url], capture_output=True, text=True
+    )
+    assert done.returncode == 0, done.stderr
+    with database() as db:
+        assert _stored_fingerprint(db) == "stale"
 
 
 def test_a_correction_projected_in_its_own_transaction_is_current(database):

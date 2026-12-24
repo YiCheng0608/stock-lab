@@ -13,18 +13,19 @@ import json
 import re
 from dataclasses import dataclass
 from datetime import date, datetime, time, timezone
-from typing import Any, Iterable, Iterator, TypeVar
+from typing import Iterable, Iterator, TypeVar
 
-from sqlalchemy import Connection, or_, select, update
-from sqlalchemy import event as sa_event
+from sqlalchemy import or_, select
 from sqlalchemy import text as sql_text
-from sqlalchemy.orm import ORMExecuteState, Session, object_session
+from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
 
 from .clock import utcnow
 from .fingerprints import aggregate, digest, taxonomy_digest
 from .json_storage import json_length_sql
 from .models import (
+    NEWS_PROJECTION_STALE,
+    NEWS_PROJECTION_STATE_KEY,
     Event,
     GroupMembership,
     Instrument,
@@ -572,7 +573,6 @@ def _project_events(db: Session, events: list[Event]) -> int:
 # longer matches and the next GET (or ``worker.cli news-project``) projects
 # every Event again (#476).
 NEWS_PROJECTION_VERSION = "news_projection_v1"
-NEWS_PROJECTION_STATE_KEY = "official_events"
 
 # Events: rows, the newest id and times, and content totals.  ``updated_at``
 # moves on every ORM write that changes a row; the totals catch a Core or raw
@@ -740,33 +740,6 @@ def project_touched_news(db: Session, events: Iterable[Event]) -> int:
 # What a GET compares (#1869): the newest ids and the counts, from indexes alone.
 # ``_EVENT_AGGREGATE`` begins with the same two values, so the stored basis has them.
 _EVENT_COUNT = "SELECT count(*), max(id) FROM events"
-# A fingerprint no digest equals: a stored Event changed since the projection.
-_STALE = "stale"
-
-
-def _mark_projection_stale(connection: Connection | Session) -> None:
-    connection.execute(
-        update(NewsProjectionState)
-        .where(NewsProjectionState.key == NEWS_PROJECTION_STATE_KEY)
-        .values(fingerprint=_STALE)
-    )
-
-
-@sa_event.listens_for(Event, "after_update")
-def _event_corrected(_mapper: Any, connection: Connection, target: Event) -> None:
-    """An ORM correction marks the projection stale in its own transaction."""
-
-    session = object_session(target)
-    if session is None or session.is_modified(target):
-        _mark_projection_stale(connection)
-
-
-@sa_event.listens_for(Session, "do_orm_execute")
-def _events_corrected_by_statement(state: ORMExecuteState) -> None:
-    """So does an ``update(Event)`` statement, which moves no ``updated_at``."""
-
-    if state.is_update and state.statement.table.name == Event.__tablename__:
-        _mark_projection_stale(state.session)
 
 
 def ensure_news_projection(db: Session) -> bool:
@@ -775,7 +748,7 @@ def ensure_news_projection(db: Session) -> bool:
     Returns whether anything was written (the caller commits).  Runs on every
     news GET, so it reads indexes and the small taxonomy tables, never the
     Event rows (#1869: 124 MB from disk).  A correction through the ORM or an
-    ``update(Event)`` left the state marked stale.  Raw SQL that rewrites an
+    ``update(Event)`` left the state marked stale (``app.models``).  Raw SQL that rewrites an
     Event in place is seen by the writers' full fingerprint
     (``projection_checkpoint``: the next collect) or ``news-project``.
     """
@@ -787,7 +760,7 @@ def ensure_news_projection(db: Session) -> bool:
         # No Event and no projected item: a projection would write nothing,
         # so a read of such a database stays a read.
         return False
-    if state is not None and state.fingerprint != _STALE:
+    if state is not None and state.fingerprint != NEWS_PROJECTION_STALE:
         stored = state.basis_json
         if (
             stored.get("version") == NEWS_PROJECTION_VERSION
