@@ -257,6 +257,33 @@ def test_the_misses_are_perf_panel_s_in_its_order(traded, monkeypatch, kind):
     assert sum(got["best"]["shares"].values()) == pytest.approx(1)
 
 
+def test_the_controls_are_the_worst_names_and_every_ranked_name(traded, monkeypatch):
+    monkeypatch.setattr(pp, "MISS_TOP", 3)
+    market, _ended, _quote, _positions, _trades = traded
+    panel, end = market.panel, len(market.panel.sessions) - 1
+    pools, names, held = miss_inputs(market)
+    seen = Counter()
+    for t in pools:
+        day = sp.ListDay(panel.sessions[t], pools[t], {"quant": names[t]}, {})
+        got = tool.miss_day(market, day, t, 5, end, held[t], "hold", [])
+        listed = panel.listed[panel.sessions[t + 1]]
+        returns = pp.window_returns(market.quote, listed, t + 1, t + 5)
+        liquid = pp.liquid_universe(panel, t, "hold")
+
+        def outcome(i):
+            if i in held[t]:
+                return "bought"
+            bar = market.quote(i, t + 1)
+            return pp.miss_reason(i, names[t], pools[t], liquid, bar)
+
+        lowest = sorted(returns, key=returns.get)[:3]
+        assert got["worst"] == Counter(outcome(i) for i in lowest)
+        assert got["every"] == Counter(outcome(i) for i in returns)
+        assert got["no_return"] == len(listed) - len(returns)
+        seen[got["worst"] != got["best"]] += 1
+    assert seen[True] > 10
+
+
 def test_fewer_ranked_names_than_ten_are_unknown():
     got = tool.tally([1, 2, 3], {1}, lambda i: "not_liquid", 10)
     assert got == {"bought": 1, "not_liquid": 2, "unranked": 7}

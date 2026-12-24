@@ -973,6 +973,23 @@ python -B tools/research/feature_evidence.py --db /data/stock.db --out /data/out
   - 已存的 raw 不重抓，重跑就是續跑。
   - 各時期的代號清單是先用 `sweep`（指定月份全掃）與 `bisect`（找出代號開始或結束的月份）確認的。
 
+### 2024-10 以後的成員表（#1874）
+
+`industry_members.py` 的期間進了已登記各輪的 `definitions_sha256`，不能改。2024-10～2026-10 由 [`tools/research/industry_members_later.py`](../../tools/research/industry_members_later.py) 另存成 `industry_members_later_v1.json` 與它的 manifest，`industry_members_v1.json`、它的 manifest 與 raw 都不動（[#1874 決定 8038192768](https://github.com/YiCheng0608/stock-lab/issues/1874#issuecomment-8038192768)）。
+
+- 請求、間隔、時段、第一次被拒就停、回應檢查與完整性核對都直接呼叫 `industry_members.py`；期間表（`PERIODS`）放在新工具裡。
+- 先確認代號再抓，三步的 `--out` 用同一個新目錄，已存的回應不重抓：
+
+  ```bash
+  python tools/research/industry_members.py sweep --months 2026-10 --out /out
+  python tools/research/industry_members_later.py fetch --out /out
+  python tools/research/industry_members_later.py build --out /out --research-db /data/stock.db
+  ```
+
+  2026-10 有代號和 2024-09 不同時，先用 `industry_members.py bisect` 找起訖月，改 `PERIODS` 再抓。
+- 欄位和主檔相同，`mainstream_research.read_members` 可以直接讀。只有 `loss_attribution` 用它，其他工具的已用段照舊用 2024-09-30 那一份。
+- 限制同主檔：上市是現在（或下市前最後）的分類回填，上櫃是當時的分類。
+
 ## 股價淨值比與發行股數（#1075）
 
 研究 DB 每天的股價淨值比、本益比、殖利率（`valuation_daily`）與發行股數（`shares_outstanding_daily`），價值與規模兩類特徵的資料；市值由研究工具以當天收盤 × 發行股數算，不另存。端點、欄位與可得時點見 [DATA_SOURCES](../DATA_SOURCES.md#股價淨值比與發行股數)，來源歸類見 [#1074 決定](https://github.com/YiCheng0608/stock-lab/issues/1074#issuecomment-7205622705)。正式 DB 的 `valuation_daily` 從 [#1616](https://github.com/YiCheng0608/stock-lab/issues/1616) 起由 daily 每天寫（同端點、同 `source`，見 [DATA_SOURCES 官方來源](../DATA_SOURCES.md#官方來源)），`shares_outstanding_daily` 仍是 0041 建的空表。
