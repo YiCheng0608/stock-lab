@@ -1,0 +1,28 @@
+2026-12-25 04:29:32（台北）
+$ docker ps -a -q --filter label=com.docker.compose.project=task-1886-verify
+$ docker volume ls -q --filter label=com.docker.compose.project=task-1886-verify
+names containing 1886: containers 0 volumes 0 images 0 networks 0
+$ ls .local/verify /Users/yichengchen/t1886
+.local/verify:
+current
+gitfile
+logs
+out
+ports
+
+/Users/yichengchen/t1886:
+checks.sh
+copy.sh
+copying.md
+free.md
+judge.err
+judge.sh
+results-1818.json
+start.md
+task
+tools
+fetch-1874-members Up About an hour
+stock-lab-scheduler-1 Up About an hour
+stock-lab-api-1 Up About an hour (healthy)
+stock-lab-web-1 Up About an hour (healthy)
+/dev/disk1s1   113Gi    82Gi    14Gi    86%    616k  147M    0%   /System/Volumes/Data

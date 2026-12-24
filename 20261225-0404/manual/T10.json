@@ -1,0 +1,114 @@
+{
+  "rule": "candidates.json 依名次前 3 檔",
+  "trading_date": "2026-12-24",
+  "items": [
+    {
+      "rank": 1,
+      "instrument": {
+        "id": 427,
+        "exchange": "TWSE",
+        "symbol": "2548",
+        "name": "華固",
+        "instrument_type": "stock"
+      },
+      "strategy": "breakout_v3",
+      "levels": {
+        "entry_type": "breakout",
+        "entry": 117.5,
+        "entry_zone": {
+          "low": 117.5,
+          "high": 117.5
+        },
+        "invalid_price": 113.61,
+        "target_1": 123.73,
+        "target_2": 129.18,
+        "risk_reward": 1.6015,
+        "risk_reward_basis": "entry_price",
+        "earliest_execution_date": "2026-12-28"
+      },
+      "llm_note": {
+        "status": "done",
+        "inference": true,
+        "selection": "符合突破條件：突破 20 日高點、量比 2.3，三大法人 5 日與 20 日淨買超；籌碼分數 99 最突出，族群 76。",
+        "levels": "規則的進場區為 117.5，條件失效的停損 113.61，低約 3.3%；第一目標 123.73、第二目標 129.18，第一目標 RR 約 1.60。",
+        "risks": "新聞情緒分數 47；近期新聞一則正負並存、摘要未提及本公司，另一則法說會消息方向不明，且 AI 判讀屬推論。",
+        "model": "claude-sonnet-5-6",
+        "prompt_version": "candidate_notes_v1",
+        "generated_at": "2026-12-24T13:52:15.734307+00:00",
+        "input_hash": "98bb4d2cca6c69d99dc6f263c335bd10475beee57aa794bf5e707efc03246a4f"
+      }
+    },
+    {
+      "rank": 2,
+      "instrument": {
+        "id": 643,
+        "exchange": "TWSE",
+        "symbol": "3706",
+        "name": "神達",
+        "instrument_type": "stock"
+      },
+      "strategy": "breakout_v3",
+      "levels": {
+        "entry_type": "breakout",
+        "entry": 75.1,
+        "entry_zone": {
+          "low": 75.1,
+          "high": 75.1
+        },
+        "invalid_price": 71.99,
+        "target_1": 80.08,
+        "target_2": 84.44,
+        "risk_reward": 1.6013,
+        "risk_reward_basis": "entry_price",
+        "earliest_execution_date": "2026-12-28"
+      },
+      "llm_note": {
+        "status": "done",
+        "inference": true,
+        "selection": "符合突破條件：突破 20 日高點、量比 1.8，三大法人 5 日與 20 日淨買超；籌碼分數 98、族群 91 是主要支撐。",
+        "levels": "規則的進場區為 75.1，條件失效的停損 71.99，低約 4.1%；第一目標 80.08、第二目標 84.44，第一目標 RR 約 1.60。",
+        "risks": "技術分數僅 36，相對偏弱；新聞情緒 47，唯一一則為現金增資股款催繳公告，無摘要與方向判讀。",
+        "model": "claude-sonnet-5-6",
+        "prompt_version": "candidate_notes_v1",
+        "generated_at": "2026-12-24T13:52:15.734307+00:00",
+        "input_hash": "3adedf5ae3dcbde020bfaafbc955ecb7a52c91756784caa47fbec410acc053f0"
+      }
+    },
+    {
+      "rank": 3,
+      "instrument": {
+        "id": 2219,
+        "exchange": "TPEx",
+        "symbol": "8272",
+        "name": "全景軟體",
+        "instrument_type": "stock"
+      },
+      "strategy": "breakout_v3",
+      "levels": {
+        "entry_type": "breakout",
+        "entry": 221.5,
+        "entry_zone": {
+          "low": 221.5,
+          "high": 221.5
+        },
+        "invalid_price": 207.54,
+        "target_1": 243.84,
+        "target_2": 263.39,
+        "risk_reward": 1.6003,
+        "risk_reward_basis": "entry_price",
+        "earliest_execution_date": "2026-12-28"
+      },
+      "llm_note": {
+        "status": "done",
+        "inference": true,
+        "selection": "符合突破條件：突破 20 日高點、量比 1.2；新聞情緒分數 98 最高（近 3 日 2 則偏多，屬推論），族群分數 79。",
+        "levels": "規則的進場區為 221.5，條件失效的停損 207.54，低約 6.3%；第一目標 243.84、第二目標 263.39，第一目標 RR 約 1.60。",
+        "risks": "偏多新聞方向來自 AI 判讀，僅屬推論；量比 1.2、法人 5 日淨買超約均量 0.27 倍，量能與籌碼力道相對溫和。",
+        "model": "claude-sonnet-5-6",
+        "prompt_version": "candidate_notes_v1",
+        "generated_at": "2026-12-24T13:52:15.734307+00:00",
+        "input_hash": "b68d99ff5c7a075b45ff47127838c18ee1a56225cf0bda765d657d095f9171dc"
+      }
+    }
+  ]
+}

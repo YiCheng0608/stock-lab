@@ -1,0 +1,29 @@
+2905 official-industry-1858340d045a575f Industry · Semiconductor
+1509 official-industry-619f4b496b333d8f Industry · Electronic Parts
+1384 official-industry-94d658309b8d4f69 Industry · Financial
+991 official-industry-d60be8febbae1cd6 Industry · Computer and Peripherals
+980 official-industry-17661791d0d765c5 Industry · Biotechnology
+965 official-industry-b3e4fde64ad389a7 Industry · Electrical Machinery
+917 official-industry-427c8d2e58996415 Industry · Optoelectronics
+675 official-industry-b1831c6fca471e0d Industry · Other
+665 official-industry-5cb7c92a21d967ab Industry · Other Electronics
+663 official-industry-a2c05fab456a3948 Industry · Construction
+
+SQL (first theme):
+ SELECT count(*) AS count_1 
+FROM news_items 
+WHERE (news_items.time_consistency IS NULL OR news_items.time_consistency != ?) AND news_items.id IN (SELECT news_items.id 
+FROM group_memberships JOIN events ON events.instrument_id = group_memberships.instrument_id AND events.event_date >= group_memberships.valid_from AND (group_memberships.valid_to IS NULL OR events.event_date <= group_memberships.valid_to) JOIN news_items ON news_items.event_id = events.id 
+WHERE group_memberships.id IN (__[POSTCOMPILE_id_1]) UNION ALL SELECT news_items.id 
+FROM news_items 
+WHERE news_items.event_id IS NULL AND news_items.theme_ids_json != '[]' AND (EXISTS (SELECT 1 
+FROM json_each(news_items.theme_ids_json) AS anon_1 
+WHERE anon_1.value = ?)) UNION ALL SELECT news_items.id 
+FROM news_items 
+WHERE news_items.id IN (SELECT news_items_1.id 
+FROM news_items AS news_items_1 
+WHERE news_items_1.event_id >= ? AND (news_items_1.event_id NOT IN (SELECT events.id 
+FROM events 
+WHERE events.event_date >= ?))) AND news_items.theme_ids_json != '[]' AND (EXISTS (SELECT 1 
+FROM json_each(news_items.theme_ids_json) AS anon_2 
+WHERE anon_2.value = ?)))

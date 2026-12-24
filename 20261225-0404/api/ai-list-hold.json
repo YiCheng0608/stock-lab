@@ -1,0 +1,1400 @@
+{
+  "status": "done",
+  "kind": "hold",
+  "title": "AI 持有名單",
+  "mark": "AI 推論，未經驗證",
+  "note": null,
+  "today": "2026-12-25",
+  "session_date": "2026-12-24",
+  "list_date": "2026-12-23",
+  "is_today": false,
+  "briefing": {
+    "day": "2026-12-25",
+    "state": "missing",
+    "state_text": "今日未產出",
+    "text": "今日未產出：沒有產出紀錄",
+    "reason": "missing",
+    "reason_text": "沒有產出紀錄",
+    "reading_id": null,
+    "status": "missing",
+    "trigger": null,
+    "pick_count": null,
+    "generated_at": null,
+    "generated_text": null,
+    "list_date": null,
+    "stale": {
+      "session_date": "2026-12-24",
+      "text": "舊單，非今日訊號（12/24）"
+    }
+  },
+  "reading_id": 52,
+  "input_hash": "395340880c199a7ace1fb22df1395ecbaeabf17735b3b1fd500a056739e22ab7",
+  "prompt_version": "ai_hold_v1",
+  "llm_model": "claude-sonnet-5-6",
+  "model_alias": "sonnet",
+  "pool_phase": "morning",
+  "cutoff_at": "2026-12-24T00:15:00+00:00",
+  "finished_at": "2026-12-24T00:22:08.231134+00:00",
+  "failure": null,
+  "missing_text": null,
+  "horizon_end": null,
+  "horizon_text": null,
+  "market": {
+    "stance": "neutral",
+    "stance_text": "中性",
+    "confidence": "medium",
+    "confidence_text": "把握中",
+    "basis": [
+      "tx_night",
+      "us",
+      "taiex",
+      "news"
+    ],
+    "basis_text": "台指期夜盤＞美股＞加權指數＞隔夜消息",
+    "reasons": [
+      {
+        "text": "根據台指期夜盤上漲 2.14%、費半上漲 1.75% 與四大指數收紅，推論開盤有跌深反彈的條件。",
+        "refs": [
+          {
+            "ref": "tx:night",
+            "kind": "tx",
+            "label": "台指期夜盤"
+          },
+          {
+            "ref": "us:SOX",
+            "kind": "us",
+            "label": "美股 費半"
+          },
+          {
+            "ref": "us:SPX",
+            "kind": "us",
+            "label": "美股 S&P 500"
+          },
+          {
+            "ref": "news:53539",
+            "kind": "news",
+            "news_id": 53539,
+            "label": "美中貿易休戰延長6個月！美股道瓊漲0.65%重返5萬點 台積電ADR漲近1%"
+          }
+        ]
+      },
+      {
+        "text": "根據加權指數前一日重挫 3.61%、跌破 38,000 點，推論約 20 個交易日的趨勢尚未確認止穩，反彈後仍可能震盪。",
+        "refs": [
+          {
+            "ref": "taiex",
+            "kind": "taiex",
+            "label": "加權指數"
+          },
+          {
+            "ref": "news:53510",
+            "kind": "news",
+            "news_id": 53510,
+            "label": "利空轟炸 台股年底反攻生變"
+          }
+        ]
+      },
+      {
+        "text": "根據美國晶片出口管制法案與 11 月 PCE 年增 3.8% 帶來的升息預期，推論 AI 與高估值族群仍有壓力。",
+        "refs": [
+          {
+            "ref": "news:53510",
+            "kind": "news",
+            "news_id": 53510,
+            "label": "利空轟炸 台股年底反攻生變"
+          },
+          {
+            "ref": "news:53460",
+            "kind": "news",
+            "news_id": 53460,
+            "label": "美國11月PCE年增率3.8%高於預期　為聯準會添升息壓力"
+          },
+          {
+            "ref": "news:53526",
+            "kind": "news",
+            "news_id": 53526,
+            "label": "U.S., China extend trade truce by six months as Trump weighs AI chip export bill"
+          }
+        ]
+      },
+      {
+        "text": "根據美中貿易休戰延長六個月、國安基金可運用規模擬提高至 1 兆元，推論下檔有部分支撐。",
+        "refs": [
+          {
+            "ref": "news:53526",
+            "kind": "news",
+            "news_id": 53526,
+            "label": "U.S., China extend trade truce by six months as Trump weighs AI chip export bill"
+          },
+          {
+            "ref": "news:53508",
+            "kind": "news",
+            "news_id": 53508,
+            "label": "國安基金銀彈衝1兆"
+          }
+        ]
+      }
+    ]
+  },
+  "sectors": [
+    {
+      "group_id": "official-industry-1858340d045a575f",
+      "name": "半導體",
+      "direction": "mixed",
+      "direction_text": "正負互見",
+      "reasons": [
+        {
+          "text": "根據費半反彈與輝達走強，但美國晶片管制法案仍在考慮中，推論短線反彈與政策風險並存。",
+          "refs": [
+            {
+              "ref": "us:SOX",
+              "kind": "us",
+              "label": "美股 費半"
+            },
+            {
+              "ref": "news:53526",
+              "kind": "news",
+              "news_id": 53526,
+              "label": "U.S., China extend trade truce by six months as Trump weighs AI chip export bill"
+            },
+            {
+              "ref": "news:53510",
+              "kind": "news",
+              "news_id": 53510,
+              "label": "利空轟炸 台股年底反攻生變"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "group_id": "theme-semiconductor-equipment",
+      "name": "半導體設備",
+      "direction": "negative",
+      "direction_text": "可能負向",
+      "reasons": [
+        {
+          "text": "根據美國國會通過晶片出口管制法案、擬收緊對中管制，推論設備相關營收預期可能受壓。",
+          "refs": [
+            {
+              "ref": "news:53497",
+              "kind": "news",
+              "news_id": 53497,
+              "label": "AI熱潮帶旺半導體設備商　美對中管制恐衝擊營收"
+            },
+            {
+              "ref": "news:53486",
+              "kind": "news",
+              "news_id": 53486,
+              "label": "ASML plans lobbying push against U.S. AI chip bill that targeted Nvidia"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "group_id": "theme-cybersecurity",
+      "name": "資安",
+      "direction": "positive",
+      "direction_text": "可能正向",
+      "reasons": [
+        {
+          "text": "根據資安股在大盤重挫日逆勢漲停，推論資金仍聚焦此題材，但短線漲幅已大。",
+          "refs": [
+            {
+              "ref": "news:53519",
+              "kind": "news",
+              "news_id": 53519,
+              "label": "資安股逆風高飛 6檔亮燈漲停"
+            },
+            {
+              "ref": "news:53523",
+              "kind": "news",
+              "news_id": 53523,
+              "label": "台股驚跌近1400點 外資轉買超、大減空單"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "group_overlap": {
+    "list_date": "2026-12-23",
+    "source": "官方產業分類（證交所、櫃買中心公司基本資料）、題材表",
+    "items": [
+      {
+        "group_ids": [
+          "official-industry-657bfca32dacb091"
+        ],
+        "names": [
+          "通信網路"
+        ],
+        "types": [
+          "official_industry"
+        ],
+        "ranks": [
+          1,
+          8
+        ],
+        "symbols": [
+          "6285",
+          "5388"
+        ],
+        "count": 2,
+        "text": "通信網路（產業）#1、#8"
+      }
+    ],
+    "no_data_ranks": [],
+    "no_data_symbols": [],
+    "text": "同族群：通信網路（產業）#1、#8。同族群的股票常一起漲跌，曝險重疊，不是各自獨立的機會",
+    "summary": "同族群 1 組，曝險重疊"
+  },
+  "sizing": {
+    "per_trade_risk": null,
+    "text": "每筆風險額度：未設定（設定後依 AI 價位換算張數）",
+    "basis_text": "張數＝每筆風險額度 ÷（進場上緣 − 停損）÷ 1,000 股，無條件捨去到整張；以進場上緣計，進場區內成交、跌到停損時的虧損不超過額度。不含手續費、證交稅、滑價與跳空。張數只是 AI 價位的換算，不是交易指示"
+  },
+  "picks": [
+    {
+      "pick_id": 194,
+      "rank": 1,
+      "symbol": "6285",
+      "exchange": "TWSE",
+      "name": "啟碁",
+      "instrument_type": "stock",
+      "on_rule_list": false,
+      "setup": "fundamental_growth",
+      "setup_text": "營收獲利成長",
+      "basis": [
+        "fundamental",
+        "chips",
+        "sector"
+      ],
+      "basis_text": "基本面＞籌碼＞族群",
+      "confidence": "medium",
+      "confidence_text": "把握中",
+      "method_text": "營收獲利成長 · 基本面＞籌碼＞族群 · 把握中",
+      "levels_status": "pass",
+      "levels": {
+        "entry": {
+          "type": "pullback",
+          "low": 269.0,
+          "high": 282.0
+        },
+        "stop": 259.5,
+        "target_1": 301.0,
+        "target_2": 330.5,
+        "risk_reward": 1.59,
+        "valid_sessions": 3,
+        "valid_until": "2026-12-29"
+      },
+      "levels_text": null,
+      "risk_reward": 1.59,
+      "valid_sessions": 3,
+      "valid_until": "2026-12-29",
+      "expired": false,
+      "expired_text": null,
+      "corporate_action_on_session": false,
+      "corporate_action_text": null,
+      "entry_condition": "若股價回到 5 日線至前收之間且量縮守穩，視為進場區。",
+      "exit_conditions": [
+        {
+          "text": "若投信 20 日累積由買超轉為賣超，觀察趨勢是否結束。",
+          "refs": [
+            {
+              "ref": "stock:6285:chips_20d",
+              "kind": "stock",
+              "label": "6285"
+            }
+          ]
+        }
+      ],
+      "reasons": [
+        {
+          "text": "根據近三月營收年增 64%～98%、第 3 季 EPS 4.35 高於去年同期 1.40，推論成長動能明確。",
+          "refs": [
+            {
+              "ref": "stock:6285:revenue",
+              "kind": "stock",
+              "label": "6285"
+            },
+            {
+              "ref": "stock:6285:fundamental",
+              "kind": "stock",
+              "label": "6285"
+            }
+          ]
+        },
+        {
+          "text": "根據 20 日投信買超 39,848 張、外資買超 8,551 張，加上主流族群第 6 名與低軌衛星熱度第 5，推論資金面偏多。",
+          "refs": [
+            {
+              "ref": "stock:6285:chips_20d",
+              "kind": "stock",
+              "label": "6285"
+            },
+            {
+              "ref": "stock:6285:ranks.mainstream",
+              "kind": "stock",
+              "label": "6285"
+            },
+            {
+              "ref": "stock:6285:theme_heat",
+              "kind": "stock",
+              "label": "6285"
+            }
+          ]
+        },
+        {
+          "text": "根據 20 日漲幅約 61%、融資 5 日增加，推論追價風險偏高，以回測 5 日線附近觀察較合理。",
+          "refs": [
+            {
+              "ref": "stock:6285:ret_20d",
+              "kind": "stock",
+              "label": "6285"
+            },
+            {
+              "ref": "stock:6285:margin_change_5d",
+              "kind": "stock",
+              "label": "6285"
+            },
+            {
+              "ref": "stock:6285:ma5",
+              "kind": "stock",
+              "label": "6285"
+            }
+          ]
+        }
+      ],
+      "level_refs": [
+        "進場下緣 269.00＝5 日均線",
+        "進場上緣 282.00＝名單日收盤",
+        "停損 259.50＝5 日均線 −0.5 倍 ATR",
+        "目標一 301.00＝20 日高點（12/22）",
+        "目標二 330.50＝240 日高點（05/28）"
+      ],
+      "open_check": null,
+      "open_plan_id": null,
+      "sizing": null,
+      "groups": [
+        {
+          "group_id": "official-industry-657bfca32dacb091",
+          "name": "通信網路",
+          "type": "official_industry"
+        },
+        {
+          "group_id": "theme-leo-satellite",
+          "name": "低軌衛星",
+          "type": "theme"
+        }
+      ],
+      "also_in": {
+        "kind": "short",
+        "rank": 2,
+        "session_date": null,
+        "text": "也在短線 #2"
+      }
+    },
+    {
+      "pick_id": 195,
+      "rank": 2,
+      "symbol": "6446",
+      "exchange": "TWSE",
+      "name": "藥華藥",
+      "instrument_type": "stock",
+      "on_rule_list": true,
+      "setup": "breakout",
+      "setup_text": "突破",
+      "basis": [
+        "technical",
+        "fundamental",
+        "chips"
+      ],
+      "basis_text": "技術面＞基本面＞籌碼",
+      "confidence": "medium",
+      "confidence_text": "把握中",
+      "method_text": "突破 · 技術面＞基本面＞籌碼 · 把握中",
+      "levels_status": "pass",
+      "levels": {
+        "entry": {
+          "type": "breakout",
+          "low": 1455.0,
+          "high": 1495.0
+        },
+        "stop": 1340.0,
+        "target_1": 1610.0,
+        "target_2": 1690.0,
+        "risk_reward": 1.35,
+        "valid_sessions": 3,
+        "valid_until": "2026-12-29"
+      },
+      "levels_text": null,
+      "risk_reward": 1.35,
+      "valid_sessions": 3,
+      "valid_until": "2026-12-29",
+      "expired": false,
+      "expired_text": null,
+      "corporate_action_on_session": false,
+      "corporate_action_text": null,
+      "entry_condition": "若股價站上 20 日高點 1455 且不超過追價上限，視為突破成立。",
+      "exit_conditions": [
+        {
+          "text": "若法人 20 日累積轉為賣超，觀察籌碼是否鬆動。",
+          "refs": [
+            {
+              "ref": "stock:6446:chips_20d",
+              "kind": "stock",
+              "label": "6446"
+            }
+          ]
+        }
+      ],
+      "reasons": [
+        {
+          "text": "根據近三月營收年增約 100%～102%、第 3 季 EPS 7.08 高於去年同期 3.36，推論基本面成長強勁。",
+          "refs": [
+            {
+              "ref": "stock:6446:revenue",
+              "kind": "stock",
+              "label": "6446"
+            },
+            {
+              "ref": "stock:6446:fundamental",
+              "kind": "stock",
+              "label": "6446"
+            }
+          ]
+        },
+        {
+          "text": "根據大盤重挫日逆勢上漲約 9%、量比 4.69，且生技製藥熱度第 3，推論資金轉往此股。",
+          "refs": [
+            {
+              "ref": "stock:6446:change_pct_1d",
+              "kind": "stock",
+              "label": "6446"
+            },
+            {
+              "ref": "stock:6446:volume_ratio_20d",
+              "kind": "stock",
+              "label": "6446"
+            },
+            {
+              "ref": "stock:6446:theme_heat",
+              "kind": "stock",
+              "label": "6446"
+            },
+            {
+              "ref": "news:53511",
+              "kind": "news",
+              "news_id": 53511,
+              "label": "股王、股后帶頭跌停》權值股、千金股 淪法人提款機"
+            }
+          ]
+        },
+        {
+          "text": "根據 20 日三大法人合計買超 6,481 張，推論籌碼偏多；惟大盤反彈時資金可能回流電子股。",
+          "refs": [
+            {
+              "ref": "stock:6446:chips_20d",
+              "kind": "stock",
+              "label": "6446"
+            }
+          ]
+        }
+      ],
+      "level_refs": [
+        "進場下緣 1,455.00＝20 日高點（12/23）",
+        "進場上緣 1,495.00＝20 日高點（12/23） ＋0.5 倍 ATR",
+        "停損 1,340.00＝20 日高點（12/23） −1.5 倍 ATR",
+        "目標一 1,610.00＝20 日高點（12/23） ＋2 倍 ATR",
+        "目標二 1,690.00＝20 日高點（12/23） ＋3 倍 ATR"
+      ],
+      "open_check": null,
+      "open_plan_id": null,
+      "sizing": null,
+      "groups": [
+        {
+          "group_id": "official-industry-17661791d0d765c5",
+          "name": "生技醫療",
+          "type": "official_industry"
+        },
+        {
+          "group_id": "theme-biotech-pharma",
+          "name": "生技製藥",
+          "type": "theme"
+        }
+      ],
+      "also_in": null
+    },
+    {
+      "pick_id": 196,
+      "rank": 3,
+      "symbol": "3023",
+      "exchange": "TWSE",
+      "name": "信邦",
+      "instrument_type": "stock",
+      "on_rule_list": true,
+      "setup": "pullback_support",
+      "setup_text": "回檔到支撐",
+      "basis": [
+        "chips",
+        "technical",
+        "fundamental"
+      ],
+      "basis_text": "籌碼＞技術面＞基本面",
+      "confidence": "medium",
+      "confidence_text": "把握中",
+      "method_text": "回檔到支撐 · 籌碼＞技術面＞基本面 · 把握中",
+      "levels_status": "pass",
+      "levels": {
+        "entry": {
+          "type": "pullback",
+          "low": 298.5,
+          "high": 315.0
+        },
+        "stop": 284.0,
+        "target_1": 348.0,
+        "target_2": 364.0,
+        "risk_reward": 1.81,
+        "valid_sessions": 3,
+        "valid_until": "2026-12-29"
+      },
+      "levels_text": null,
+      "risk_reward": 1.81,
+      "valid_sessions": 3,
+      "valid_until": "2026-12-29",
+      "expired": false,
+      "expired_text": null,
+      "corporate_action_on_session": false,
+      "corporate_action_text": null,
+      "entry_condition": "若股價回到前收下方 1 倍 ATR 以內並守穩，視為進場區。",
+      "exit_conditions": [
+        {
+          "text": "若法人 20 日累積轉為賣超，觀察籌碼面是否轉弱。",
+          "refs": [
+            {
+              "ref": "stock:3023:chips_20d",
+              "kind": "stock",
+              "label": "3023"
+            }
+          ]
+        }
+      ],
+      "reasons": [
+        {
+          "text": "根據 20 日外資買超 3,600 張、投信買超 2,935 張，推論土洋籌碼同向偏多。",
+          "refs": [
+            {
+              "ref": "stock:3023:chips_20d",
+              "kind": "stock",
+              "label": "3023"
+            }
+          ]
+        },
+        {
+          "text": "根據營收年增由 25.5% 升至 35.3%、第 3 季 EPS 3.79 高於去年同期 3.05，推論營運穩步成長。",
+          "refs": [
+            {
+              "ref": "stock:3023:revenue",
+              "kind": "stock",
+              "label": "3023"
+            },
+            {
+              "ref": "stock:3023:fundamental",
+              "kind": "stock",
+              "label": "3023"
+            }
+          ]
+        },
+        {
+          "text": "根據股價站上 20 日與 60 日線、量比 4.34，推論整理後轉強，回檔時觀察支撐。",
+          "refs": [
+            {
+              "ref": "stock:3023:ma20",
+              "kind": "stock",
+              "label": "3023"
+            },
+            {
+              "ref": "stock:3023:ma60",
+              "kind": "stock",
+              "label": "3023"
+            },
+            {
+              "ref": "stock:3023:volume_ratio_20d",
+              "kind": "stock",
+              "label": "3023"
+            }
+          ]
+        }
+      ],
+      "level_refs": [
+        "進場下緣 298.50＝名單日收盤 −1 倍 ATR",
+        "進場上緣 315.00＝名單日收盤",
+        "停損 284.00＝20 日均線",
+        "目標一 348.00＝240 日高點（09/07）",
+        "目標二 364.00＝240 日高點（09/07） ＋1 倍 ATR"
+      ],
+      "open_check": null,
+      "open_plan_id": null,
+      "sizing": null,
+      "groups": [
+        {
+          "group_id": "official-industry-619f4b496b333d8f",
+          "name": "電子零組件",
+          "type": "official_industry"
+        }
+      ],
+      "also_in": null
+    },
+    {
+      "pick_id": 197,
+      "rank": 4,
+      "symbol": "2395",
+      "exchange": "TWSE",
+      "name": "研華",
+      "instrument_type": "stock",
+      "on_rule_list": false,
+      "setup": "trend_follow",
+      "setup_text": "趨勢延續",
+      "basis": [
+        "fundamental",
+        "technical",
+        "chips"
+      ],
+      "basis_text": "基本面＞技術面＞籌碼",
+      "confidence": "medium",
+      "confidence_text": "把握中",
+      "method_text": "趨勢延續 · 基本面＞技術面＞籌碼 · 把握中",
+      "levels_status": "pass",
+      "levels": {
+        "entry": {
+          "type": "pullback",
+          "low": 793.0,
+          "high": 813.0
+        },
+        "stop": 745.0,
+        "target_1": 903.0,
+        "target_2": 952.0,
+        "risk_reward": 1.72,
+        "valid_sessions": 3,
+        "valid_until": "2026-12-29"
+      },
+      "levels_text": null,
+      "risk_reward": 1.72,
+      "valid_sessions": 3,
+      "valid_until": "2026-12-29",
+      "expired": false,
+      "expired_text": null,
+      "corporate_action_on_session": false,
+      "corporate_action_text": null,
+      "entry_condition": "若股價回到 5 日線至前收之間並守穩，視為進場區。",
+      "exit_conditions": [
+        {
+          "text": "若資安事件後續公告顯示影響營運，重新評估。",
+          "refs": [
+            {
+              "ref": "news:53462",
+              "kind": "news",
+              "news_id": 53462,
+              "label": "遭網路攻擊　研華：啟動應變機制、未影響營運"
+            }
+          ]
+        }
+      ],
+      "reasons": [
+        {
+          "text": "根據營收年增 73%～98% 逐月走高、第 3 季 EPS 7.16 高於去年同期 3.20，推論成長動能強。",
+          "refs": [
+            {
+              "ref": "stock:2395:revenue",
+              "kind": "stock",
+              "label": "2395"
+            },
+            {
+              "ref": "stock:2395:fundamental",
+              "kind": "stock",
+              "label": "2395"
+            }
+          ]
+        },
+        {
+          "text": "根據股價在各期均線之上、20 日投信買超 9,371 張，推論中期趨勢偏多；外資賣超是反向因素。",
+          "refs": [
+            {
+              "ref": "stock:2395:ma20",
+              "kind": "stock",
+              "label": "2395"
+            },
+            {
+              "ref": "stock:2395:ma60",
+              "kind": "stock",
+              "label": "2395"
+            },
+            {
+              "ref": "stock:2395:chips_20d",
+              "kind": "stock",
+              "label": "2395"
+            }
+          ]
+        },
+        {
+          "text": "根據公司稱遭網路攻擊但未影響營運，推論短線情緒可能受擾，需觀察後續公告。",
+          "refs": [
+            {
+              "ref": "news:53462",
+              "kind": "news",
+              "news_id": 53462,
+              "label": "遭網路攻擊　研華：啟動應變機制、未影響營運"
+            }
+          ]
+        }
+      ],
+      "level_refs": [
+        "進場下緣 793.00＝5 日均線",
+        "進場上緣 813.00＝名單日收盤",
+        "停損 745.00＝5 日均線 −1 倍 ATR",
+        "目標一 903.00＝20 日高點（12/22） ＋1 倍 ATR",
+        "目標二 952.00＝20 日高點（12/22） ＋2 倍 ATR"
+      ],
+      "open_check": null,
+      "open_plan_id": null,
+      "sizing": null,
+      "groups": [
+        {
+          "group_id": "official-industry-d60be8febbae1cd6",
+          "name": "電腦及週邊",
+          "type": "official_industry"
+        }
+      ],
+      "also_in": null
+    },
+    {
+      "pick_id": 198,
+      "rank": 5,
+      "symbol": "2451",
+      "exchange": "TWSE",
+      "name": "創見",
+      "instrument_type": "stock",
+      "on_rule_list": true,
+      "setup": "breakout",
+      "setup_text": "突破",
+      "basis": [
+        "technical",
+        "fundamental",
+        "chips"
+      ],
+      "basis_text": "技術面＞基本面＞籌碼",
+      "confidence": "medium",
+      "confidence_text": "把握中",
+      "method_text": "突破 · 技術面＞基本面＞籌碼 · 把握中",
+      "levels_status": "pass",
+      "levels": {
+        "entry": {
+          "type": "breakout",
+          "low": 298.5,
+          "high": 306.0
+        },
+        "stop": 276.5,
+        "target_1": 328.0,
+        "target_2": 367.5,
+        "risk_reward": 1.34,
+        "valid_sessions": 3,
+        "valid_until": "2026-12-29"
+      },
+      "levels_text": null,
+      "risk_reward": 1.34,
+      "valid_sessions": 3,
+      "valid_until": "2026-12-29",
+      "expired": false,
+      "expired_text": null,
+      "corporate_action_on_session": false,
+      "corporate_action_text": null,
+      "entry_condition": "若股價站上 20 日高點 298.5 且不超過追價上限，視為突破成立。",
+      "exit_conditions": [
+        {
+          "text": "若投信 20 日累積轉為賣超，觀察買盤是否退場。",
+          "refs": [
+            {
+              "ref": "stock:2451:chips_20d",
+              "kind": "stock",
+              "label": "2451"
+            }
+          ]
+        }
+      ],
+      "reasons": [
+        {
+          "text": "根據第 3 季 EPS 16.11 高於去年同期 3.52、11 月營收年增 93%，推論獲利基礎佳，但營收年增幅度逐月收斂。",
+          "refs": [
+            {
+              "ref": "stock:2451:fundamental",
+              "kind": "stock",
+              "label": "2451"
+            },
+            {
+              "ref": "stock:2451:revenue",
+              "kind": "stock",
+              "label": "2451"
+            }
+          ]
+        },
+        {
+          "text": "根據 20 日投信買超 29,060 張、量比 2.75，推論買盤推動突破；外資賣超 9,608 張是風險。",
+          "refs": [
+            {
+              "ref": "stock:2451:chips_20d",
+              "kind": "stock",
+              "label": "2451"
+            },
+            {
+              "ref": "stock:2451:volume_ratio_20d",
+              "kind": "stock",
+              "label": "2451"
+            }
+          ]
+        },
+        {
+          "text": "根據記憶體報價回落引發反轉疑慮、研調仍預期後續短缺，推論產業消息分歧。",
+          "refs": [
+            {
+              "ref": "news:53537",
+              "kind": "news",
+              "news_id": 53537,
+              "label": "記憶體空頭來臨？　台股18檔總分析"
+            }
+          ]
+        }
+      ],
+      "level_refs": [
+        "進場下緣 298.50＝20 日高點（12/23）",
+        "進場上緣 306.00＝20 日高點（12/23） ＋0.5 倍 ATR",
+        "停損 276.50＝20 日高點（12/23） −1.5 倍 ATR",
+        "目標一 328.00＝20 日高點（12/23） ＋2 倍 ATR",
+        "目標二 367.50＝240 日高點（06/04）"
+      ],
+      "open_check": null,
+      "open_plan_id": null,
+      "sizing": null,
+      "groups": [
+        {
+          "group_id": "official-industry-1858340d045a575f",
+          "name": "半導體",
+          "type": "official_industry"
+        }
+      ],
+      "also_in": null
+    },
+    {
+      "pick_id": 199,
+      "rank": 6,
+      "symbol": "2603",
+      "exchange": "TWSE",
+      "name": "長榮",
+      "instrument_type": "stock",
+      "on_rule_list": false,
+      "setup": "pullback_support",
+      "setup_text": "回檔到支撐",
+      "basis": [
+        "fundamental",
+        "chips",
+        "technical"
+      ],
+      "basis_text": "基本面＞籌碼＞技術面",
+      "confidence": "medium",
+      "confidence_text": "把握中",
+      "method_text": "回檔到支撐 · 基本面＞籌碼＞技術面 · 把握中",
+      "levels_status": "pass",
+      "levels": {
+        "entry": {
+          "type": "pullback",
+          "low": 253.5,
+          "high": 256.5
+        },
+        "stop": 244.5,
+        "target_1": 271.0,
+        "target_2": 274.5,
+        "risk_reward": 1.52,
+        "valid_sessions": 4,
+        "valid_until": "2026-12-30"
+      },
+      "levels_text": null,
+      "risk_reward": 1.52,
+      "valid_sessions": 4,
+      "valid_until": "2026-12-30",
+      "expired": false,
+      "expired_text": null,
+      "corporate_action_on_session": false,
+      "corporate_action_text": null,
+      "entry_condition": "若股價回到 60 日線至前收之間並守穩，視為進場區。",
+      "exit_conditions": [
+        {
+          "text": "若外資 20 日累積轉為賣超，觀察支撐力道。",
+          "refs": [
+            {
+              "ref": "stock:2603:chips_20d",
+              "kind": "stock",
+              "label": "2603"
+            }
+          ]
+        }
+      ],
+      "reasons": [
+        {
+          "text": "根據近三月營收年增 64%～96%、第 3 季 EPS 21.53 高於去年同期 10.04，推論基本面佳。",
+          "refs": [
+            {
+              "ref": "stock:2603:revenue",
+              "kind": "stock",
+              "label": "2603"
+            },
+            {
+              "ref": "stock:2603:fundamental",
+              "kind": "stock",
+              "label": "2603"
+            }
+          ]
+        },
+        {
+          "text": "根據 20 日外資買超 70,255 張並列 X4 第 15 名，推論有資金承接；投信賣超 66,079 張抵銷大半。",
+          "refs": [
+            {
+              "ref": "stock:2603:chips_20d",
+              "kind": "stock",
+              "label": "2603"
+            },
+            {
+              "ref": "stock:2603:ranks.x4",
+              "kind": "stock",
+              "label": "2603"
+            }
+          ]
+        },
+        {
+          "text": "根據股價貼近 20 日與 60 日線、量比僅 0.33，推論屬整理格局，可作為震盪盤中波動較低的選擇。",
+          "refs": [
+            {
+              "ref": "stock:2603:ma20",
+              "kind": "stock",
+              "label": "2603"
+            },
+            {
+              "ref": "stock:2603:ma60",
+              "kind": "stock",
+              "label": "2603"
+            },
+            {
+              "ref": "stock:2603:volume_ratio_20d",
+              "kind": "stock",
+              "label": "2603"
+            }
+          ]
+        }
+      ],
+      "level_refs": [
+        "進場下緣 253.50＝60 日均線",
+        "進場上緣 256.50＝名單日收盤",
+        "停損 244.50＝名單日收盤 −1.5 倍 ATR",
+        "目標一 271.00＝20 日高點（12/04）",
+        "目標二 274.50＝240 日高點（11/02）"
+      ],
+      "open_check": null,
+      "open_plan_id": null,
+      "sizing": null,
+      "groups": [
+        {
+          "group_id": "official-industry-0435ae1f54a7615d",
+          "name": "航運",
+          "type": "official_industry"
+        }
+      ],
+      "also_in": null
+    },
+    {
+      "pick_id": 200,
+      "rank": 7,
+      "symbol": "3036",
+      "exchange": "TWSE",
+      "name": "文曄",
+      "instrument_type": "stock",
+      "on_rule_list": true,
+      "setup": "trend_follow",
+      "setup_text": "趨勢延續",
+      "basis": [
+        "fundamental",
+        "chips",
+        "technical"
+      ],
+      "basis_text": "基本面＞籌碼＞技術面",
+      "confidence": "medium",
+      "confidence_text": "把握中",
+      "method_text": "趨勢延續 · 基本面＞籌碼＞技術面 · 把握中",
+      "levels_status": "pass",
+      "levels": {
+        "entry": {
+          "type": "pullback",
+          "low": 191.5,
+          "high": 198.0
+        },
+        "stop": 183.0,
+        "target_1": 215.0,
+        "target_2": 223.5,
+        "risk_reward": 1.72,
+        "valid_sessions": 3,
+        "valid_until": "2026-12-29"
+      },
+      "levels_text": null,
+      "risk_reward": 1.72,
+      "valid_sessions": 3,
+      "valid_until": "2026-12-29",
+      "expired": false,
+      "expired_text": null,
+      "corporate_action_on_session": false,
+      "corporate_action_text": null,
+      "entry_condition": "若股價回到 5 日線至前收之間並守穩，視為進場區。",
+      "exit_conditions": [
+        {
+          "text": "若投信 20 日累積轉為賣超，觀察趨勢是否延續。",
+          "refs": [
+            {
+              "ref": "stock:3036:chips_20d",
+              "kind": "stock",
+              "label": "3036"
+            }
+          ]
+        }
+      ],
+      "reasons": [
+        {
+          "text": "根據 10、11 月營收年增逾 100%、第 3 季 EPS 7.99 高於去年同期 3.41，推論成長明顯。",
+          "refs": [
+            {
+              "ref": "stock:3036:revenue",
+              "kind": "stock",
+              "label": "3036"
+            },
+            {
+              "ref": "stock:3036:fundamental",
+              "kind": "stock",
+              "label": "3036"
+            }
+          ]
+        },
+        {
+          "text": "根據 20 日投信買超 68,197 張、外資賣超 54,341 張，推論由投信主導，籌碼分歧需留意。",
+          "refs": [
+            {
+              "ref": "stock:3036:chips_20d",
+              "kind": "stock",
+              "label": "3036"
+            }
+          ]
+        },
+        {
+          "text": "根據股價站上 20 日與 60 日線、20 日漲約 25%，推論趨勢轉強。",
+          "refs": [
+            {
+              "ref": "stock:3036:ma20",
+              "kind": "stock",
+              "label": "3036"
+            },
+            {
+              "ref": "stock:3036:ma60",
+              "kind": "stock",
+              "label": "3036"
+            },
+            {
+              "ref": "stock:3036:ret_20d",
+              "kind": "stock",
+              "label": "3036"
+            }
+          ]
+        }
+      ],
+      "level_refs": [
+        "進場下緣 191.50＝5 日均線",
+        "進場上緣 198.00＝名單日收盤",
+        "停損 183.00＝5 日均線 −1 倍 ATR",
+        "目標一 215.00＝名單日收盤 ＋2 倍 ATR",
+        "目標二 223.50＝60 日高點（10/12）"
+      ],
+      "open_check": null,
+      "open_plan_id": null,
+      "sizing": null,
+      "groups": [
+        {
+          "group_id": "official-industry-2e3a61ca7ba10648",
+          "name": "電子通路",
+          "type": "official_industry"
+        }
+      ],
+      "also_in": null
+    },
+    {
+      "pick_id": 201,
+      "rank": 8,
+      "symbol": "5388",
+      "exchange": "TWSE",
+      "name": "中磊",
+      "instrument_type": "stock",
+      "on_rule_list": false,
+      "setup": "chip_accumulation",
+      "setup_text": "籌碼集中",
+      "basis": [
+        "chips",
+        "fundamental",
+        "technical"
+      ],
+      "basis_text": "籌碼＞基本面＞技術面",
+      "confidence": "low",
+      "confidence_text": "把握低",
+      "method_text": "籌碼集中 · 籌碼＞基本面＞技術面 · 把握低",
+      "levels_status": "pass",
+      "levels": {
+        "entry": {
+          "type": "pullback",
+          "low": 95.7,
+          "high": 100.0
+        },
+        "stop": 93.7,
+        "target_1": 110.0,
+        "target_2": 118.5,
+        "risk_reward": 2.93,
+        "valid_sessions": 3,
+        "valid_until": "2026-12-29"
+      },
+      "levels_text": null,
+      "risk_reward": 2.93,
+      "valid_sessions": 3,
+      "valid_until": "2026-12-29",
+      "expired": false,
+      "expired_text": null,
+      "corporate_action_on_session": false,
+      "corporate_action_text": null,
+      "entry_condition": "若股價回檔至前收下方 0.5～1.5 倍 ATR 並止穩，視為進場區。",
+      "exit_conditions": [
+        {
+          "text": "若外資 20 日累積轉為賣超，觀察籌碼是否反轉。",
+          "refs": [
+            {
+              "ref": "stock:5388:chips_20d",
+              "kind": "stock",
+              "label": "5388"
+            }
+          ]
+        }
+      ],
+      "reasons": [
+        {
+          "text": "根據 20 日外資買超 38,942 張、H2 第 8 名，推論資金明顯集中。",
+          "refs": [
+            {
+              "ref": "stock:5388:chips_20d",
+              "kind": "stock",
+              "label": "5388"
+            },
+            {
+              "ref": "stock:5388:ranks.h2",
+              "kind": "stock",
+              "label": "5388"
+            }
+          ]
+        },
+        {
+          "text": "根據近三月營收年增 47%～64%、第 3 季 EPS 1.75 高於去年同期 1.00，推論基本面支持。",
+          "refs": [
+            {
+              "ref": "stock:5388:revenue",
+              "kind": "stock",
+              "label": "5388"
+            },
+            {
+              "ref": "stock:5388:fundamental",
+              "kind": "stock",
+              "label": "5388"
+            }
+          ]
+        },
+        {
+          "text": "根據量比 19.75、5 日漲約 38% 且融資增加，推論短線過熱，回檔後觀察較合理。",
+          "refs": [
+            {
+              "ref": "stock:5388:volume_ratio_20d",
+              "kind": "stock",
+              "label": "5388"
+            },
+            {
+              "ref": "stock:5388:ret_5d",
+              "kind": "stock",
+              "label": "5388"
+            },
+            {
+              "ref": "stock:5388:margin_change_5d",
+              "kind": "stock",
+              "label": "5388"
+            }
+          ]
+        }
+      ],
+      "level_refs": [
+        "進場下緣 95.70＝名單日收盤 −1.5 倍 ATR",
+        "進場上緣 100.00＝名單日收盤 −0.5 倍 ATR",
+        "停損 93.70＝名單日收盤 −2 倍 ATR",
+        "目標一 110.00＝名單日收盤 ＋2 倍 ATR",
+        "目標二 118.50＝名單日收盤 ＋4 倍 ATR"
+      ],
+      "open_check": null,
+      "open_plan_id": null,
+      "sizing": null,
+      "groups": [
+        {
+          "group_id": "official-industry-657bfca32dacb091",
+          "name": "通信網路",
+          "type": "official_industry"
+        }
+      ],
+      "also_in": {
+        "kind": "short",
+        "rank": 1,
+        "session_date": null,
+        "text": "也在短線 #1"
+      }
+    },
+    {
+      "pick_id": 202,
+      "rank": 9,
+      "symbol": "3293",
+      "exchange": "TPEx",
+      "name": "鈊象",
+      "instrument_type": "stock",
+      "on_rule_list": true,
+      "setup": "pullback_support",
+      "setup_text": "回檔到支撐",
+      "basis": [
+        "technical",
+        "fundamental",
+        "chips"
+      ],
+      "basis_text": "技術面＞基本面＞籌碼",
+      "confidence": "medium",
+      "confidence_text": "把握中",
+      "method_text": "回檔到支撐 · 技術面＞基本面＞籌碼 · 把握中",
+      "levels_status": "pass",
+      "levels": {
+        "entry": {
+          "type": "pullback",
+          "low": 798.0,
+          "high": 812.0
+        },
+        "stop": 778.0,
+        "target_1": 849.0,
+        "target_2": 877.0,
+        "risk_reward": 1.63,
+        "valid_sessions": 4,
+        "valid_until": "2026-12-30"
+      },
+      "levels_text": null,
+      "risk_reward": 1.63,
+      "valid_sessions": 4,
+      "valid_until": "2026-12-30",
+      "expired": false,
+      "expired_text": null,
+      "corporate_action_on_session": false,
+      "corporate_action_text": null,
+      "entry_condition": "若股價回到 20 日線附近至前收之間並守穩，視為進場區。",
+      "exit_conditions": [
+        {
+          "text": "若月營收年增轉負，觀察成長假設是否失效。",
+          "refs": [
+            {
+              "ref": "stock:3293:revenue",
+              "kind": "stock",
+              "label": "3293"
+            }
+          ]
+        }
+      ],
+      "reasons": [
+        {
+          "text": "根據營收年增約 19%～25%、第 3 季 EPS 12.47 高於去年同期 9.90，推論獲利穩健。",
+          "refs": [
+            {
+              "ref": "stock:3293:revenue",
+              "kind": "stock",
+              "label": "3293"
+            },
+            {
+              "ref": "stock:3293:fundamental",
+              "kind": "stock",
+              "label": "3293"
+            }
+          ]
+        },
+        {
+          "text": "根據股價守在 20 日與 60 日線上、距 240 日高約 4%，且列 H2 第 20 名，推論中期趨勢偏穩。",
+          "refs": [
+            {
+              "ref": "stock:3293:ma20",
+              "kind": "stock",
+              "label": "3293"
+            },
+            {
+              "ref": "stock:3293:ma60",
+              "kind": "stock",
+              "label": "3293"
+            },
+            {
+              "ref": "stock:3293:high_240_gap",
+              "kind": "stock",
+              "label": "3293"
+            },
+            {
+              "ref": "stock:3293:ranks.h2",
+              "kind": "stock",
+              "label": "3293"
+            }
+          ]
+        },
+        {
+          "text": "根據 20 日外資買超 12,869 張、投信賣超 9,234 張，推論籌碼小幅偏多但分歧。",
+          "refs": [
+            {
+              "ref": "stock:3293:chips_20d",
+              "kind": "stock",
+              "label": "3293"
+            }
+          ]
+        }
+      ],
+      "level_refs": [
+        "進場下緣 798.00＝名單日收盤 −0.5 倍 ATR",
+        "進場上緣 812.00＝名單日收盤",
+        "停損 778.00＝60 日均線 −0.5 倍 ATR",
+        "目標一 849.00＝20 日高點（12/22）",
+        "目標二 877.00＝20 日高點（12/22） ＋1 倍 ATR"
+      ],
+      "open_check": null,
+      "open_plan_id": null,
+      "sizing": null,
+      "groups": [
+        {
+          "group_id": "official-industry-35423f5368e5eefd",
+          "name": "文化創意",
+          "type": "official_industry"
+        }
+      ],
+      "also_in": null
+    }
+  ],
+  "empty_reason": null,
+  "empty_text": null,
+  "data_gaps": [
+    "台指期一般時段資料停在 12/22（stale），無法反映 12/23 日盤的期貨表現，大盤判讀改以夜盤與加權指數為主。",
+    "本益比、淨值比、殖利率未提供，無法判斷入選股的評價高低。",
+    "季報資產負債與現金流、各檔季度 ROE 未提供，基本面只能看營收與 EPS。",
+    "個股 ADR 與借券資料未收集，無法評估海外個股定價與放空壓力。",
+    "隔夜新聞有 2 則在截止前未完成判讀，消息面可能有遺漏。"
+  ],
+  "input_gaps": [
+    "隔夜新聞 2 則截止前尚未判讀"
+  ]
+}

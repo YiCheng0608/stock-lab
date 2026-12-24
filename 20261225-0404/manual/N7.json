@@ -1,0 +1,214 @@
+{
+  "rule": "/news?category=domestic&limit=100（依 next_cursor 往後翻到 D 之前為止，最多 40 頁）中台北發布日 = D（2026-12-24）且有 AI 判讀的前 5 則，API 順序",
+  "items": [
+    {
+      "id": "54132",
+      "title": "國安基金只拉台積電不夠？他提議「直接點火ETF」 網一面倒喊：買到溢價散戶追更高套更慘",
+      "source": {
+        "name": "Yahoo奇摩股市",
+        "url": "https://tw.stock.yahoo.com/news/%E5%9C%8B%E5%AE%89%E5%9F%BA%E9%87%91%E5%8F%AA%E6%8B%89%E5%8F%B0%E7%A9%8D%E9%9B%BB%E4%B8%8D%E5%A4%A0-%E4%BB%96%E6%8F%90%E8%AD%B0-%E7%9B%B4%E6%8E%A5%E9%BB%9E%E7%81%ABetf-%E7%B6%B2-%E9%9D%A2%E5%80%92%E5%96%8A-151500232.html",
+        "url_kind": "item"
+      },
+      "published_at": "2026-12-24T15:15:00+00:00",
+      "summary": "[FTNN新聞網]實習記者鄭巧薰／綜合報導台股近期受到市場資金動向影響，護盤效果也引發投資人討論。近日，有網友在PTT以「國安基金還在點火GG，是不是要多點火...",
+      "description": "[FTNN新聞網]實習記者鄭巧薰／綜合報導台股近期受到市場資金動向影響，護盤效果也引發投資人討論。近日，有網友在PTT以「國安基金還在點火GG，是不是要多點火...",
+      "instruments": [
+        {
+          "exchange": "TWSE",
+          "symbol": "2330",
+          "name": "台積電"
+        }
+      ],
+      "themes": [],
+      "ai": {
+        "inference": true,
+        "status": "done",
+        "summary": "有網友在PTT討論國安基金護盤，標題指有人提議「直接點火ETF」，網友一面倒認為恐買到溢價、散戶套更慘。",
+        "symbol_candidates": [
+          {
+            "exchange": "TWSE",
+            "symbol": "2330",
+            "name": "台積電",
+            "listing": "listed",
+            "exchange_corrected": false,
+            "reason": "標題點名台積電，指國安基金只拉台積電是否不夠。",
+            "confidence": "high",
+            "verified": false,
+            "source_check": "mentioned"
+          }
+        ],
+        "hidden_symbol_candidates": [],
+        "candidate_check_version": "ai-candidate-source/v2",
+        "theme_candidates": [],
+        "impact_direction": "unknown",
+        "impact_scope": "market",
+        "impact_rationale": "內容為網友對護盤方式的討論，未提供可判斷股價方向的事實。",
+        "unsupported": true,
+        "model": "claude-sonnet-5-6",
+        "prompt_version": "news_v4",
+        "input_hash": "0d57065d959e4e6a01cbd40c8d04fdec7ee505d29323652d76896fa13c561705",
+        "generated_at": "2026-12-24T16:01:05.416970+00:00"
+      }
+    },
+    {
+      "id": "54131",
+      "title": "長榮航長期贊助台灣體育發展 蟬聯「運動推手獎」二大獎項",
+      "source": {
+        "name": "鉅亨網",
+        "url": "https://news.cnyes.com/news/id/6704453",
+        "url_kind": "item"
+      },
+      "published_at": "2026-12-24T15:00:45+00:00",
+      "summary": "長榮航連4年獲運動推手獎贊助類金質獎，連3年拿下長期贊助獎。 長榮航長期贊助羽球、網球、高爾夫等運動，提供選手商務艙赴亞洲、澳洲、歐洲、美洲參賽。 長榮航也透過社群應援、亞運加油活動及長榮航空馬拉松、幼苗計畫推動基層體育。",
+      "description": "長榮航連4年獲運動推手獎贊助類金質獎，連3年拿下長期贊助獎。 長榮航長期贊助羽球、網球、高爾夫等運動，提供選手商務艙赴亞洲、澳洲、歐洲、美洲參賽。 長榮航也透過社群應援、亞運加油活動及長榮航空馬拉松、幼苗計畫推動基層體育。",
+      "instruments": [
+        {
+          "exchange": "TWSE",
+          "symbol": "2618",
+          "name": "長榮航"
+        }
+      ],
+      "themes": [],
+      "ai": {
+        "inference": true,
+        "status": "done",
+        "summary": "長榮航連4年獲運動推手獎贊助類金質獎，連3年拿下長期贊助獎。",
+        "symbol_candidates": [
+          {
+            "exchange": "TWSE",
+            "symbol": "2618",
+            "name": "長榮航",
+            "listing": "listed",
+            "exchange_corrected": false,
+            "reason": "新聞直接點名長榮航獲運動推手獎二大獎項。",
+            "confidence": "high",
+            "verified": false,
+            "source_check": "mentioned"
+          }
+        ],
+        "hidden_symbol_candidates": [],
+        "candidate_check_version": "ai-candidate-source/v2",
+        "theme_candidates": [],
+        "impact_direction": "positive",
+        "impact_scope": "instrument",
+        "impact_rationale": "長榮航因長期贊助體育獲獎，屬企業形象面的正面消息。",
+        "unsupported": false,
+        "model": "claude-sonnet-5-6",
+        "prompt_version": "news_v4",
+        "input_hash": "fe1fd36ad32c0d28b920ca6938c401b01777b818622c4bd0a02c19e7f739a50a",
+        "generated_at": "2026-12-24T16:01:05.416970+00:00"
+      }
+    },
+    {
+      "id": "54124",
+      "title": "美中貿易休戰延長提振市場情緒　美股開盤走揚",
+      "source": {
+        "name": "中央社",
+        "url": "https://www.cna.com.tw/news/afe/202612240367.aspx",
+        "url_kind": "item"
+      },
+      "published_at": "2026-12-24T14:55:20+00:00",
+      "summary": "（中央社紐約24日綜合外電報導）美中兩國同意貿易休戰延長6個月，該消息提振了投資人情緒，使華爾街股市主要指數今天開盤走高。",
+      "description": "（中央社紐約24日綜合外電報導）美中兩國同意貿易休戰延長6個月，該消息提振了投資人情緒，使華爾街股市主要指數今天開盤走高。",
+      "instruments": [],
+      "themes": [],
+      "ai": {
+        "inference": true,
+        "status": "done",
+        "summary": "中央社報導，美中兩國同意貿易休戰延長6個月，提振投資人情緒，華爾街股市主要指數開盤走高。",
+        "symbol_candidates": [],
+        "hidden_symbol_candidates": [],
+        "candidate_check_version": "ai-candidate-source/v2",
+        "theme_candidates": [],
+        "impact_direction": "positive",
+        "impact_scope": "market",
+        "impact_rationale": "原文指貿易休戰延長提振投資人情緒，美股主要指數開高。",
+        "unsupported": false,
+        "model": "claude-sonnet-5-6",
+        "prompt_version": "news_v4",
+        "input_hash": "8fed4d59d7d477fdde29a5bfa1d11d274077c92160a8656f41c965de2c6026b7",
+        "generated_at": "2026-12-24T16:01:05.416970+00:00"
+      }
+    },
+    {
+      "id": "54133",
+      "title": "耶誕節送大禮！台股今年市值暴增 每位股民今年帳面平均仍賺210萬元",
+      "source": {
+        "name": "Yahoo奇摩股市",
+        "url": "https://tw.news.yahoo.com/%E8%80%B6%E8%AA%95%E7%AF%80%E9%80%81%E5%A4%A7%E7%A6%AE-%E5%8F%B0%E8%82%A1%E4%BB%8A%E5%B9%B4%E5%B8%82%E5%80%BC%E6%9A%B4%E5%A2%9E-%E6%AF%8F%E4%BD%8D%E8%82%A1%E6%B0%91%E4%BB%8A%E5%B9%B4%E5%B8%B3%E9%9D%A2%E5%B9%B3%E5%9D%87%E4%BB%8D%E8%B3%BA210%E8%90%AC%E5%85%83-144332836.html",
+        "url_kind": "item"
+      },
+      "published_at": "2026-12-24T14:43:32+00:00",
+      "summary": "台股在耶誕節前夕迎來強勢反攻，今天平安夜終場大漲768點、收在38,040點，不僅一掃前一日重挫陰霾，也為2026年封關前夕再添喜氣。隨著大盤站穩三萬八大關，據統計，台股集中市場總市值今年以來已暴增逾",
+      "description": "台股在耶誕節前夕迎來強勢反攻，今天平安夜終場大漲768點、收在38,040點，不僅一掃前一日重挫陰霾，也為2026年封關前夕再添喜氣。隨著大盤站穩三萬八大關，據統計，台股集中市場總市值今年以來已暴增逾",
+      "instruments": [],
+      "themes": [],
+      "ai": {
+        "inference": true,
+        "status": "done",
+        "summary": "台股平安夜終場大漲768點、收在38,040點；標題指每位股民今年帳面平均仍賺210萬元。",
+        "symbol_candidates": [],
+        "hidden_symbol_candidates": [],
+        "candidate_check_version": "ai-candidate-source/v2",
+        "theme_candidates": [],
+        "impact_direction": "positive",
+        "impact_scope": "market",
+        "impact_rationale": "原文指台股大漲768點並站穩三萬八大關。",
+        "unsupported": false,
+        "model": "claude-sonnet-5-6",
+        "prompt_version": "news_v4",
+        "input_hash": "04b9516da59a33f8edae3204526c56834a544686747c64e2d2bf3286adc5ea65",
+        "generated_at": "2026-12-24T16:01:05.416970+00:00"
+      }
+    },
+    {
+      "id": "54134",
+      "title": "聯發科蔡力行獲《經濟學人》肯定，市值突破2,000億美元！轉型績效顯現，2027年AI ASIC營收目標160億美元",
+      "source": {
+        "name": "Yahoo奇摩股市",
+        "url": "https://tw.news.yahoo.com/%E8%81%AF%E7%99%BC%E7%A7%91%E8%94%A1%E5%8A%9B%E8%A1%8C%E7%8D%B2-%E7%B6%93%E6%BF%9F%E5%AD%B8%E4%BA%BA-%E8%82%AF%E5%AE%9A-%E5%B8%82%E5%80%BC%E7%AA%81%E7%A0%B42-000%E5%84%84%E7%BE%8E%E5%85%83-144310678.html",
+        "url_kind": "item"
+      },
+      "published_at": "2026-12-24T14:43:10+00:00",
+      "summary": "從智慧型手機晶片跨足雲端AI算力市場，聯發科（2454）的策略轉型獲得國際財經媒體肯定。《經濟學人》（The Economist）23日公布2026年全球最佳執行長（CEO）年度評選，根據聯發科公布的",
+      "description": "從智慧型手機晶片跨足雲端AI算力市場，聯發科（2454）的策略轉型獲得國際財經媒體肯定。《經濟學人》（The Economist）23日公布2026年全球最佳執行長（CEO）年度評選，根據聯發科公布的",
+      "instruments": [
+        {
+          "exchange": "TWSE",
+          "symbol": "2454",
+          "name": "聯發科"
+        }
+      ],
+      "themes": [],
+      "ai": {
+        "inference": true,
+        "status": "done",
+        "summary": "標題指聯發科蔡力行獲《經濟學人》肯定、市值突破2,000億美元，2027年AI ASIC營收目標160億美元。",
+        "symbol_candidates": [
+          {
+            "exchange": "TWSE",
+            "symbol": "2454",
+            "name": "聯發科",
+            "listing": "listed",
+            "exchange_corrected": false,
+            "reason": "新聞直接點名聯發科的策略轉型獲國際財經媒體肯定。",
+            "confidence": "high",
+            "verified": false,
+            "source_check": "mentioned"
+          }
+        ],
+        "hidden_symbol_candidates": [],
+        "candidate_check_version": "ai-candidate-source/v2",
+        "theme_candidates": [],
+        "impact_direction": "positive",
+        "impact_scope": "instrument",
+        "impact_rationale": "原文指聯發科轉型績效顯現並獲《經濟學人》肯定，且列出AI ASIC營收目標。",
+        "unsupported": false,
+        "model": "claude-sonnet-5-6",
+        "prompt_version": "news_v4",
+        "input_hash": "4dc0bbe059a2ec46b76e4b80b10d435d81fc3df0101f7f736c91028eb69f3595",
+        "generated_at": "2026-12-24T16:01:05.416970+00:00"
+      }
+    }
+  ]
+}

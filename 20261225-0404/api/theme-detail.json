@@ -1,0 +1,800 @@
+{
+  "theme": {
+    "theme_id": "official-industry-1d2be0bfb026148d",
+    "display_name": "運動休閒",
+    "description": "依官方共同產業分類建立的市場族群。",
+    "category": "股票族群",
+    "name_status": "official",
+    "qualified": true,
+    "score": 79.04,
+    "rank": 1,
+    "trading_date": "2026-12-24",
+    "data_quality": "complete",
+    "eligible_members": 26,
+    "minimum_members": 3,
+    "metrics": {
+      "relative_return_1d": -0.014069829411874837,
+      "relative_return_5d": 0.04642458633025923,
+      "relative_return_20d": 0.06839276546646263,
+      "breadth": 0.7192307692307692,
+      "volume_strength": 0.8484848484848485,
+      "institutional_flow": 0.8181818181818182
+    },
+    "why_hot": [
+      "20 日相對 TAIEX 6.84%",
+      "成員上漲廣度 72%",
+      "成交量強度 84.85%"
+    ],
+    "missing_reasons": [],
+    "candidate_symbols": [
+      "9802",
+      "8478",
+      "9921",
+      "9914"
+    ],
+    "public_candidate_identity_version": "instrument-id-string-v1",
+    "candidate_instruments": [
+      {
+        "instrument_id": "1057",
+        "exchange": "TWSE",
+        "symbol": "9802"
+      },
+      {
+        "instrument_id": "1038",
+        "exchange": "TWSE",
+        "symbol": "8478"
+      },
+      {
+        "instrument_id": "1071",
+        "exchange": "TWSE",
+        "symbol": "9921"
+      },
+      {
+        "instrument_id": "1067",
+        "exchange": "TWSE",
+        "symbol": "9914"
+      }
+    ],
+    "benchmark": "TAIEX",
+    "benchmark_returns": {
+      "1": 0.020629640153115858,
+      "5": -0.005937456147204978,
+      "20": -0.028396899147191457
+    },
+    "leaderboard": "equity",
+    "methodology": {
+      "relative_return": {
+        "weight": 0.35,
+        "value_range": [
+          0.0,
+          1.0
+        ],
+        "formula": {
+          "operation": "cross_sectional_percentile_of_weighted_sum",
+          "member_aggregation": "equal_weight_mean",
+          "terms": [
+            {
+              "weight": 0.2,
+              "metric": "group_return_minus_benchmark_return",
+              "window_trading_days": 1
+            },
+            {
+              "weight": 0.3,
+              "metric": "group_return_minus_benchmark_return",
+              "window_trading_days": 5
+            },
+            {
+              "weight": 0.5,
+              "metric": "group_return_minus_benchmark_return",
+              "window_trading_days": 20
+            }
+          ]
+        }
+      },
+      "breadth": {
+        "weight": 0.25,
+        "value_range": [
+          0.0,
+          1.0
+        ],
+        "formula": {
+          "operation": "weighted_mean",
+          "member_aggregation": "share_of_members_with_positive_excess_return",
+          "terms": [
+            {
+              "weight": 0.2,
+              "window_trading_days": 1
+            },
+            {
+              "weight": 0.3,
+              "window_trading_days": 5
+            },
+            {
+              "weight": 0.5,
+              "window_trading_days": 20
+            }
+          ]
+        }
+      },
+      "volume_strength": {
+        "weight": 0.15,
+        "value_range": [
+          0.0,
+          1.0
+        ],
+        "formula": {
+          "operation": "cross_sectional_percentile_of_weighted_sum",
+          "member_aggregation": "median",
+          "terms": [
+            {
+              "weight": 0.5,
+              "metric": "volume_1d / mean(volume_prior_20d)",
+              "signal_window_trading_days": 1,
+              "baseline_window_trading_days": 20
+            },
+            {
+              "weight": 0.5,
+              "metric": "mean(volume_5d) / mean(volume_prior_20d)",
+              "signal_window_trading_days": 5,
+              "baseline_window_trading_days": 20
+            }
+          ]
+        }
+      },
+      "institutional_flow": {
+        "weight": 0.15,
+        "value_range": [
+          0.0,
+          1.0
+        ],
+        "formula": {
+          "operation": "cross_sectional_percentile",
+          "metric": "sum(foreign_buy + trust_buy + dealer_buy, 5d) / sum(volume, 20d)",
+          "formula_version": "institutional-flow/v2-shares-per-share-volume",
+          "flow_window_trading_days": 5,
+          "flow_unit": "shares",
+          "denominator_window_trading_days": 20,
+          "denominator_window_basis": "inclusive_signal_day",
+          "denominator_unit": "shares"
+        },
+        "coverage": {
+          "member_base": "eligible_members",
+          "required_ratio": 1.0,
+          "member_aggregation": "sum_over_eligible_members",
+          "absent_from_official_file": "net_zero_with_evidence",
+          "official_file_evidence": "same_exchange_same_day_chip_row_from_official_institutional_source_linked_to_raw_payload_of_that_endpoint_and_date",
+          "official_sources": {
+            "TWSE": "twse_t86",
+            "TPEx": "tpex_3insti"
+          },
+          "official_file_missing": "member_flow_unavailable",
+          "official_row_with_null_component": "member_flow_unavailable",
+          "applies_to": "hot_group_only"
+        }
+      },
+      "catalyst": {
+        "weight": 0.1,
+        "value_range": [
+          0.0,
+          1.0
+        ],
+        "formula": {
+          "operation": "weighted_share_of_eligible_members_with_verified_events",
+          "terms": [
+            {
+              "weight": 0.5,
+              "window_trading_days": 1
+            },
+            {
+              "weight": 0.3,
+              "window_trading_days": 5
+            },
+            {
+              "weight": 0.2,
+              "window_trading_days": 20
+            }
+          ],
+          "normalization": {
+            "method": "same_board_percentile",
+            "no_events": 0.0,
+            "single_value_with_events": 0.5
+          },
+          "accepted_source_types": [
+            "mops_material_information",
+            "twse_tpex_official_announcement",
+            "issuer_filing"
+          ]
+        },
+        "coverage": {
+          "source": "worker.mops_events.event_coverage_states",
+          "window": "twenty_benchmark_sessions_ending_score_date",
+          "answered_states": [
+            "empty",
+            "verified"
+          ],
+          "complete_window_without_events": 0.0,
+          "any_unanswered_session": "component_null"
+        },
+        "missing_value": null,
+        "missing_policy": "component_null_and_data_quality_partial"
+      }
+    }
+  },
+  "members_total": 27,
+  "members_truncated": false,
+  "members_endpoint": "/api/themes/official-industry-1d2be0bfb026148d/members",
+  "board": "industry",
+  "methodology": {
+    "relative_return": {
+      "weight": 0.35,
+      "value_range": [
+        0.0,
+        1.0
+      ],
+      "formula": {
+        "operation": "cross_sectional_percentile_of_weighted_sum",
+        "member_aggregation": "equal_weight_mean",
+        "terms": [
+          {
+            "weight": 0.2,
+            "metric": "group_return_minus_benchmark_return",
+            "window_trading_days": 1
+          },
+          {
+            "weight": 0.3,
+            "metric": "group_return_minus_benchmark_return",
+            "window_trading_days": 5
+          },
+          {
+            "weight": 0.5,
+            "metric": "group_return_minus_benchmark_return",
+            "window_trading_days": 20
+          }
+        ]
+      }
+    },
+    "breadth": {
+      "weight": 0.25,
+      "value_range": [
+        0.0,
+        1.0
+      ],
+      "formula": {
+        "operation": "weighted_mean",
+        "member_aggregation": "share_of_members_with_positive_excess_return",
+        "terms": [
+          {
+            "weight": 0.2,
+            "window_trading_days": 1
+          },
+          {
+            "weight": 0.3,
+            "window_trading_days": 5
+          },
+          {
+            "weight": 0.5,
+            "window_trading_days": 20
+          }
+        ]
+      }
+    },
+    "volume_strength": {
+      "weight": 0.15,
+      "value_range": [
+        0.0,
+        1.0
+      ],
+      "formula": {
+        "operation": "cross_sectional_percentile_of_weighted_sum",
+        "member_aggregation": "median",
+        "terms": [
+          {
+            "weight": 0.5,
+            "metric": "volume_1d / mean(volume_prior_20d)",
+            "signal_window_trading_days": 1,
+            "baseline_window_trading_days": 20
+          },
+          {
+            "weight": 0.5,
+            "metric": "mean(volume_5d) / mean(volume_prior_20d)",
+            "signal_window_trading_days": 5,
+            "baseline_window_trading_days": 20
+          }
+        ]
+      }
+    },
+    "institutional_flow": {
+      "weight": 0.15,
+      "value_range": [
+        0.0,
+        1.0
+      ],
+      "formula": {
+        "operation": "cross_sectional_percentile",
+        "metric": "sum(foreign_buy + trust_buy + dealer_buy, 5d) / sum(volume, 20d)",
+        "formula_version": "institutional-flow/v2-shares-per-share-volume",
+        "flow_window_trading_days": 5,
+        "flow_unit": "shares",
+        "denominator_window_trading_days": 20,
+        "denominator_window_basis": "inclusive_signal_day",
+        "denominator_unit": "shares"
+      },
+      "coverage": {
+        "member_base": "eligible_members",
+        "required_ratio": 1.0,
+        "member_aggregation": "sum_over_eligible_members",
+        "absent_from_official_file": "net_zero_with_evidence",
+        "official_file_evidence": "same_exchange_same_day_chip_row_from_official_institutional_source_linked_to_raw_payload_of_that_endpoint_and_date",
+        "official_sources": {
+          "TWSE": "twse_t86",
+          "TPEx": "tpex_3insti"
+        },
+        "official_file_missing": "member_flow_unavailable",
+        "official_row_with_null_component": "member_flow_unavailable",
+        "applies_to": "hot_group_only"
+      }
+    },
+    "catalyst": {
+      "weight": 0.1,
+      "value_range": [
+        0.0,
+        1.0
+      ],
+      "formula": {
+        "operation": "weighted_share_of_eligible_members_with_verified_events",
+        "terms": [
+          {
+            "weight": 0.5,
+            "window_trading_days": 1
+          },
+          {
+            "weight": 0.3,
+            "window_trading_days": 5
+          },
+          {
+            "weight": 0.2,
+            "window_trading_days": 20
+          }
+        ],
+        "normalization": {
+          "method": "same_board_percentile",
+          "no_events": 0.0,
+          "single_value_with_events": 0.5
+        },
+        "accepted_source_types": [
+          "mops_material_information",
+          "twse_tpex_official_announcement",
+          "issuer_filing"
+        ]
+      },
+      "coverage": {
+        "source": "worker.mops_events.event_coverage_states",
+        "window": "twenty_benchmark_sessions_ending_score_date",
+        "answered_states": [
+          "empty",
+          "verified"
+        ],
+        "complete_window_without_events": 0.0,
+        "any_unanswered_session": "component_null"
+      },
+      "missing_value": null,
+      "missing_policy": "component_null_and_data_quality_partial"
+    }
+  },
+  "data_as_of": "2026-12-24",
+  "trend": [
+    {
+      "trading_date": "2026-11-27",
+      "score": 64.34,
+      "rank": 7,
+      "quality": "complete",
+      "eligible_members": 26
+    },
+    {
+      "trading_date": "2026-11-30",
+      "score": 57.02,
+      "rank": 9,
+      "quality": "complete",
+      "eligible_members": 26
+    },
+    {
+      "trading_date": "2026-12-01",
+      "score": 34.76,
+      "rank": 25,
+      "quality": "complete",
+      "eligible_members": 27
+    },
+    {
+      "trading_date": "2026-12-02",
+      "score": 38.66,
+      "rank": 23,
+      "quality": "complete",
+      "eligible_members": 27
+    },
+    {
+      "trading_date": "2026-12-03",
+      "score": 28.25,
+      "rank": 24,
+      "quality": "complete",
+      "eligible_members": 26
+    },
+    {
+      "trading_date": "2026-12-04",
+      "score": 27.64,
+      "rank": 28,
+      "quality": "complete",
+      "eligible_members": 27
+    },
+    {
+      "trading_date": "2026-12-07",
+      "score": 59.11,
+      "rank": 14,
+      "quality": "complete",
+      "eligible_members": 25
+    },
+    {
+      "trading_date": "2026-12-08",
+      "score": 63.24,
+      "rank": 12,
+      "quality": "complete",
+      "eligible_members": 24
+    },
+    {
+      "trading_date": "2026-12-09",
+      "score": 78.31,
+      "rank": 3,
+      "quality": "complete",
+      "eligible_members": 26
+    },
+    {
+      "trading_date": "2026-12-10",
+      "score": 76.08,
+      "rank": 5,
+      "quality": "complete",
+      "eligible_members": 27
+    },
+    {
+      "trading_date": "2026-12-11",
+      "score": 77.46,
+      "rank": 5,
+      "quality": "complete",
+      "eligible_members": 26
+    },
+    {
+      "trading_date": "2026-12-14",
+      "score": 70.61,
+      "rank": 7,
+      "quality": "complete",
+      "eligible_members": 26
+    },
+    {
+      "trading_date": "2026-12-15",
+      "score": 64.97,
+      "rank": 11,
+      "quality": "complete",
+      "eligible_members": 27
+    },
+    {
+      "trading_date": "2026-12-16",
+      "score": 54.71,
+      "rank": 15,
+      "quality": "complete",
+      "eligible_members": 27
+    },
+    {
+      "trading_date": "2026-12-17",
+      "score": 62.84,
+      "rank": 7,
+      "quality": "complete",
+      "eligible_members": 26
+    },
+    {
+      "trading_date": "2026-12-18",
+      "score": 67.01,
+      "rank": 6,
+      "quality": "complete",
+      "eligible_members": 26
+    },
+    {
+      "trading_date": "2026-12-21",
+      "score": 50.23,
+      "rank": 15,
+      "quality": "complete",
+      "eligible_members": 26
+    },
+    {
+      "trading_date": "2026-12-22",
+      "score": 61.06,
+      "rank": 12,
+      "quality": "complete",
+      "eligible_members": 25
+    },
+    {
+      "trading_date": "2026-12-23",
+      "score": 84.62,
+      "rank": 2,
+      "quality": "complete",
+      "eligible_members": 26
+    },
+    {
+      "trading_date": "2026-12-24",
+      "score": 79.04,
+      "rank": 1,
+      "quality": "complete",
+      "eligible_members": 26
+    }
+  ],
+  "members_as_of": "2026-12-24",
+  "members": [
+    {
+      "exchange": "TPEx",
+      "symbol": "1593",
+      "name": "祺驊",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TPEx",
+      "symbol": "5348",
+      "name": "正能量智能",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TPEx",
+      "symbol": "6804",
+      "name": "明係",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TPEx",
+      "symbol": "7811",
+      "name": "民盛",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TPEx",
+      "symbol": "8924",
+      "name": "大田",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TPEx",
+      "symbol": "8928",
+      "name": "鉅明",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TPEx",
+      "symbol": "8933",
+      "name": "愛地雅",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TPEx",
+      "symbol": "8938",
+      "name": "明安",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TPEx",
+      "symbol": "9960",
+      "name": "邁達康",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TWSE",
+      "symbol": "1432",
+      "name": "大魯閣",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TWSE",
+      "symbol": "1598",
+      "name": "岱宇",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TWSE",
+      "symbol": "1736",
+      "name": "喬山",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TWSE",
+      "symbol": "2762",
+      "name": "世界健身-KY",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TWSE",
+      "symbol": "4536",
+      "name": "拓凱",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TWSE",
+      "symbol": "5306",
+      "name": "桂盟",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TWSE",
+      "symbol": "6670",
+      "name": "復盛應用",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TWSE",
+      "symbol": "6768",
+      "name": "志強-KY",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TWSE",
+      "symbol": "6890",
+      "name": "來億-KY",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TWSE",
+      "symbol": "6965",
+      "name": "中傑-KY",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TWSE",
+      "symbol": "8462",
+      "name": "柏文",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TWSE",
+      "symbol": "8467",
+      "name": "波力-KY",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TWSE",
+      "symbol": "8478",
+      "name": "東哥遊艇",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TWSE",
+      "symbol": "9802",
+      "name": "鈺齊-KY",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TWSE",
+      "symbol": "9904",
+      "name": "寶成",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TWSE",
+      "symbol": "9910",
+      "name": "豐泰",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TWSE",
+      "symbol": "9914",
+      "name": "美利達",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TWSE",
+      "symbol": "9921",
+      "name": "巨大",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    }
+  ]
+}

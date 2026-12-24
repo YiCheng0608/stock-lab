@@ -1,0 +1,8 @@
+cold 200 22.627408
+warm1 200 6.851611
+warm2 200 4.157040
+warm3 200 3.544261
+{"kind":"api_timing","v":3,"ts":"2026-12-24T20:28:19.367+00:00","rid":"e324ecdff33830848da53bdba0c42e05","method":"GET","route":"/api/dashboard","status":200,"outcome":"ok","ttfb_ms":22624.313,"total_ms":22625.123,"sql_count":196,"sql_ms":20418.618,"proc_cpu_ms":22940.905,"proc_majflt":0,"cache":null,"ver":"779669e0cd30"}
+{"kind":"api_timing","v":3,"ts":"2026-12-24T20:28:26.275+00:00","rid":"29e9de41f74d67781fa556f6a97003c8","method":"GET","route":"/api/dashboard","status":200,"outcome":"ok","ttfb_ms":6847.073,"total_ms":6847.798,"sql_count":196,"sql_ms":5664.071,"proc_cpu_ms":6819.512,"proc_majflt":137,"cache":null,"ver":"779669e0cd30"}
+{"kind":"api_timing","v":3,"ts":"2026-12-24T20:28:30.487+00:00","rid":"86c714a907ab4052dd8c41237b41b327","method":"GET","route":"/api/dashboard","status":200,"outcome":"ok","ttfb_ms":4153.174,"total_ms":4153.66,"sql_count":196,"sql_ms":2894.764,"proc_cpu_ms":4131.7,"proc_majflt":81,"cache":null,"ver":"779669e0cd30"}
+{"kind":"api_timing","v":3,"ts":"2026-12-24T20:28:34.067+00:00","rid":"39fb29d913c4c82cf024080811d79359","method":"GET","route":"/api/dashboard","status":200,"outcome":"ok","ttfb_ms":3541.047,"total_ms":3541.724,"sql_count":196,"sql_ms":2413.801,"proc_cpu_ms":3522.082,"proc_majflt":0,"cache":null,"ver":"779669e0cd30"}

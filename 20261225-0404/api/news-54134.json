@@ -1,0 +1,261 @@
+{
+  "id": "54134",
+  "canonical_key": "news:yahoo_tw:ce2ccd7b2c5dfc51b2c92e9d920c690dcf806f2ebaed4594615160f30b1303de",
+  "dedupe_cluster_id": "news-title:ecd756fd3c3e99beba59a6fe6a3ca648",
+  "category": "domestic",
+  "source_kind": "media",
+  "source_name": "Yahoo奇摩股市",
+  "source": {
+    "name": "Yahoo奇摩股市",
+    "url": "https://tw.news.yahoo.com/%E8%81%AF%E7%99%BC%E7%A7%91%E8%94%A1%E5%8A%9B%E8%A1%8C%E7%8D%B2-%E7%B6%93%E6%BF%9F%E5%AD%B8%E4%BA%BA-%E8%82%AF%E5%AE%9A-%E5%B8%82%E5%80%BC%E7%AA%81%E7%A0%B42-000%E5%84%84%E7%BE%8E%E5%85%83-144310678.html",
+    "url_kind": "item"
+  },
+  "source_item_id": null,
+  "title": "聯發科蔡力行獲《經濟學人》肯定，市值突破2,000億美元！轉型績效顯現，2027年AI ASIC營收目標160億美元",
+  "summary": "從智慧型手機晶片跨足雲端AI算力市場，聯發科（2454）的策略轉型獲得國際財經媒體肯定。《經濟學人》（The Economist）23日公布2026年全球最佳執行長（CEO）年度評選，根據聯發科公布的",
+  "description": "從智慧型手機晶片跨足雲端AI算力市場，聯發科（2454）的策略轉型獲得國際財經媒體肯定。《經濟學人》（The Economist）23日公布2026年全球最佳執行長（CEO）年度評選，根據聯發科公布的",
+  "summary_preview": "從智慧型手機晶片跨足雲端AI算力市場，聯發科（2454）的策略轉型獲得國際財經媒體肯定。《經濟學人》（The Economist）23日公布2026年全球最佳執行長（CEO）年度評選，根據聯發科公布的",
+  "language": "zh-Hant",
+  "published_at": "2026-12-24T14:43:10+00:00",
+  "event_at": null,
+  "event_date": null,
+  "display_time": "2026-12-24T14:43:10+00:00",
+  "time_basis": "published",
+  "time_precision": "datetime",
+  "time_consistency": "verified",
+  "product_time": {
+    "version": "product-time/v1",
+    "scope": "news_item",
+    "availability_truth": "not_asserted",
+    "timezone_policy": {
+      "display_timezone": "Asia/Taipei",
+      "known_instant": "UTC_normalized_then_displayed_in_Asia_Taipei",
+      "date_only": "calendar_date_without_timezone_conversion",
+      "naive_or_missing": "unknown_with_reason"
+    },
+    "roles": {
+      "market_date": {
+        "role": "market_date",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "news_item",
+        "evidence": null,
+        "ref": null,
+        "reason": "news_market_date_not_persisted",
+        "timezone_policy": "not_applicable"
+      },
+      "event_date": {
+        "role": "event_date",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "event.event_date",
+        "evidence": null,
+        "ref": null,
+        "reason": "news_event_date_not_persisted",
+        "timezone_policy": "not_applicable"
+      },
+      "event_at": {
+        "role": "event_at",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "news_item.event_at",
+        "evidence": null,
+        "ref": null,
+        "reason": "news_event_at_not_display_basis",
+        "timezone_policy": "not_applicable"
+      },
+      "published_at": {
+        "role": "published_at",
+        "status": "known",
+        "precision": "instant",
+        "value": "2026-12-24T14:43:10+00:00",
+        "utc": "2026-12-24T14:43:10+00:00",
+        "date": null,
+        "source": "news_item.published_at",
+        "evidence": null,
+        "ref": null,
+        "reason": null,
+        "timezone_policy": "source_offset_normalized_to_UTC"
+      },
+      "first_available_at": {
+        "role": "first_available_at",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "news_item",
+        "evidence": null,
+        "ref": null,
+        "reason": "news_first_available_at_not_persisted",
+        "timezone_policy": "not_applicable"
+      },
+      "collected_at": {
+        "role": "collected_at",
+        "status": "known",
+        "precision": "instant",
+        "value": "2026-12-24T16:00:19.310120+00:00",
+        "utc": "2026-12-24T16:00:19.310120+00:00",
+        "date": null,
+        "source": "news_item.collected_at",
+        "evidence": null,
+        "ref": null,
+        "reason": null,
+        "timezone_policy": "source_offset_normalized_to_UTC"
+      },
+      "revision_available_at": {
+        "role": "revision_available_at",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "news_item",
+        "evidence": null,
+        "ref": null,
+        "reason": "news_revision_available_at_not_persisted",
+        "timezone_policy": "not_applicable"
+      },
+      "decision_at": {
+        "role": "decision_at",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "news_item",
+        "evidence": null,
+        "ref": null,
+        "reason": "news_decision_at_not_persisted",
+        "timezone_policy": "not_applicable"
+      },
+      "generated_at": {
+        "role": "generated_at",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "news_item",
+        "evidence": null,
+        "ref": null,
+        "reason": "news_generated_at_not_persisted",
+        "timezone_policy": "not_applicable"
+      },
+      "earliest_execution_at": {
+        "role": "earliest_execution_at",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "news_item",
+        "evidence": null,
+        "ref": null,
+        "reason": "news_earliest_execution_at_not_applicable",
+        "timezone_policy": "not_applicable"
+      },
+      "earliest_execution_date": {
+        "role": "earliest_execution_date",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "news_item",
+        "evidence": null,
+        "ref": null,
+        "reason": "news_earliest_execution_date_not_applicable",
+        "timezone_policy": "not_applicable"
+      }
+    },
+    "response_generated_at": "2026-12-24T20:26:43.093604+00:00",
+    "legacy": {
+      "published_at": "2026-12-24T14:43:10+00:00",
+      "event_at": null,
+      "event_date": null,
+      "display_time": "2026-12-24T14:43:10",
+      "time_basis": "published",
+      "time_precision": "datetime",
+      "time_consistency": "verified",
+      "collected_at": "2026-12-24T16:00:19.310120+00:00"
+    },
+    "limitations": [
+      "This is a read-time product projection; it does not assert source availability truth.",
+      "News display_time and date-only event_date remain legacy-compatible values and are not promoted to an instant.",
+      "A collection timestamp does not prove when the source first became available.",
+      "Historical decision and generation times are not persisted by the NewsItem projection."
+    ]
+  },
+  "response_generated_at": "2026-12-24T20:26:43.093604+00:00",
+  "collected_at": "2026-12-24T16:00:19.310120+00:00",
+  "symbols": [
+    "TWSE:2454"
+  ],
+  "instruments": [
+    {
+      "exchange": "TWSE",
+      "symbol": "2454",
+      "name": "聯發科"
+    }
+  ],
+  "themes": [],
+  "theme_ids": [],
+  "impact": {
+    "scope": "instrument",
+    "direction": "unknown",
+    "rationale": null,
+    "method": "rule:exact-name-code/v3",
+    "confidence": "unknown"
+  },
+  "impact_scope": "instrument",
+  "impact_direction": "unknown",
+  "confidence": "unknown",
+  "status": "active",
+  "content_hash": "b855ea431a73605c8c8c78b0689cd2e9991f11911a1c9efb5d72d125511ac4cf",
+  "detail_url": "/news/54134",
+  "ai": {
+    "inference": true,
+    "status": "done",
+    "summary": "標題指聯發科蔡力行獲《經濟學人》肯定、市值突破2,000億美元，2027年AI ASIC營收目標160億美元。",
+    "symbol_candidates": [
+      {
+        "exchange": "TWSE",
+        "symbol": "2454",
+        "name": "聯發科",
+        "listing": "listed",
+        "exchange_corrected": false,
+        "reason": "新聞直接點名聯發科的策略轉型獲國際財經媒體肯定。",
+        "confidence": "high",
+        "verified": false,
+        "source_check": "mentioned"
+      }
+    ],
+    "hidden_symbol_candidates": [],
+    "candidate_check_version": "ai-candidate-source/v2",
+    "theme_candidates": [],
+    "impact_direction": "positive",
+    "impact_scope": "instrument",
+    "impact_rationale": "原文指聯發科轉型績效顯現並獲《經濟學人》肯定，且列出AI ASIC營收目標。",
+    "unsupported": false,
+    "model": "claude-sonnet-5-6",
+    "prompt_version": "news_v4",
+    "input_hash": "4dc0bbe059a2ec46b76e4b80b10d435d81fc3df0101f7f736c91028eb69f3595",
+    "generated_at": "2026-12-24T16:01:05.416970+00:00"
+  },
+  "provenance": {
+    "event_id": null,
+    "raw_payload_id": 25812,
+    "endpoint": "https://tw.stock.yahoo.com/rss?category=tw-market",
+    "data_as_of": "2026-12-24T16:00:19.310120"
+  }
+}

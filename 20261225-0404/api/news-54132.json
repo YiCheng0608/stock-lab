@@ -1,0 +1,261 @@
+{
+  "id": "54132",
+  "canonical_key": "news:yahoo_tw:50f9056fb2d25856788cfa5c882f3a0deb3aad9383329f44c9ab44a2ad13fc6b",
+  "dedupe_cluster_id": "news-title:a98e7164f5c2a65b0eb181fb30ebe77c",
+  "category": "domestic",
+  "source_kind": "media",
+  "source_name": "Yahoo奇摩股市",
+  "source": {
+    "name": "Yahoo奇摩股市",
+    "url": "https://tw.stock.yahoo.com/news/%E5%9C%8B%E5%AE%89%E5%9F%BA%E9%87%91%E5%8F%AA%E6%8B%89%E5%8F%B0%E7%A9%8D%E9%9B%BB%E4%B8%8D%E5%A4%A0-%E4%BB%96%E6%8F%90%E8%AD%B0-%E7%9B%B4%E6%8E%A5%E9%BB%9E%E7%81%ABetf-%E7%B6%B2-%E9%9D%A2%E5%80%92%E5%96%8A-151500232.html",
+    "url_kind": "item"
+  },
+  "source_item_id": null,
+  "title": "國安基金只拉台積電不夠？他提議「直接點火ETF」 網一面倒喊：買到溢價散戶追更高套更慘",
+  "summary": "[FTNN新聞網]實習記者鄭巧薰／綜合報導台股近期受到市場資金動向影響，護盤效果也引發投資人討論。近日，有網友在PTT以「國安基金還在點火GG，是不是要多點火...",
+  "description": "[FTNN新聞網]實習記者鄭巧薰／綜合報導台股近期受到市場資金動向影響，護盤效果也引發投資人討論。近日，有網友在PTT以「國安基金還在點火GG，是不是要多點火...",
+  "summary_preview": "[FTNN新聞網]實習記者鄭巧薰／綜合報導台股近期受到市場資金動向影響，護盤效果也引發投資人討論。近日，有網友在PTT以「國安基金還在點火GG，是不是要多點火...",
+  "language": "zh-Hant",
+  "published_at": "2026-12-24T15:15:00+00:00",
+  "event_at": null,
+  "event_date": null,
+  "display_time": "2026-12-24T15:15:00+00:00",
+  "time_basis": "published",
+  "time_precision": "datetime",
+  "time_consistency": "verified",
+  "product_time": {
+    "version": "product-time/v1",
+    "scope": "news_item",
+    "availability_truth": "not_asserted",
+    "timezone_policy": {
+      "display_timezone": "Asia/Taipei",
+      "known_instant": "UTC_normalized_then_displayed_in_Asia_Taipei",
+      "date_only": "calendar_date_without_timezone_conversion",
+      "naive_or_missing": "unknown_with_reason"
+    },
+    "roles": {
+      "market_date": {
+        "role": "market_date",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "news_item",
+        "evidence": null,
+        "ref": null,
+        "reason": "news_market_date_not_persisted",
+        "timezone_policy": "not_applicable"
+      },
+      "event_date": {
+        "role": "event_date",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "event.event_date",
+        "evidence": null,
+        "ref": null,
+        "reason": "news_event_date_not_persisted",
+        "timezone_policy": "not_applicable"
+      },
+      "event_at": {
+        "role": "event_at",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "news_item.event_at",
+        "evidence": null,
+        "ref": null,
+        "reason": "news_event_at_not_display_basis",
+        "timezone_policy": "not_applicable"
+      },
+      "published_at": {
+        "role": "published_at",
+        "status": "known",
+        "precision": "instant",
+        "value": "2026-12-24T15:15:00+00:00",
+        "utc": "2026-12-24T15:15:00+00:00",
+        "date": null,
+        "source": "news_item.published_at",
+        "evidence": null,
+        "ref": null,
+        "reason": null,
+        "timezone_policy": "source_offset_normalized_to_UTC"
+      },
+      "first_available_at": {
+        "role": "first_available_at",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "news_item",
+        "evidence": null,
+        "ref": null,
+        "reason": "news_first_available_at_not_persisted",
+        "timezone_policy": "not_applicable"
+      },
+      "collected_at": {
+        "role": "collected_at",
+        "status": "known",
+        "precision": "instant",
+        "value": "2026-12-24T16:00:19.310120+00:00",
+        "utc": "2026-12-24T16:00:19.310120+00:00",
+        "date": null,
+        "source": "news_item.collected_at",
+        "evidence": null,
+        "ref": null,
+        "reason": null,
+        "timezone_policy": "source_offset_normalized_to_UTC"
+      },
+      "revision_available_at": {
+        "role": "revision_available_at",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "news_item",
+        "evidence": null,
+        "ref": null,
+        "reason": "news_revision_available_at_not_persisted",
+        "timezone_policy": "not_applicable"
+      },
+      "decision_at": {
+        "role": "decision_at",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "news_item",
+        "evidence": null,
+        "ref": null,
+        "reason": "news_decision_at_not_persisted",
+        "timezone_policy": "not_applicable"
+      },
+      "generated_at": {
+        "role": "generated_at",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "news_item",
+        "evidence": null,
+        "ref": null,
+        "reason": "news_generated_at_not_persisted",
+        "timezone_policy": "not_applicable"
+      },
+      "earliest_execution_at": {
+        "role": "earliest_execution_at",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "news_item",
+        "evidence": null,
+        "ref": null,
+        "reason": "news_earliest_execution_at_not_applicable",
+        "timezone_policy": "not_applicable"
+      },
+      "earliest_execution_date": {
+        "role": "earliest_execution_date",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "news_item",
+        "evidence": null,
+        "ref": null,
+        "reason": "news_earliest_execution_date_not_applicable",
+        "timezone_policy": "not_applicable"
+      }
+    },
+    "response_generated_at": "2026-12-24T20:26:42.865958+00:00",
+    "legacy": {
+      "published_at": "2026-12-24T15:15:00+00:00",
+      "event_at": null,
+      "event_date": null,
+      "display_time": "2026-12-24T15:15:00",
+      "time_basis": "published",
+      "time_precision": "datetime",
+      "time_consistency": "verified",
+      "collected_at": "2026-12-24T16:00:19.310120+00:00"
+    },
+    "limitations": [
+      "This is a read-time product projection; it does not assert source availability truth.",
+      "News display_time and date-only event_date remain legacy-compatible values and are not promoted to an instant.",
+      "A collection timestamp does not prove when the source first became available.",
+      "Historical decision and generation times are not persisted by the NewsItem projection."
+    ]
+  },
+  "response_generated_at": "2026-12-24T20:26:42.865958+00:00",
+  "collected_at": "2026-12-24T16:00:19.310120+00:00",
+  "symbols": [
+    "TWSE:2330"
+  ],
+  "instruments": [
+    {
+      "exchange": "TWSE",
+      "symbol": "2330",
+      "name": "台積電"
+    }
+  ],
+  "themes": [],
+  "theme_ids": [],
+  "impact": {
+    "scope": "instrument",
+    "direction": "unknown",
+    "rationale": null,
+    "method": "rule:exact-name-code/v3",
+    "confidence": "unknown"
+  },
+  "impact_scope": "instrument",
+  "impact_direction": "unknown",
+  "confidence": "unknown",
+  "status": "active",
+  "content_hash": "13fc91c24fce53b56067d1ef1acea28b90573f7b9bdc36c9dcabf9dc2beac8fc",
+  "detail_url": "/news/54132",
+  "ai": {
+    "inference": true,
+    "status": "done",
+    "summary": "有網友在PTT討論國安基金護盤，標題指有人提議「直接點火ETF」，網友一面倒認為恐買到溢價、散戶套更慘。",
+    "symbol_candidates": [
+      {
+        "exchange": "TWSE",
+        "symbol": "2330",
+        "name": "台積電",
+        "listing": "listed",
+        "exchange_corrected": false,
+        "reason": "標題點名台積電，指國安基金只拉台積電是否不夠。",
+        "confidence": "high",
+        "verified": false,
+        "source_check": "mentioned"
+      }
+    ],
+    "hidden_symbol_candidates": [],
+    "candidate_check_version": "ai-candidate-source/v2",
+    "theme_candidates": [],
+    "impact_direction": "unknown",
+    "impact_scope": "market",
+    "impact_rationale": "內容為網友對護盤方式的討論，未提供可判斷股價方向的事實。",
+    "unsupported": true,
+    "model": "claude-sonnet-5-6",
+    "prompt_version": "news_v4",
+    "input_hash": "0d57065d959e4e6a01cbd40c8d04fdec7ee505d29323652d76896fa13c561705",
+    "generated_at": "2026-12-24T16:01:05.416970+00:00"
+  },
+  "provenance": {
+    "event_id": null,
+    "raw_payload_id": 25812,
+    "endpoint": "https://tw.stock.yahoo.com/rss?category=tw-market",
+    "data_as_of": "2026-12-24T16:00:19.310120"
+  }
+}
