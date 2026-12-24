@@ -72,11 +72,14 @@ def test_the_highest_first_and_each_pool_its_own_floor():
 def test_nothing_after_t_moves_t_s_list():
     rng = random.Random(3)
     items = [stock(n, near=100 + n) for n in range(1, 9)]
+    # Just under the short pool's floor: T+1's volume would put it in.
+    items.append(stock(9, near=300, volume=4_900_000.0))
     before, counted = ranked(items)
+    assert 9 not in before["short_pool"] and before["candidate_pool"][0] == 9
     for item in items:
         for at in range(T + 1, len(item.dates)):
             item.close[at] = item.open[at] = rng.uniform(1, 500)
-            item.volume[at] = rng.choice([0.0, 9e9])
+            item.volume[at] = 9e9 if at == T + 1 else rng.choice([0.0, 9e9])
         suspend(item, T + 1)
     assert ranked(items) == (before, counted)
     items[0].close[T - 20] = 400.0  # a bar it does read
