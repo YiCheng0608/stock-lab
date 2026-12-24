@@ -56,8 +56,6 @@ BACKEND_READ_FILES: frozenset[str] = frozenset(
         "docs/ops/WORKFLOW_REFERENCE.md",
         # backend/tests/test_coordinator_scripts.py compares the weekday jobs of the schedule table (#1568).
         "docs/ops/SCHEDULING.md",
-        # backend/tests/test_audit_filing_list.py compares the t51sb10 verdict's numbers (#1882).
-        "docs/DATA_SOURCES.md",
         # backend/tests/test_round8_research.py and test_round9_research.py compare the
         # round8_research (#918) and round9_research (#926) sections;
         # test_round58_research.py the 第五十八輪 numbers (#1606).

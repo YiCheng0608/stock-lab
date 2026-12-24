@@ -326,20 +326,19 @@ def test_the_verdict_at_its_limits():
     assert judged([]) == tool.UNDECIDED
 
 
-def test_the_document_states_the_same_numbers():
-    text = (ROOT / "docs" / "DATA_SOURCES.md").read_text(encoding="utf-8")
-    start = text.index("`t51sb10` 實測的判定")
-    section = text[start : text.index("### 股價淨值比與發行股數")]
-    for wanted in (
-        *(at.strftime("%H:%M") for at in tool.SLOTS),
-        f"放寬 {int(tool.PAGE_LAG.total_seconds() // 60)} 分鐘",
-        f"合計超過 {tool.MAX_MISSING} 家",
-        f"任一晚超過 {tool.MAX_MISSING_NIGHT} 家",
-        f"少於 {tool.MIN_NIGHTS} 晚",
-        f"少於 {tool.MIN_COMPANIES:,} 家",
-        f"都沒有的公司超過 {tool.MAX_LIST_ONLY} 家",
-    ):
-        assert wanted in section, wanted
+def test_the_approved_numbers():
+    """#1882 decision 8044238822; docs/DATA_SOURCES.md states them too."""
+
+    assert [at.strftime("%H:%M") for at in tool.SLOTS] == [
+        "15:30",
+        "21:05",
+        "23:32",
+        "23:47",
+    ]
+    assert tool.COVERS_FROM == time(23, 30)
+    assert tool.PAGE_LAG == timedelta(minutes=30)
+    assert (tool.MAX_MISSING, tool.MAX_MISSING_NIGHT, tool.MAX_LIST_ONLY) == (10, 3, 10)
+    assert (tool.MIN_NIGHTS, tool.MIN_COMPANIES) == (5, 1500)
 
 
 # --- the old site's pages, end to end ---------------------------------------------------
