@@ -20,29 +20,26 @@
 
 ### 讀壓縮 JSON 欄的 SQL
 
-[JSON 分階段壓縮](CLI.md#sqlite-json-分階段壓縮)啟用後，`json_storage.COLUMNS` 的 11 欄（`ingestion_runs.metadata_json`、季報與月營收的 `data_json`、`events.details_json` 等）可能存成 BLOB。本文的 SQL 一律寫 `sl_json(<欄>)`，例如 `json_extract(sl_json(metadata_json), '$.market')`；階段 0 的一般 JSON 文字經 `sl_json` 原樣回傳，啟用前後同一句都能跑。`sl_json` 由 `app.json_storage.json_reader` 註冊，sqlite3 CLI 沒有這個函式（直接對 BLOB 套 JSON 函式會報 malformed JSON），所以用 backend image 的 Python 跑：
+[JSON 分階段壓縮](CLI.md#sqlite-json-分階段壓縮)啟用後，`json_storage.COLUMNS` 的 11 欄（`ingestion_runs.metadata_json`、季報與月營收的 `data_json`、`events.details_json` 等）可能存成 BLOB。本文的 SQL 一律寫 `sl_json(<欄>)`，例如 `json_extract(sl_json(metadata_json), '$.market')`；階段 0 的一般 JSON 文字經 `sl_json` 原樣回傳，啟用前後同一句都能跑。`sl_json` 由 `app.json_storage.json_reader` 註冊，sqlite3 CLI 沒有這個函式（直接對 BLOB 套 JSON 函式會報 malformed JSON），所以用下面的入口跑。
+
+### 讀研究 DB 的入口
+
+讀研究 DB 一律用 [`tools/research/read_db.py`](../../tools/research/read_db.py)（[#1865](https://github.com/YiCheng0608/stock-lab/issues/1865)），不自己寫連線：
 
 ```bash
-# 換值：IMG＝含 #1595 的 backend image；Q＝一或多句 SQL（各句以 ; 結尾，可含 -- 註解）
-Q="$(cat <SQL 檔>)"
-MSYS_NO_PATHCONV=1 docker run --rm -i --network none -v stock-lab-research:/data:ro -e Q="$Q" "$IMG" python -B - <<'PY'
-import os, sqlite3
-from app.json_storage import json_reader
-con = json_reader(sqlite3.connect("file:/data/stock.db?mode=ro", uri=True))
-con.execute("PRAGMA query_only=1")
-sql = ""
-for line in os.environ["Q"].splitlines(keepends=True):
-    sql += line
-    if sqlite3.complete_statement(sql):
-        for row in con.execute(sql):
-            print("|".join("" if v is None else str(v) for v in row))
-        print()
-        sql = ""
-PY
+# 換值：IMG＝含 #1865 的 backend image（較舊的 image 在 "$IMG" 前加 -v "$PWD/tools/research/read_db.py":/app/tools/research/read_db.py:ro）
+RO=(--rm -i --network none -v stock-lab-research:/data:ro)
+# SQL 檔：一或多句，各句以 ; 結尾，可含 -- 註解；欄位以 | 分隔，每句之後空一行
+MSYS_NO_PATHCONV=1 docker run "${RO[@]}" "$IMG" python -B tools/research/read_db.py --sql - < <SQL 檔>
+# Python 腳本：連線是全域變數 con，- 後面的參數在 sys.argv，結束碼照腳本的
+MSYS_NO_PATHCONV=1 docker run "${RO[@]}" "$IMG" python -B tools/research/read_db.py --py - <參數> < <腳本.py>
 ```
 
-- 研究 volume 以 `:ro` 掛、`mode=ro` 開，不和回補搶寫入；先 `docker ps` 確認沒有 `research-*` 在跑。DB 是 WAL 模式而旁邊沒有 `-shm` 時，`:ro` 掛載下 `mode=ro` 開不了（[#486](https://github.com/YiCheng0608/stock-lab/issues/486)），改成不加 `:ro`、保留 `mode=ro`。
-  - 會寫的程式正常結束、又是最後一個關閉的連線時，SQLite 會收掉 `-wal`、`-shm`，之後 `:ro` 就報 `unable to open database file`（JSON 轉換後也會遇到，#1736）。不加 `:ro`、以 `mode=ro` 讀過一次後，這兩個檔會留在旁邊（`-wal` 是 0 bytes），`:ro` 又能開。不要手動刪或建這兩個檔。
+- 研究 volume 以 `:ro` 掛，不和回補搶寫入；先 `docker ps` 確認沒有 `research-*` 在跑。連線已註冊 `sl_json`、設 `query_only`；DB 預設 `/data/stock.db`，別的路徑加 `--db`（寫在 `--py` 前面）。
+- 會寫的程式正常結束、又是最後一個關閉的連線時，SQLite 會收掉 `-wal`、`-shm`，之後在 `:ro` 掛載上直接以 `mode=ro` 開會報 `unable to open database file`。入口用 `copy_db.py` 的 `open_read_only`（[#486](https://github.com/YiCheng0608/stock-lab/issues/486)）：開不了、旁邊又什麼檔都沒有時，主檔就是完整的 DB，才以 `immutable=1` 讀。
+- 開不了而旁邊有 `-wal`、`-shm` 或 `-journal` 時不讀，exit 1，stderr 寫原因與下一步：確認沒有寫入者後，同一個命令拿掉 `:ro` 再跑（連線仍是唯讀）。不要手動刪或建這些檔，也不要自己加 `immutable=1`：會漏掉 `-wal` 裡的列，而且不報錯。
+- 以 `immutable=1` 讀的途中有程式開了 DB（旁邊多了檔，或主檔的修改時間、大小變了）也 exit 1，那次的輸出不能用，重跑。
+- 文件與工具再寫回「`:ro` 掛研究 volume、又自己以 `mode=ro`／`immutable=1` 開」由 CI 擋（[GUARDRAILS](../GUARDRAILS.md#規則與強制手段)）。
 - 改資料的 SQL（例如季營收的回退）也要用註冊了 `sl_json` 的連線跑（不加 `:ro`、不加 `mode=ro`，照研究庫單一寫入者規則）；`json_remove(sl_json(data_json), …)` 寫回的是一般 JSON 文字，讀取照樣正常，要再壓縮就照 CLI.md 逐表轉換。
 - 程式裡直接讀這 11 欄的 SQL 由 `backend/tests/test_json_sql_reads.py` 擋（[GUARDRAILS](../GUARDRAILS.md#規則與強制手段)）；文件裡的 SQL 不在掃描範圍，新寫的照本節。
 
@@ -500,7 +497,7 @@ docker run -d --name research-1365-management --network none "${R[@]}" "$IMG" \
 - **耗時**：副本實測每個交易日約 15～26 秒（2026-11-14，3 秒間隔；上市 3 個、上櫃 3 個請求，加上每批 1 個 MOPS 清單，2008 年以前每月多 1 個 `MI_5MINS_HIST`）：2012-04-25～05-08 九個交易日 152 秒、2004-02-11～02-20 八個交易日 153 秒、2014-11-24～12-05 十個交易日 258 秒。這些是短副本上的數字。[#715](https://github.com/YiCheng0608/stock-lab/issues/715) 之前，每個 collect 收尾都把 DB 裡全部的 Event 重新投影成新聞（每筆約 0.23 ms），所以每天會再多一段隨回補長度變長的時間：批 1 從 2024-09 的每天約 28 秒長到 2023-12 的 47 秒。修正後 collect 只投影自己寫入的 Event，收尾約 1 秒，不再隨歷史變長（同一天的重放，Event 2.3 萬／8.7 萬／17.5 萬筆時：改前 6.5／17.2／34.8 秒，改後 0.7／0.4／0.9 秒）。所以每個交易日約等於 collect 本身的 16～18 秒，加上約 1 秒的簿記。批 3～5 約 3,900 個平日，估計約 20 小時的請求時間，再加上每晚 21:00～23:30 的暫停。回補容器要用含 #715 修正的 image 才會變快。
 - **每月的啟動段**：從程序開始到這個月的 backfill run 建立。[#722](https://github.com/YiCheng0608/stock-lab/issues/722) 之前，每個月的 `backfill` 都跑一次 `init_db`，即使 DB 已經在 head，也會對整個 DB 跑兩次 `PRAGMA integrity_check`。這段跟著 DB 大小變長：批 1 從 2024-09 的 80 秒長到 2023-07 的 147 秒；DB 到 4.8 GB 時，容器在 `--memory 3g` 下快取裝不下整個 DB，變成 360～470 秒。修正後，DB 已經在 head 就跳過 `init_db`（`app.db.ensure_schema`，daily 從 #150 起也是同一條規則），啟動段約 1～2 秒，不隨歷史變長。在 4.8 GB 的副本上重放同一天兩次：改前 320、398 秒，改後 1.3、1.5 秒。所以每個月只剩各交易日的時間。DB 落後 head 時，第一個月照舊跑完整的 migration 與整庫檢查。回補不再每月檢查整庫，改由 `history_backfill.py` 在每批結束時自動跑一次 `PRAGMA integrity_check` 與 `foreign_key_check`；最後一個月失敗了也照跑。結果寫成 `history-backfill.jsonl` 的一列 `integrity`（各自的結果與秒數），不是 `ok` 或有外鍵違反就以 exit 3 結束。4.8 GB 的 DB 在 `--memory 3g` 下約 6～7 分鐘。#702 的驗收表引用這一列。
 - **`init-db` 只在研究 DB 落後 head 時跑**：研究 DB 已在 head（`alembic_version` 等於程式的最後一個 revision）時不跑，各節跑法裡的 `init-db` 那一行跳過。`init_db` 不管有沒有待跑的 revision，都對整庫跑兩次 `PRAGMA integrity_check`（[`backend/app/db.py`](../../backend/app/db.py) `ensure_schema` 的 docstring），研究 DB 約 2 小時（主檔 26 GB，[#1330 回報](https://github.com/YiCheng0608/stock-lab/issues/1330#issuecomment-7493421005)）。
-- **讀回時有 `-wal` 就用 `mode=ro`**：回補容器結束後，研究 DB 旁可能留著沒有 checkpoint 的 `-wal`。這時以 `immutable=1` 開會讀錯（`database disk image is malformed`，或漏掉 WAL 裡的列），改用 `mode=ro`（#1330 讀回時留著 6 MB 的 `-wal`，同一則回報）。
+- **讀回時有 `-wal` 就用 `mode=ro`**：回補容器結束後，研究 DB 旁可能留著沒有 checkpoint 的 `-wal`。這時以 `immutable=1` 開會讀錯（`database disk image is malformed`，或漏掉 WAL 裡的列），改用 `mode=ro`（#1330 讀回時留著 6 MB 的 `-wal`，同一則回報）。[讀研究 DB 的入口](#讀研究-db-的入口)照這條規則開。
 - **舊版面**：實測過的三段（2004-02、2007-04、2012-04～05、2014-11～12）找出三個舊版面，已處理（[各來源最早可得](../DATA_SOURCES.md#各來源最早可得)）：2009 年以前 `MI_INDEX` 沒有指數表、T86 較舊版面的外資欄（2012-05 實測，改版日未確認）、TPEx 法人 2014-12 起的 16 欄版面。版面在實測日之間的其他改版沒有逐一確認，例如 TPEx 法人改成 24 欄的那天：parser 認不得的版面，可能讓那天法人欄是空值而沒有 warning（T86），或記核心 warning 讓那天變 `partial`（TPEx），所以每一批讀回時都要查各欄非空的比例（回補執行單的驗收）。
   - `MI_INDEX` 價格指數表的加權指數列名，2019-04-29 是「加權股價指數」，已存 raw 的其他日子都是「發行量加權股價指數」。兩個名稱都接受，完全比對（`sources.TWSE_INDEX_NAMES`，[#764](https://github.com/YiCheng0608/stock-lab/issues/764)）。研究 volume 已存的 2019-04-01～2024-09-27 有價格指數表的 1,340 天裡，只有這一天是舊名稱。名稱不在清單裡時，那天會因為找不到 TAIEX 列而整天失敗，錯誤是 `did not contain one finite positive price-index TAIEX row`。這時要看 raw 的列名，再決定要不要加進清單。
 
@@ -625,7 +622,7 @@ MSYS_NO_PATHCONV=1 docker run --rm --network none -v stock-lab-research:/data "$
 3. **重建**：照[跑一批](#跑一批)的 `docker run -d … "${R[@]}" "$IMG"` 跑 `python -B -m worker.cli no-trade-days --start 2007-04-23 --end 2011-11-11`，輸出寫 `/data/logs/no-trade-819.json`。
    - 預期 `status: success`、`missing: 0`、`unmatched: 0`。
    - 輸出的 `rows` 是這段日期兩個交易所現有的列數總和，不是新增數。新增數看第 4 步。
-4. **讀回**：以唯讀連線（`mode=ro`）比對第 2 步存的修正前資料。volume 不加 `:ro`：`no-trade-days` 結束後 DB 是 WAL 模式、旁邊沒有 `-shm`，唯讀掛載時 `mode=ro` 開不了（[#486](https://github.com/YiCheng0608/stock-lab/issues/486)，副本演練實際遇到）。預期：
+4. **讀回**：以[讀研究 DB 的入口](#讀研究-db-的入口)比對第 2 步存的修正前資料。預期：
    - `no_trade_days` 新增 TPEx 14,121、TWSE 17，移除 0。
    - TPEx 新增的（標的、日期）和刪掉的完全相同。
    - 上櫃四價皆 0 的日線 0 根、部分價格為 0 的 0 根（不限日期）。
@@ -633,23 +630,23 @@ MSYS_NO_PATHCONV=1 docker run --rm --network none -v stock-lab-research:/data "$
    TWSE 的 17 列是 2479 和立（2007-05-02～05-04）與 2494 廣業科（2008-10-01～10-21）。這兩檔的 instrument 是回補後段才建立的，當初那幾天的 collect 寫無成交日時還沒有。這和 #819 無關，統籌接受。不符預期時 exit 1。
 
    ```bash
-   MSYS_NO_PATHCONV=1 docker run --rm -i --network none -v stock-lab-research:/data "$IMG" python -B - <<'PY'
-   import json, sqlite3, sys
+   MSYS_NO_PATHCONV=1 docker run --rm -i --network none -v stock-lab-research:/data:ro "$IMG" \
+     python -B tools/research/read_db.py --py - <<'PY'
+   import json, sys
    saved = json.load(open("/data/logs/no-trade-819-before.json"))
    NO_TRADE = """SELECT i.exchange, n.instrument_id, n.trading_date
      FROM no_trade_days n JOIN instruments i ON i.id = n.instrument_id
      WHERE n.trading_date BETWEEN '2007-04-23' AND '2011-11-11'"""
    BARS = """SELECT count(*) FROM market_bars b JOIN instruments i ON i.id = b.instrument_id
      WHERE i.exchange = 'TPEx' AND """
-   conn = sqlite3.connect("file:/data/stock.db?mode=ro", uri=True)
    before = {tuple(r) for r in saved["no_trade_keys"]}
-   after = set(conn.execute(NO_TRADE).fetchall())
+   after = set(con.execute(NO_TRADE).fetchall())
    added, removed = after - before, before - after
    added_by = {ex: sum(r[0] == ex for r in added) for ex in ("TPEx", "TWSE")}
    tpex_added = {(r[1], r[2]) for r in added if r[0] == "TPEx"}
    deleted = {tuple(r) for r in saved["deleted_keys"]}
-   zero = conn.execute(BARS + "b.open = 0 AND b.high = 0 AND b.low = 0 AND b.close = 0").fetchone()[0]
-   some = conn.execute(BARS + "(b.open = 0 OR b.high = 0 OR b.low = 0 OR b.close = 0)").fetchone()[0]
+   zero = con.execute(BARS + "b.open = 0 AND b.high = 0 AND b.low = 0 AND b.close = 0").fetchone()[0]
+   some = con.execute(BARS + "(b.open = 0 OR b.high = 0 OR b.low = 0 OR b.close = 0)").fetchone()[0]
    result = {
        "no_trade_before": saved["no_trade_before"],
        "no_trade_after": {ex: sum(r[0] == ex for r in after) for ex in ("TPEx", "TWSE")},
@@ -1078,8 +1075,10 @@ MSYS_NO_PATHCONV=1 docker run --rm "${R[@]}" "$IMG" python -B -m worker.cli init
 MSYS_NO_PATHCONV=1 docker run -d --name research-sbl-daytrade "${R[@]}" "$IMG" \
   sh -c 'python -B -m worker.cli sbl-daytrade backfill --start 2005-07-01 --end <研究 DB 日線的終點> > /data/logs/sbl-daytrade.json 2> /data/logs/sbl-daytrade.err'
 # 進度：每個 feed 與交易日一筆 manifest
-MSYS_NO_PATHCONV=1 docker run --rm --network none -v stock-lab-research:/data:ro "$IMG" \
-  python -c "import sqlite3; c=sqlite3.connect('file:/data/stock.db?mode=ro', uri=True); print(c.execute(\"select source, status, count(*), max(run_date) from ingestion_runs where run_type='sbl_daytrade_backfill_day' group by 1, 2\").fetchall())"
+MSYS_NO_PATHCONV=1 docker run --rm -i --network none -v stock-lab-research:/data:ro "$IMG" \
+  python -B tools/research/read_db.py --sql - <<'SQL'
+select source, status, count(*), max(run_date) from ingestion_runs where run_type='sbl_daytrade_backfill_day' group by 1, 2;
+SQL
 ```
 
 - **只在研究 DB**：`research-db.json` 不是研究標記就 `refused`、exit 2；起跑時持有維護模式（另一個批次持有時 exit 75）。
@@ -1468,7 +1467,12 @@ docker run --rm --network none "${R[@]}" "$IMG" python -B -m worker.cli init-db 
 docker run --rm --name research-1349-halts "${R[@]}" "$IMG" \
   python -B -m worker.cli trading-halts --start 2019-01-01 --end 2026-12-07 --reason par_value_change
 # 讀回：24 列，逐列對 #1346 AC-2 的表
-docker run --rm --network none "${R[@]}" "$IMG" python -B -c "import sqlite3; c = sqlite3.connect('file:/data/stock.db?mode=ro', uri=True); [print(*r) for r in c.execute('select h.exchange, i.symbol, h.halt_start, h.resume_date, h.last_trade_date, h.reason_detail, h.source from trading_halts h join instruments i on i.id = h.instrument_id where h.reason = ? order by h.resume_date, h.exchange', ('par_value_change',))]"
+docker run --rm -i --network none -v stock-lab-research:/data:ro "$IMG" \
+  python -B tools/research/read_db.py --sql - <<'SQL'
+select h.exchange, i.symbol, h.halt_start, h.resume_date, h.last_trade_date, h.reason_detail, h.source
+from trading_halts h join instruments i on i.id = h.instrument_id
+where h.reason = 'par_value_change' order by h.resume_date, h.exchange;
+SQL
 ```
 
 回補之後跑一次 `round37_research` 第 3 版的 `--coverage-only`（[策略證據](../spec/evidence.md#第-2-步的工具) round37 段的跑法）。
@@ -1616,8 +1620,10 @@ docker run --rm --network none "${R[@]}" "$IMG" python -B -m worker.cli init-db 
 docker run -d --name research-1328-lending "${R[@]}" "$IMG" \
   sh -c 'python -B -m worker.cli securities-lending trades-backfill > /data/logs/securities-lending.json 2> /data/logs/securities-lending.err; echo $? > /data/logs/securities-lending.exit'
 # 進度：每個來源與月份一筆 manifest
-docker run --rm --network none -v stock-lab-research:/data:ro "$IMG" \
-  python -c "import sqlite3; c=sqlite3.connect('file:/data/stock.db?mode=ro', uri=True); print(c.execute(\"select source, status, count(*), max(run_date) from ingestion_runs where run_type='securities_lending_month' group by 1, 2\").fetchall())"
+docker run --rm -i --network none -v stock-lab-research:/data:ro "$IMG" \
+  python -B tools/research/read_db.py --sql - <<'SQL'
+select source, status, count(*), max(run_date) from ingestion_runs where run_type='securities_lending_month' group by 1, 2;
+SQL
 # 有失敗（exit 2）時：同一個命令再跑一次，只重問失敗與沒跑到的月份
 ```
 
@@ -1707,8 +1713,10 @@ docker run --rm --network none "${R[@]}" "$IMG" python -B -m worker.cli init-db 
 docker run -d --name research-1333-taifex "${R[@]}" "$IMG" \
   sh -c 'python -B -m worker.cli taifex-daily backfill > /data/logs/taifex-daily.json 2> /data/logs/taifex-daily.err; echo $? > /data/logs/taifex-daily.exit'
 # 進度：每個來源與單位一筆 manifest
-docker run --rm --network none -v stock-lab-research:/data:ro "$IMG" \
-  python -c "import sqlite3; c=sqlite3.connect('file:/data/stock.db?mode=ro', uri=True); print(c.execute(\"select source, status, count(*) from ingestion_runs where run_type='taifex_daily_unit' group by 1, 2\").fetchall())"
+docker run --rm -i --network none -v stock-lab-research:/data:ro "$IMG" \
+  python -B tools/research/read_db.py --sql - <<'SQL'
+select source, status, count(*) from ingestion_runs where run_type='taifex_daily_unit' group by 1, 2;
+SQL
 # 有失敗（exit 2）時：同一個命令再跑一次，只重問失敗與沒跑到的單位
 ```
 
@@ -2138,7 +2146,7 @@ docker run -d --name research-1134-tpex50 "${R[@]}" "$IMG" \
 
 **實測**（2026-12-03，[AC 讀回](https://github.com/YiCheng0608/stock-lab/issues/1134#issuecomment-7370599994)；image `v1.2.92`，研究 DB 日線截止日 2026-11-13）：
 
-- **`init-db`**：0052 → 0054，1 小時 51 分。之後 DB 是 WAL、旁邊沒有 `-shm`，讀回時 volume 不加 `:ro`、連線用 `mode=ro`（同[上櫃舊版 0.00 價格的修正](#上櫃舊版-000-價格的修正819)第 4 步）。
+- **`init-db`**：0052 → 0054，1 小時 51 分。之後 DB 是 WAL、旁邊沒有 `-shm`，當時讀回時 volume 不加 `:ro`、連線用 `mode=ro`；現在用[讀研究 DB 的入口](#讀研究-db-的入口)。
 - **回補**：`--start 2010-04-30 --end 2026-11-13`，`sessions` 4,055、`requested` 4,055、`success` 4,053、`failed` 2（上一條）、`inserted` 202,650、`not_50` 0、`unmatched` 159；3 時 57 分（約 3.5 秒／日，白天跑完，沒有等待）。`--reapply` 0 個請求、73 秒，`unchanged` 202,650；一般模式重跑 `requested 2`、11 秒。
 - **大小**：`stock.db` 增加 42,311,680 bytes（約 40 MiB）；raw 4,055 個回應（每個約 1.4 KB）各帶一個 `.meta.json`。
 - **核對**：2010-04-30、2013-06-28、2018-06-29、2021-04-16、2021-04-19 和 #1130 存的官方回應逐列比，0 差異；`PRAGMA integrity_check` ok、`foreign_key_check` 0 列（整庫檢查約 50 分鐘）。
@@ -3180,7 +3188,7 @@ tail -n 3 /data/logs/research-slim.err   # 在 docker exec 或另一個掛同一
    - 不在台北 21:30～23:30 與偶數整點前後 10 分鐘起跑；跑的期間不 build image、不部署。
 
    ```bash
-   # 換值：IMG＝含 #1442 的 backend image
+   # 換值：IMG＝含 #1865 的 backend image（第 2、4 步用讀研究 DB 的入口）
    R=(--rm --network none -v stock-lab-research:/data "$IMG")
    MSYS_NO_PATHCONV=1 docker run "${R[@]}" python -B -m worker.cli maintenance on --reason "#1442 VACUUM INTO" --data-dir /data
    MSYS_NO_PATHCONV=1 docker run "${R[@]}" df -h /data
@@ -3189,16 +3197,16 @@ tail -n 3 /data/logs/research-slim.err   # 在 docker exec 或另一個掛同一
 2. **換檔前記數**：每張表的列數、`alembic_version`、大小，寫到 `/data/logs/vacuum-before.json`（約 10 分鐘，整表 `count(*)`）。
 
    ```bash
-   MSYS_NO_PATHCONV=1 docker run "${R[@]}" python -B -c '
-   import json, sqlite3
-   c = sqlite3.connect("file:/data/stock.db?mode=ro", uri=True)
-   tables = [r[0] for r in c.execute("select name from sqlite_master where type = ? order by name", ("table",))]
-   page = {k: c.execute(f"pragma {k}").fetchone()[0] for k in ("page_size", "page_count", "freelist_count")}
-   out = {"alembic_version": [r[0] for r in c.execute("select version_num from alembic_version")],
+   MSYS_NO_PATHCONV=1 docker run -i "${R[@]}" python -B tools/research/read_db.py --py - <<'PY'
+   import json
+   tables = [r[0] for r in con.execute("select name from sqlite_master where type = ? order by name", ("table",))]
+   page = {k: con.execute(f"pragma {k}").fetchone()[0] for k in ("page_size", "page_count", "freelist_count")}
+   out = {"alembic_version": [r[0] for r in con.execute("select version_num from alembic_version")],
           "pages": page, "estimate_bytes": (page["page_count"] - page["freelist_count"]) * page["page_size"],
-          "rows": {t: c.execute(f"select count(*) from \"{t}\"").fetchone()[0] for t in tables}}
+          "rows": {t: con.execute(f"select count(*) from \"{t}\"").fetchone()[0] for t in tables}}
    json.dump(out, open("/data/logs/vacuum-before.json", "w"), indent=1)
-   print(json.dumps({k: out[k] for k in ("alembic_version", "pages", "estimate_bytes")}))'
+   print(json.dumps({k: out[k] for k in ("alembic_version", "pages", "estimate_bytes")}))
+   PY
    ```
 
 3. **寫新檔**：`VACUUM INTO` 到研究 volume 的 `/data/stock.vacuum.db`（新檔已存在時 SQLite 拒絕，不覆寫）。用 `docker run -d`，日誌寫 `/data/logs/`。
@@ -3218,15 +3226,15 @@ tail -n 3 /data/logs/research-slim.err   # 在 docker exec 或另一個掛同一
    - 每張表的列數和 `vacuum-before.json` 相同（原始資料表、`ingestion_runs`、`news_items` 也在裡面），`freelist_count` 是 0。
 
    ```bash
-   MSYS_NO_PATHCONV=1 docker run "${R[@]}" python -B -c '
-   import json, sqlite3
+   MSYS_NO_PATHCONV=1 docker run -i "${R[@]}" python -B tools/research/read_db.py --db /data/stock.vacuum.db --py - <<'PY'
+   import json
    before = json.load(open("/data/logs/vacuum-before.json"))
-   c = sqlite3.connect("file:/data/stock.vacuum.db?mode=ro", uri=True)
-   rows = {t: c.execute(f"select count(*) from \"{t}\"").fetchone()[0] for t in before["rows"]}
-   print(json.dumps({"quick_check": c.execute("pragma quick_check").fetchone()[0],
-     "alembic_same": [r[0] for r in c.execute("select version_num from alembic_version")] == before["alembic_version"],
+   rows = {t: con.execute(f"select count(*) from \"{t}\"").fetchone()[0] for t in before["rows"]}
+   print(json.dumps({"quick_check": con.execute("pragma quick_check").fetchone()[0],
+     "alembic_same": [r[0] for r in con.execute("select version_num from alembic_version")] == before["alembic_version"],
      "rows_differ": {t: (before["rows"][t], n) for t, n in rows.items() if n != before["rows"][t]},
-     "freelist_count": c.execute("pragma freelist_count").fetchone()[0]}))'
+     "freelist_count": con.execute("pragma freelist_count").fetchone()[0]}))
+   PY
    ```
 
 5. **換檔**：舊檔改名留著，新檔改成 `stock.db`。改名前確認沒有 `stock.db-wal`（有就是還有連線沒關，先停）。

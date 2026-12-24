@@ -33,6 +33,7 @@ from stock_lab_checks import (
     LINT_COMMANDS,
     RUNTIME_PATHS,
     WINDOWS_SCRIPT,
+    research_read_errors,
     windows_runtime_errors,
 )
 
@@ -1209,6 +1210,69 @@ class WindowsRuntime(unittest.TestCase):
         for script in scripts:
             name = f"tools/ops/{script}"
             self.assertTrue(any(path_matches(name, p) for p in RUNTIME_PATHS), name)
+
+
+class ResearchRead(unittest.TestCase):
+    """The research DB on a :ro mount is read with tools/research/read_db.py (#1865)."""
+
+    MOUNT = 'docker run --rm -v stock-lab-research:/data:ro "$IMG" \\\n'
+    OLD = "  python -c \"c=sqlite3.connect('file:/data/stock.db?mode=ro', uri=True)\"\n"
+    NEW = "  python -B tools/research/read_db.py --sql - < q.sql\n"
+
+    def check(self, files: dict[str, str]) -> list[str]:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        for name, text in files.items():
+            (root / name).parent.mkdir(parents=True, exist_ok=True)
+            (root / name).write_text(text, encoding="utf-8")
+        return research_read_errors(sorted(files), root)
+
+    @staticmethod
+    def block(text: str) -> str:
+        return f"# X\n\n```bash\n{text}```\n"
+
+    def test_the_working_tree_reads_it_through_the_entry(self):
+        self.assertEqual(research_read_errors(), [])
+
+    def test_the_old_example_fails_and_names_line_and_entry(self):
+        errors = self.check({"docs/ops/R.md": self.block(self.MOUNT + self.OLD)})
+        self.assertEqual(len(errors), 1, errors)
+        self.assertTrue(errors[0].startswith("docs/ops/R.md:5: "), errors)
+        self.assertIn("tools/research/read_db.py", errors[0])
+
+    def test_each_way_to_write_it_fails(self):
+        immutable = self.OLD.replace("mode=ro", "immutable=1")
+        array = 'R=(-v stock-lab-research:/data:ro)\ndocker run "${R[@]}" "$IMG" \\\n'
+        long = "docker run --mount src=stock-lab-research,dst=/data,readonly x \\\n"
+        indented = (
+            "1. x\n\n   ```bash\n   " + self.MOUNT + "   " + self.OLD + "   ```\n"
+        )
+        files = {
+            "docs/a.md": self.block(self.MOUNT + immutable),
+            "docs/b.md": self.block(array + self.OLD),
+            "docs/c.md": self.block(long + self.OLD),
+            "docs/d.md": indented,
+            ".claude/skills/x/SKILL.md": self.block(self.MOUNT + self.OLD),
+            "tools/research/x.sh": self.MOUNT + self.OLD,
+        }
+        self.assertEqual(
+            [error.split(":")[0] for error in self.check(files)], sorted(files)
+        )
+
+    def test_the_entry_other_volumes_prose_and_the_record_pass(self):
+        bad = self.block(self.MOUNT + self.OLD)
+        files = {
+            "docs/a.md": self.block(self.MOUNT + self.NEW),
+            "docs/b.md": bad.replace("stock-lab-research", "stock-lab_stock-data"),
+            "docs/c.md": bad.replace("/data:ro", "/data"),
+            # The mount and the connection in two blocks are two commands.
+            "docs/d.md": self.block(self.MOUNT + self.NEW) + self.block(self.OLD),
+            "docs/e.md": "`stock-lab-research:/data:ro` with `?mode=ro` failed.\n",
+            "docs/spec/evidence.md": bad,
+            "tools/ci/test_x.py": self.MOUNT + self.OLD,
+        }
+        self.assertEqual(self.check(files), [])
 
 
 class CheckoutTime(unittest.TestCase):
