@@ -30,9 +30,11 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import re
 import subprocess
 import sys
+import traceback
 from datetime import datetime, timedelta, timezone
 from functools import lru_cache
 from pathlib import Path
@@ -58,7 +60,7 @@ RESEARCH_LIMIT = 2  # open research-loop Issues at most (SKILL.md 1.)
 HYPOTHESIS, CANDIDATE, DATA, ROW = "假設", "不登記的候選", "資料", "清單的列"
 FIELDS = (
     "id kind round mechanism data params issues state segments reopen no_reopen hours "
-    "conclusion date source"
+    "conclusion date papers source"
 ).split()
 TOPIC_KINDS = (HYPOTHESIS, DATA, "工具", "診斷")
 SEGMENTS = {"探索段": "exploration", "驗證段": "validation"}
@@ -77,6 +79,12 @@ _PAPER = re.compile(r"\b([A-Z][a-zà-ÿ]+)\b[^()\d。；]{0,80}?[ (（]((?:19|20
 _DECISION = re.compile(
     r"https://github\.com/YiCheng0608/stock-lab/(?:issues|pull)/\d+#issuecomment-\d+"
 )
+_REFERENCE = re.compile(
+    r"(?:https://github\.com/YiCheng0608/stock-lab/(?:issues|pull)/|#)(\d+)(?:#[\w-]+)?"
+)
+_CHINESE = "[一二三四五六七八九十]+"
+# 「**考慮過、不登記的**」, the list some rounds keep their refused topics in.
+_CONSIDERED = re.compile(r"(?:\*\*|#+ )[^*]*考慮過[^*]*不登記")
 _DIGITS = {c: i for i, c in enumerate("零一二三四五六七八九")}
 
 
@@ -110,7 +118,8 @@ def papers(text: str) -> set[str]:
 
 def entry(**known) -> dict:
     return {name: known.get(name) for name in FIELDS} | {
-        "issues": sorted(set(known.get("issues") or []))
+        "issues": sorted(set(known.get("issues") or [])),
+        "papers": sorted(set(known.get("papers") or [])),
     }
 
 
@@ -121,7 +130,7 @@ def rounds(text: str) -> list[tuple[int, str, list[str]]]:
     """(round, heading, lines) of every 「### 第N輪：…」 section."""
     found, lines = [], None
     for line in text.splitlines():
-        head = re.match(r"### 第([一二三四五六七八九十]+)輪：(.*)", line)
+        head = re.match(rf"### 第({_CHINESE})輪：(.*)", line)
         if head:
             lines = []
             found.append((number(head[1]), head[2].strip(), lines))
@@ -189,14 +198,30 @@ def registered(round_: int, lines: list[str]) -> dict[str, dict]:
 
 
 def refused(lines: list[str]) -> list[tuple[str, str, str]]:
-    """(code, mechanism, reason) of the 「XX 不登記」 items of a round."""
-    found = []
+    """(code, mechanism, reason) of the refused topics of a round: the 「XX 不登記」 items,
+    where XX is a code or one letter, and the list 「考慮過、不登記的」, whose items without
+    a code are 「考慮過 N」."""
+    found, listed, nth = [], False, 0
     for at, line in enumerate(lines):
         text = plain(line)
-        item = re.match(rf"- ({_CODE}) 不登記(（.*)", text)
+        if _CONSIDERED.match(line):
+            listed, nth = True, 0
+            continue
+        if listed and not line.startswith(("- ", "  ")) and (nth or line.strip()):
+            listed = False  # a blank line or a new paragraph ends the list
+        item = re.match(rf"- ({_CODE}|[A-Z]) 不登記(（.*)", text)
         asked = "提問裡的" in text and "不登記" in text and line.startswith("- ")
         if item:
             pairs = [(item[1], *_bracket(item[2]))]
+        elif listed and line.startswith("- "):
+            nth += 1
+            if re.match(r"- 第 [\d、]+ 個：", text):
+                continue  # 「第 4、5 個：寫不出…不湊數」 is no topic
+            coded = re.match(rf"- ({_CODE})(（.*)", text)
+            if coded:
+                pairs = [(coded[1], *_bracket(coded[2]))]
+            else:
+                pairs = [(f"考慮過 {nth}", *_colon(text[2:]))]
         elif asked:
             tail = text.split("不登記", 1)
             pairs = [
@@ -216,6 +241,30 @@ def refused(lines: list[str]) -> list[tuple[str, str, str]]:
     return found
 
 
+def unread(lines: list[str]) -> list[str]:
+    """The lines of a round that refuse a topic in a form refused() does not read."""
+    found = []
+    for at, line in enumerate(lines):
+        if _CONSIDERED.match(line):
+            below = next((x for x in lines[at + 1 :] if x.strip()), "")
+            if not below.startswith("- "):
+                found.append(line)
+        elif re.match(r"- (?:\*\*)?[^*（：，。]{1,30}不登記(?:\*\*|（|：|$)", line):
+            if not refused([line]):
+                found.append(line)
+    return found
+
+
+def _colon(text: str) -> tuple[str, str]:
+    """「what（a：b）：why」 as ("what（a：b）", "why")."""
+    depth = 0
+    for at, char in enumerate(text):
+        depth += (char == "（") - (char == "）")
+        if char == "：" and depth == 0:
+            return text[:at], text[at + 1 :]
+    return text, ""
+
+
 def _bracket(text: str) -> tuple[str, str]:
     """「（a（b）c）rest」 as ("a（b）c", "rest")."""
     depth = 0
@@ -224,6 +273,48 @@ def _bracket(text: str) -> tuple[str, str]:
         if depth == 0:
             return text[1:at], text[at + 1 :]
     return text[1:], ""
+
+
+def cited_by(lines: list[str], codes: list[str]) -> dict[str, set[str]]:
+    """The papers a round cites for each hypothesis it registers. A line is about the codes
+    it names, else those of the line it is under, else all of the round's. What the round
+    refused, or lists as considered before, is not about them."""
+    found: dict[str, set[str]] = {code: set() for code in codes}
+    above: list[tuple[int, set[str]]] = []
+    heading: set[str] = set()
+    skip = None
+    listed = False
+    for line in lines:
+        text = plain(line)
+        if not text:
+            listed = False
+            continue
+        depth = len(line) - len(line.lstrip())
+        bullet = line.lstrip().startswith("- ")
+        named = {c for c in codes if re.search(rf"\b{c}\b", text)}
+        if depth == 0 and not bullet:
+            above, skip, listed = [], None, bool(_CONSIDERED.match(line))
+            if not line.startswith("|"):
+                heading = named
+        if listed or (skip is not None and depth > skip):
+            continue
+        skip = None
+        if bullet:
+            above = [a for a in above if a[0] < depth]
+            if _NOT_OURS.search(text.lstrip("- ")[:60]):
+                skip = depth
+                continue
+        under = next((names for _, names in reversed(above) if names), None)
+        for code in named or under or heading or codes:
+            found[code] |= papers(text)
+        if bullet:
+            above.append((depth, named))
+    return found
+
+
+_NOT_OURS = re.compile(
+    rf"^(?:{_CODE}|[A-Z]) 不登記|提問裡的|(?:前幾輪|提問時|另外).*(?:考慮過|沒排|沒列)"
+)
 
 
 def round_issue(body: str) -> list[int]:
@@ -242,6 +333,7 @@ def evidence_entries(text: str) -> list[dict]:
         body = "\n".join(lines)
         where = f"{EVIDENCE} 第 {round_} 輪"
         known, asked = registered(round_, lines), round_issue(body)
+        cited = cited_by(lines, list(known))
         for code, item in known.items():
             stop = re.search(rf"\*\*{code} 沒過就到此為止\*\*：([^\n]*)", body)
             state = dict(states.get((code, round_), {"state": "已登記，還沒有結果"}))
@@ -254,20 +346,25 @@ def evidence_entries(text: str) -> list[dict]:
                     **item,
                     **state,
                     no_reopen=stop and cut(f"沒過就到此為止：{plain(stop[1])}"),
+                    papers=cited[code],
                     source=where,
                 )
             )
         for code, what, reason in refused(lines):
-            taken = code in known
+            if not re.fullmatch(_CODE, code):
+                code = f"第 {round_} 輪{'' if code.startswith('考') else ' '}{code}"
+            elif code in known:
+                code = f"{code}（第 {round_} 輪提問）"
             found.append(
                 entry(
-                    id=f"{code}（第 {round_} 輪提問）" if taken else code,
+                    id=code,
                     kind=CANDIDATE,
                     round=round_,
                     mechanism=what,
                     state="不登記",
                     issues=asked,
                     conclusion=cut(reason),
+                    papers=papers(f"{what} ; {reason}"),
                     source=where,
                 )
             )
@@ -295,11 +392,15 @@ def data_entries(text: str) -> list[dict]:
         if lead:
             issue, head = int(lead[1]), None
         name = why = None
+        if not line.startswith("|"):
+            head = None  # the next table has its own header
         if line.startswith("| ") and issue:
             row = cells(line)
             if head is None:
                 head = row
-            elif not row[0].startswith("---"):
+            elif row[0].startswith("---") or not re.match("為什麼.*不收", head[-1]):
+                continue  # a table of something else, such as the hours data arrive
+            else:
                 name, why = row[0], row[-1]
         elif line.startswith("- **") and issue and "沒有免費" in state:
             bold = re.match(r"- \*\*(.*?)\*\*(.*)", line)
@@ -314,6 +415,7 @@ def data_entries(text: str) -> list[dict]:
                     issues=[issue],
                     state=state,
                     conclusion=cut(why),
+                    papers=papers(line),
                     source=f"{SOURCES}「{state}」",
                 )
             )
@@ -327,9 +429,15 @@ def list_rows(body: str) -> list[dict]:
     """The candidate table of #1314."""
     found = []
     for line in body.splitlines():
-        row = cells(line) if re.match(r"\| \d+ \|", line) else []
-        if len(row) != 5:
+        numbered = re.match(r"\s*\|\s*(\d+)\s*\|", line)
+        if not numbered:
             continue
+        row = cells(line.strip())
+        if len(row) != 5:
+            raise SourceError(
+                f"#{LIST_ISSUE} 第 {numbered[1]} 項有 {len(row)} 欄，要 5 欄"
+                "（欄內的 | 要寫成 \\|）"
+            )
         no, item, type_, basis, state = row
         lead = re.split(r"[：（]", state, maxsplit=1)
         found.append(
@@ -374,6 +482,9 @@ def row_entries(snapshot: dict) -> list[dict]:
                 state=row["state"],
                 hours=round(sum(spent), 1) if spent else None,
                 conclusion=row["conclusion"],
+                papers=papers(
+                    " ; ".join([row["item"], row["basis"], row["conclusion"] or ""])
+                ),
                 date=_taipei(max(closed)).date().isoformat() if closed else None,
                 source=f"#{LIST_ISSUE} 第 {row['row']} 項",
             )
@@ -406,10 +517,12 @@ def build(root: Path = ROOT) -> list[dict]:
     states = statuses(evidence)
     for note in notes["entries"]:
         known = {**states.get((note["id"], note.get("round")), {}), **note}
+        known["papers"] = papers(note["mechanism"])
         found.append(entry(**known))
     found += data_entries(sources)
     for item in found:
         item["mechanism"] = notes["mechanism"].get(item["id"], item["mechanism"])
+        item["papers"] = sorted({*item["papers"], *papers(item["mechanism"])})
     _follow(found, lexicon)
     rows = row_entries(snapshot)
     problems = []
@@ -465,14 +578,34 @@ def build(root: Path = ROOT) -> list[dict]:
 
 
 def _follow(found: list[dict], lexicon: dict) -> None:
-    """「同 BG2，只取…」 says its mechanism by another code: add that one's words."""
+    """A refused topic that says its mechanism by another one's: 「同 BG2，只取…」 names it;
+    「B 不登記（分母用市值）」 and 「不設門檻」 are variants of what their round is about. Add
+    that one's words."""
     said = {e["id"]: e["mechanism"] for e in found if e["kind"] != DATA}
     for e in found:
-        if e["kind"] == CANDIDATE and not concepts(e["mechanism"], lexicon):
-            for code in re.findall(_CODE, e["mechanism"]):
-                if concepts(said.get(code), lexicon):
-                    e["mechanism"] += f"（{code}：{cut(said[code], 120)}）"
-                    break
+        if e["kind"] != CANDIDATE:
+            continue
+        lettered = re.fullmatch(r"第 \d+ 輪 [A-Z]", e["id"])
+        if concepts(e["mechanism"], lexicon) and not lettered:
+            continue
+        own = [
+            o["id"]
+            for o in found
+            if o["round"] == e["round"]
+            and (o["kind"] == HYPOTHESIS or re.fullmatch(r"第 \d+ 輪（.*）", o["id"]))
+        ]
+        of_round = own if len(own) == 1 else []
+        named = re.findall(_CODE, e["mechanism"])
+        if e["id"].startswith("第"):
+            named += of_round + re.findall(_CODE, e["conclusion"] or "")
+        elif not named:
+            named = of_round
+        if lettered:
+            named = of_round + named
+        for code in named:
+            if code != e["id"] and concepts(said.get(code), lexicon):
+                e["mechanism"] += f"（{code}：{cut(said[code], 120)}）"
+                break
 
 
 def _missing(evidence: str, sources: str, found: list[dict], states: dict) -> list[str]:
@@ -491,6 +624,10 @@ def _missing(evidence: str, sources: str, found: list[dict], states: dict) -> li
             problems.append(
                 f"第 {round_} 輪沒有一筆讀得出來：把沒有登記的題目補進 {NOTES}"
             )
+        problems += [
+            f"第 {round_} 輪有讀不出來的不登記，refused() 要補讀：{cut(x, 60)}"
+            for x in unread(lines)
+        ]
         if any("**重開的條件**" in x for x in lines) and round_ not in written:
             problems.append(f"第 {round_} 輪寫了重開的條件，{NOTES} 沒有")
     for item in data_entries(sources):
@@ -602,7 +739,7 @@ def matches(topic: dict, entries: list[dict], lexicon: dict) -> list[dict]:
     for e in entries:
         same = wide & has[id(e)]
         rare = {c for c in same if spread[c] <= RARE}
-        paper = cited & papers(f"{e['mechanism']} {e['conclusion']}")
+        paper = cited & set(e["papers"])
         if core and core <= has[id(e)]:
             # A tool or a diagnosis registers nothing: at most 疑似 with a hypothesis.
             verdict = REPEAT if e["kind"] == ROW or not tool else SUSPECT
@@ -634,7 +771,10 @@ def continued(claim: dict, topic: dict, entries: list[dict], lexicon: dict):
     e = next((e for e in entries if e["id"] == id_ and e["kind"] == HYPOTHESIS), None)
     if e is None or segment not in SEGMENTS:
         return False, f"索引沒有假設 {id_}，或段不是「探索段」「驗證段」"
-    if not concepts(topic["mechanism"], lexicon) <= concepts(e["mechanism"], lexicon):
+    core = concepts(topic["mechanism"], lexicon)
+    if not core:
+        return False, f"讀不出新題的機制，不能確定是 {id_} 的下一段"
+    if not core <= concepts(e["mechanism"], lexicon):
         return False, f"機制和 {id_} 的登記不一樣，不是它的下一段"
     ran = e["segments"] or {}
     first = ran.get("exploration")
@@ -662,26 +802,39 @@ def decided(topic: dict) -> str | None:
 def reopened(claim: dict, e: dict) -> tuple[bool, str]:
     """(allowed, why) of a claim that a condition of the entry holds now."""
     if not e["reopen"]:
-        return False, "原單沒有寫重開條件；要開，附統籌 `決定：` 的留言連結（decision）"
+        return (
+            False,
+            "索引沒有記重開條件，請看原單；要開，附統籌 `決定：` 的留言連結（decision）",
+        )
     wanted = next((c for c in e["reopen"] if c["n"] == claim.get("n")), None)
     if wanted is None:
         return False, f"沒有第 {claim.get('n')} 項重開條件"
     text = f"第 {wanted['n']} 項「{wanted['text']}」"
     for name, least in (wanted.get("at_least") or {}).items():
         value = (claim.get("measured") or {}).get(name)
-        if not isinstance(value, (int, float)) or isinstance(value, bool):
+        if not _finite(value):
             return False, f"{text}：沒有給 {name} 的數字，要 ≥ {least}"
         if value < least:
             return False, f"{text}：{name} 要 ≥ {least}，你給 {value}"
     proof = claim.get("evidence") or ""
-    ref = re.search(r"(?:issues|pull)/(\d+)|^#(\d+)", proof)
+    ref = _REFERENCE.fullmatch(proof.strip())
     if not ref:
-        return False, f"{text}：沒有附憑據（Issue、PR 或留言連結）"
+        return False, f"{text}：沒有附憑據（本 repo 的 Issue、PR 或留言連結，只寫一個）"
+    if int(ref[1]) in e["issues"]:
+        return False, f"{text}：#{ref[1]} 是原單自己，不是新的憑據"
     for old in wanted.get("checked") or []:
-        if int(ref[1] or ref[2]) in old["evidence"]:
+        if int(ref[1]) in old["evidence"]:
             return False, f"{text}：這個憑據 #{old['by']} 檢查過，{old['result']}"
     given = "、".join(f"{k}＝{v}" for k, v in (claim.get("measured") or {}).items())
     return True, f"{text}，憑 {proof}" + (f"（{given}）" if given else "")
+
+
+def _finite(value) -> bool:
+    return (
+        isinstance(value, (int, float))
+        and not isinstance(value, bool)
+        and math.isfinite(value)
+    )
 
 
 def mentions(keywords: list[str], root: Path = ROOT) -> list[str]:
@@ -697,20 +850,85 @@ def mentions(keywords: list[str], root: Path = ROOT) -> list[str]:
     return found
 
 
+def _text(value) -> bool:
+    return isinstance(value, str) and bool(value.strip())
+
+
+def _words(value) -> bool:
+    return isinstance(value, list) and all(_text(x) for x in value)
+
+
+def _whole(value) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _items(value, **fields) -> bool:
+    return isinstance(value, list) and all(_item(x, **fields) for x in value)
+
+
+def _item(value, **fields) -> bool:
+    """An object with these fields and no other; evidence and measured may be absent."""
+    return (
+        isinstance(value, dict)
+        and set(value) <= set(fields)
+        and all(
+            good(value[k]) if k in value else k in ("evidence", "measured")
+            for k, good in fields.items()
+        )
+    )
+
+
+_NEEDED = {
+    "title": (_text, "字串"),
+    "kind": (lambda v: v in TOPIC_KINDS, f"「{'」「'.join(TOPIC_KINDS)}」其中一個"),
+    "mechanism": (_text, "字串"),
+    "data": (_text, "字串"),
+    "keywords": (
+        lambda v: _words(v) and len({w for w in v if len(w) > 1}) >= 2,
+        "字串的清單，至少 2 個（中文、英文或文獻的名稱），每個至少 2 個字",
+    ),
+}
+_OPTIONAL = {
+    "params": (lambda v: isinstance(v, str), "字串"),
+    "literature": (_words, '字串的清單，例如 ["Huang (2015)"]'),
+    "row": (_whole, "整數"),
+    "continues": (
+        lambda v: _item(v, id=_text, segment=_text),
+        '{"id", "segment"}',
+    ),
+    "reopen": (
+        lambda v: _items(
+            v,
+            id=_text,
+            n=_whole,
+            evidence=lambda x: isinstance(x, str),
+            measured=lambda x: isinstance(x, dict),
+        ),
+        '[{"id", "n", "evidence", "measured"}]，n 是整數',
+    ),
+    "not_same": (
+        lambda v: _items(v, id=_text, why=lambda x: isinstance(x, str)),
+        '[{"id", "why"}]',
+    ),
+    "decision": (lambda v: isinstance(v, str), "字串"),
+}
+
+
 def unjudged(topic) -> list[str]:
+    """What keeps a topic from being judged: a field missing, of the wrong type, or with a
+    name nobody reads (a misspelt one would be ignored in silence)."""
     if not isinstance(topic, dict):
         return ["不是 JSON 物件"]
-    missing = [
-        f"缺 {name}"
-        for name in ("title", "mechanism", "data")
-        if not isinstance(topic.get(name), str) or not topic[name].strip()
-    ]
-    if topic.get("kind") not in TOPIC_KINDS:
-        missing.append(f"kind 要是「{'」「'.join(TOPIC_KINDS)}」其中一個")
-    words = topic.get("keywords")
-    if not isinstance(words, list) or len({w for w in words if len(str(w)) > 1}) < 2:
-        missing.append("keywords 至少 2 個（中文、英文或文獻的名稱），每個至少 2 個字")
-    return missing
+    wrong = [f"缺 {name}" for name in _NEEDED if name not in topic]
+    for name, value in topic.items():
+        good, what = (_NEEDED | _OPTIONAL).get(name, (None, ""))
+        if good is None:
+            wrong.append(f"沒有 {name} 這一欄")
+        elif value is None and name in _OPTIONAL:
+            continue
+        elif not good(value):
+            wrong.append(f"{name} 要是{what}")
+    return wrong
 
 
 def judge(topic, entries: list[dict], lexicon: dict, found_in) -> tuple[int, list[str]]:
@@ -725,6 +943,11 @@ def judge(topic, entries: list[dict], lexicon: dict, found_in) -> tuple[int, lis
         lines = [f"不是可以接著跑的下一段：{why}"]
     else:
         lines = []
+    lines += [
+        f"讀不出作者與年，沒有拿來比：{x}（寫成「Huang (2015)」）"
+        for x in topic.get("literature") or []
+        if not papers(x)
+    ]
     decision = decided(topic)
     if topic.get("decision") and not decision:
         lines.append("decision 不是本 repo 的留言連結（…#issuecomment-<id>），不採")
@@ -748,7 +971,7 @@ def judge(topic, entries: list[dict], lexicon: dict, found_in) -> tuple[int, lis
         elif m["verdict"] == SUSPECT and e["id"] in different:
             ok, why = True, f"已說明不同：{different[e['id']]}"
         elif m["verdict"] == REPEAT and not e["reopen"] and decision:
-            ok, why = True, f"放行：原單沒有重開條件，統籌決定 {decision}"
+            ok, why = True, f"放行：索引沒有記重開條件，統籌決定 {decision}"
         if not ok:
             left[m["verdict"]] += 1
         label = "重複" if m["verdict"] == REPEAT else "疑似"
@@ -789,7 +1012,7 @@ def _describe(label: str, m: dict, why: str | None) -> list[str]:
         for c in e["reopen"] or []:
             lines.append(f"  重開條件 {c['n']}：{c['text']}")
         if not e["reopen"]:
-            lines.append("  重開條件：原單沒有寫")
+            lines.append("  重開條件：索引沒有記，請看原單")
         if e["no_reopen"]:
             lines.append(f"  不重開：{e['no_reopen']}")
     return lines + ([f"  {why}"] if why else [])
@@ -840,7 +1063,10 @@ def graphql(text: str, **fields) -> dict:
 
 def answer(path: str | None) -> dict:
     if path:
-        return json.loads(Path(path).read_text(encoding="utf-8"))
+        try:
+            return json.loads(Path(path).read_text(encoding="utf-8"))
+        except (OSError, ValueError) as error:
+            raise SourceError(f"讀不了 {path}：{error}") from error
     return graphql(query(), project=_slots().WORKFLOW["project_number"])
 
 
@@ -897,6 +1123,27 @@ def with_live_rows(
 # --- next -------------------------------------------------------------------------------
 
 
+def pending(e: dict) -> bool:
+    """A registered hypothesis with a segment still to run."""
+    ran, state = e.get("segments") or {}, e["state"] or ""
+    return e.get("kind", HYPOTHESIS) == HYPOTHESIS and (
+        "還沒有結果" in state
+        or (ran.get("exploration") == "探索通過" and "validation" not in ran)
+    )
+
+
+def ongoing(row: dict, entries: list[dict]) -> bool:
+    """A row that carries on a registered round (「第六十六輪 CK1 的探索段」): it starts with
+    that round or code, and the round waits for a segment."""
+    lead = re.match(
+        rf"(?:第 ?({_CHINESE}|\d+) ?輪)?[ （`]*({_CODE})?", row["item"].strip()
+    )
+    if lead[1]:
+        n = int(lead[1]) if lead[1].isdigit() else number(lead[1])
+        return any(pending(e) for e in entries if e["round"] == n)
+    return any(pending(e) for e in entries if e["id"] == lead[2])
+
+
 def barren(entries: list[dict]) -> list[int]:
     """The latest rounds in a row with a result and no 「通過」, the newest first. A round
     still waiting for a result is skipped; 前瞻觀察 is not 通過 (evidence.md 判定)."""
@@ -904,9 +1151,10 @@ def barren(entries: list[dict]) -> list[int]:
     for e in entries:
         if e["round"]:
             states.setdefault(e["round"], []).append(e["state"] or "")
+    waiting = {e["round"] for e in entries if pending(e)}
     found = []
     for round_ in sorted(states, reverse=True):
-        if any("還沒有結果" in s for s in states[round_]):
+        if round_ in waiting:
             continue
         if any(s.startswith("通過") for s in states[round_]):
             break
@@ -950,10 +1198,15 @@ def next_step(doc: dict, entries: list[dict]) -> tuple[int, list[str]]:
             f"（連續 {len(streak)} 輪沒有通過）。照 evidence.md 研究規則第 6 條，"
             "不接著開同一類的新一輪，在 #1 回報並提出換方向或補資料"
         )
+    held = [
+        r
+        for r in open_rows
+        if stop and r["type"] == "新一輪" and not ongoing(r, entries)
+    ]
     first = open_rows[0] if open_rows else None
-    if first and stop and first["type"] == "新一輪":
+    if first in held:
         lines.append(f"被停手提示擋住：{_row(first)}")
-        other = next((r for r in open_rows if r["type"] != "新一輪"), None)
+        other = next((r for r in open_rows if r not in held), None)
         if other:
             lines.append(f"不受停手限制的下一項：{_row(other)}")
         return STOP, lines
@@ -1025,6 +1278,9 @@ def main(argv: list[str] | None = None) -> int:
     except SourceError as error:
         print(error, file=sys.stderr)
         return UNJUDGED
+    except Exception:  # a crash must not leave with 1, which says 重複
+        traceback.print_exc()
+        return UNJUDGED
 
 
 def _run(args) -> int:
@@ -1048,15 +1304,17 @@ def _run(args) -> int:
         entries, stale = with_live_rows(entries, _live(doc))
         code, lines = next_step(doc, entries)
     else:
-        text = (
-            sys.stdin.read()
-            if args.topic == "-"
-            else Path(args.topic).read_text("utf-8")
-        )
         try:
-            topic = json.loads(text)
-        except ValueError as error:
-            print(f"判不了：不是 JSON（{error}）")
+            topic = json.loads(
+                sys.stdin.read()
+                if args.topic == "-"
+                else Path(args.topic).read_text("utf-8")
+            )
+        except (OSError, ValueError) as error:
+            print(f"判不了：讀不了題目檔，或不是 JSON（{error}）")
+            return UNJUDGED
+        if wrong := unjudged(topic):  # before GitHub is asked
+            print("判不了：" + "；".join(wrong))
             return UNJUDGED
         if not args.offline:
             entries, stale = with_live_rows(entries, _live(answer(args.input)))

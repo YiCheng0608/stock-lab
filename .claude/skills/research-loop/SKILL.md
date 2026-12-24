@@ -70,12 +70,12 @@ python3.12 tools/research/topic_index.py check <新題.json>
 | exit | 意思 | 做什麼 |
 | ---: | --- | --- |
 | 0 | 新題，或已說明可以放行 | 輸出貼進新單 |
-| 1 | 和做過、沒過、不登記的重複 | 不開。印出的重開條件成立才加 `"reopen": [{"id": "…", "n": 1, "evidence": "<連結>", "measured": {"<名稱>": 55}}]`（有數字門檻才要 `measured`） |
+| 1 | 和做過、沒過、不登記的重複 | 不開。印出的重開條件成立才加 `"reopen": [{"id": "…", "n": 1, "evidence": "<連結>", "measured": {"<名稱>": 55}}]`（有數字門檻才要 `measured`；`evidence` 只寫一個本 repo 的 Issue、PR 或留言連結，不能是原單自己） |
 | 3 | 疑似 | 讀印出的原單，不同的逐筆加 `"not_same": [{"id": "…", "why": "…"}]`；`keywords` 在文件裡找到的，`id` 寫「文件」 |
-| 64 | 欄位不夠或 GitHub 沒讀到，判不了 | 補齊再跑 |
+| 64 | 判不了：欄位缺、型別或名稱不對，檔案或 GitHub 沒讀到 | 照訊息改好再跑 |
 
 - 名稱、代號與參數不比，改名或調參仍是同一題。
-- 原單沒寫重開條件時，只有統籌的 `決定：` 能放行：加 `"decision": "<留言連結>"`。評估選定之後的回補單常會比到自己的評估單，也用選定它的那則 `決定：`。
+- 印「索引沒有記」時先讀原單；真的沒寫重開條件，只有統籌的 `決定：` 能放行：加 `"decision": "<留言連結>"`。評估選定之後的回補單常會比到自己的評估單，也用選定它的那則 `決定：`。
 - 登記過的假設要跑下一段：加 `"continues": {"id": "CK1", "segment": "探索段"}`，判沒過的不能用。
 - 查的是 [`topic_index.json`](../../../tools/research/topic_index.json)。每週投入與結果用 `topic_index.py week [2026-W52]`；時數是開單到關單（含等待），不是工時。
 
@@ -97,7 +97,7 @@ python3.12 tools/research/topic_index.py check <新題.json>
 ## 4. 回寫清單
 
 - 研究單結案時，那一列改成「完成 #<n>：<一句結果>」。`check`、`next` 每次讀線上的 #1314，不必等索引更新；印出「快照過期」時，下一個研究 PR 跑 `topic_index.py build --refresh`。
-- 改到 `evidence.md` 的登記、狀態紀錄、不登記，或 `DATA_SOURCES.md` 兩張「評估過」表的 PR，同一個 PR 跑 `topic_index.py build`，沒跑 CI 會紅。表裡讀不出來的（沒有代號的題目、重開條件）寫進 `topic_notes.json`，新的機制在 `topic_lexicon.json` 補同義詞。
+- 改到 `evidence.md` 的登記、狀態紀錄、不登記，或 `DATA_SOURCES.md` 兩張「評估過」表的 PR，同一個 PR 跑 `topic_index.py build`，沒跑 CI 會紅。`tools/research/explore_ledger.json` 也是索引的輸入，跑完一段、寫進紀錄的 PR 同樣要跑。表裡讀不出來的（沒有代號的題目、重開條件）寫進 `topic_notes.json`，新的機制在 `topic_lexicon.json` 補同義詞。
 - 有後續的另加一列：評估選定 → 回補；回補驗收 → 新一輪；探索段沒過 → 不加列，同一假設不重跑。
 - 使用者的點子：加一列，「依據」寫留言連結，在 #1314 回覆排在第幾項、要先補什麼資料。要用新來源或付費的，照 [AGENTS「角色」](../../../AGENTS.md#角色)在 #1 留「待使用者」。
 
