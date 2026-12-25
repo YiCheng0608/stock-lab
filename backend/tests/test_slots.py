@@ -12,6 +12,7 @@ gh call, the last line, exit 11 after the handoff's 10) is in test_coordinator_s
 from __future__ import annotations
 
 import json
+import subprocess
 import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -1136,3 +1137,150 @@ def test_a_patrol_that_could_not_judge_keeps_the_last_verdict(tmp_path) -> None:
 def test_no_verdict_yet_and_not_read_has_no_judged_time(tmp_path) -> None:
     doc = _write(tmp_path, 0, None)
     assert doc["at"] is None and doc["slots_exit"] is None
+
+
+# --- "nothing to open" recorded and judged (#1892) ------------------------------------
+
+NO_TOPIC_URL = _url(slots.RESEARCH_LIST_ISSUE, 900)
+
+
+def _git(repo: Path, *args: str) -> None:
+    subprocess.run(
+        ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", *args],
+        cwd=repo,
+        check=True,
+        capture_output=True,
+    )
+
+
+def _push(repo: Path, message: str) -> None:
+    """A commit, and origin/master at it."""
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", message)
+    _git(repo, "update-ref", "refs/remotes/origin/master", "HEAD")
+
+
+@pytest.fixture
+def research_repo(tmp_path) -> Path:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _git(repo, "init", "-q")
+    for path in slots.NO_TOPIC_INPUTS:
+        (repo / path).parent.mkdir(parents=True, exist_ok=True)
+        (repo / path).write_text(f"{path}\n", "utf-8")
+    _push(repo, "one")
+    return repo
+
+
+@pytest.fixture
+def searched(tmp_path, research_repo) -> tuple[str, str]:
+    """(LOGS, REPO) with a comment written and recorded at MORNING."""
+    logs = tmp_path / "logs"
+    logs.mkdir()
+    comment = {"created_at": slots._iso(MORNING)}
+    args = (str(logs), MORNING, str(research_repo), NO_TOPIC_URL, comment)
+    assert slots.record_no_topic(*args) == ""
+    return str(logs), str(research_repo)
+
+
+def _list(edited: str | None) -> dict:
+    """QUERY's answer: the research list's body last edited at EDITED."""
+    return {"data": {"repository": {"researchList": {"lastEditedAt": edited}}}}
+
+
+def _state(logs: str, now: int, repo: str, answer=_list(None)) -> dict:
+    return slots.no_topic_state(logs, now, repo, answer)
+
+
+@pytest.mark.parametrize(("after", "valid"), [(-60, True), (0, True), (1, False)])
+def test_the_list_edited_after_the_comment_ends_it(searched, after, valid) -> None:
+    logs, repo = searched
+    edited = slots._iso(MORNING + after)
+    state = _state(logs, MORNING + 60, repo, _list(edited))
+    assert (state["valid"], state["list_edited_at"]) == (valid, edited)
+
+
+@pytest.mark.parametrize("answer", [None, {}, {"data": {"repository": {}}}])
+@pytest.mark.parametrize(("after", "valid"), [(-60, True), (60, False)])
+def test_the_list_not_read_keeps_what_was_read(searched, answer, after, valid) -> None:
+    """GitHub not read: as the last verdict had it, neither valid nor ended by itself."""
+    logs, repo = searched
+    assert _state(logs, MORNING, repo, answer)["valid"] is False  # never read yet
+    state = _state(logs, MORNING, repo, _list(slots._iso(MORNING + after)))
+    for _ in range(2):  # kept through more than one patrol
+        slots.write_verdict(logs, MORNING, 0, "", False, state)
+        state = _state(logs, MORNING + 120, repo, answer)
+        assert state["valid"] is valid
+
+
+def test_the_query_reads_when_the_list_was_edited() -> None:
+    assert "researchList:issue(number:1314){lastEditedAt}" in slots.QUERY
+
+
+def test_a_recorded_search_holds_while_nothing_changed(searched) -> None:
+    logs, repo = searched
+    assert _state(logs, MORNING, repo) == {
+        "valid": True,
+        "url": NO_TOPIC_URL,
+        "reason": None,
+        "list_edited_at": None,
+    }
+    (Path(repo) / "README.md").write_text("another file", "utf-8")
+    _push(Path(repo), "not an input")
+    assert _state(logs, MORNING + 60, repo)["valid"] is True
+
+
+@pytest.mark.parametrize("path", slots.NO_TOPIC_INPUTS)
+def test_any_research_input_changed_ends_it(searched, path: str) -> None:
+    logs, repo = searched
+    (Path(repo) / path).write_text("changed", "utf-8")
+    # In the working tree only, not on origin/master yet: still valid.
+    assert _state(logs, MORNING, repo)["valid"] is True
+    _push(Path(repo), "two")
+    state = _state(logs, MORNING, repo)
+    assert state["valid"] is False and state["reason"].endswith(path)
+
+
+def test_seven_days_after_the_comment_it_ends(searched) -> None:
+    logs, repo = searched
+    week = 7 * 86400
+    assert _state(logs, MORNING + week - 1, repo)["valid"] is True
+    state = _state(logs, MORNING + week, repo)
+    assert (state["valid"], state["reason"]) == (False, "已滿 7 天")
+
+
+def test_recording_an_old_comment_again_extends_nothing(searched) -> None:
+    logs, repo = searched
+    later = MORNING + 6 * 86400
+    comment = {"created_at": slots._iso(MORNING)}
+    assert slots.record_no_topic(logs, later, repo, NO_TOPIC_URL, comment) == ""
+    assert _state(logs, later, repo)["valid"] is True
+    assert _state(logs, later + 86400, repo)["valid"] is False
+
+
+@pytest.mark.parametrize("text", [None, "", '{"url": "https', "not json", "[]", "{}"])
+def test_a_record_that_cannot_be_read_is_not_valid(searched, text) -> None:
+    logs, repo = searched
+    path = Path(logs) / slots.NO_TOPIC
+    path.unlink() if text is None else path.write_text(text, "utf-8")
+    assert _state(logs, MORNING, repo)["valid"] is False
+
+
+def test_git_that_cannot_read_an_input_is_not_valid(searched, tmp_path) -> None:
+    logs, repo = searched
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    assert _state(logs, MORNING, str(empty))["valid"] is False
+    (Path(repo) / slots.NO_TOPIC_INPUTS[0]).unlink()
+    _push(Path(repo), "an input is gone")
+    assert _state(logs, MORNING, repo)["valid"] is False
+
+
+def test_the_verdict_has_the_state_judged_this_time(tmp_path) -> None:
+    """Also when the slots were not judged; not given is not valid."""
+    state = {"valid": True, "url": NO_TOPIC_URL, "reason": None}
+    slots.write_verdict(str(tmp_path), MORNING, 0, "", False, state)
+    path = tmp_path / slots.VERDICT
+    assert json.loads(path.read_text("utf-8"))["no_topic"] == state
+    slots.write_verdict(str(tmp_path), MORNING, 0, "")
+    assert json.loads(path.read_text("utf-8"))["no_topic"]["valid"] is False

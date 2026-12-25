@@ -56,7 +56,8 @@ docs/ops/MONITOR.md), each with a single writer:
                           PROMPT_BLOCKED_AFTER is an engineer_prompt_blocked event (now).
   slots-verdict.json      read only; patrol.sh's last slots verdict (slots.verdict_doc,
                           #1582): slot_reminders makes a slots_reminder event of it,
-                          one per Taipei hour while it says 11 or 13.
+                          one per Taipei hour while it says 11 or 13, one per Taipei
+                          day for a 13 whose no_topic is valid (#1892).
   disk-guard.json         read only; disk_guard.py's last cleanup (#1760): its alert, still
                           below a limit after it, is a disk_low event (disk_events).
   process-health.jsonl    read only; process_health.py's daily checks (#1762): the last
@@ -168,13 +169,22 @@ SLOTS = WORKFLOW["slots"]
 # tickets below the limit with nothing to dispatch).
 SLOT_VERDICT = "slots-verdict.json"
 VERDICT_TTL = 86400
+# A 13 whose search for topics found nothing to open and still holds (#1892, the verdict's
+# no_topic, judged by patrol.sh only): one reminder per Taipei day, from this hour on. The
+# reminder is what makes the coordinator patrol, so the judged at can be over a day old when
+# the next one is due, and older when GitHub was not read then. A 13 with a record, valid
+# or not any more, is therefore stale only after 8 days: a day more than a record holds
+# (slots.NO_TOPIC_TTL).
+RESEARCH_EXIT = 13
+DAILY_REMINDER_HOUR = 9
+NO_TOPIC_VERDICT_TTL = 8 * 86400
 # disk_guard.py's report (#1760); an alert older than a day is not news.
 DISK_REPORT = "disk-guard.json"
 DISK_TTL = 86400
 # process_health.py's daily checks (#1762), read the same way.
 HEALTH_HISTORY = "process-health.jsonl"
 HEALTH_TTL = 86400
-REMIND_EXITS = (11, 13)
+REMIND_EXITS = (11, RESEARCH_EXIT)
 DAILY_START, DAILY_END = (
     int(t[:2]) * 60 + int(t[3:]) for t in WORKFLOW["daily_window"]
 )
@@ -619,7 +629,12 @@ def slot_events(
 
 
 def slot_reminders(
-    verdict, state: dict, now: float, count: int | None, held: bool = False
+    verdict,
+    state: dict,
+    now: float,
+    count: int | None,
+    held: bool = False,
+    seen=frozenset(),
 ) -> tuple[list[dict], str]:
     """The slots_reminder event (#1582) from patrol's last verdict
     (<logs>/slots-verdict.json, slots.verdict_doc) and the note monitor.sh logs.
@@ -635,7 +650,13 @@ def slot_reminders(
     judged fields (unread_at, slots.verdict_doc), so not read never stops it. A
     verdict judged more than VERDICT_TTL ago reminds of nothing: the note
     slots_verdict=stale. One that cannot be read (half written, not JSON, fields
-    missing) is no verdict."""
+    missing) is no verdict.
+
+    A 13 with a valid no_topic (#1892) reminds once per Taipei day (the key has the
+    date), from DAILY_REMINDER_HOUR on, and not on a day that has a reminder of 13 in
+    SEEN (the ids recorded so far), hourly ones included. A verdict without no_topic
+    (an older patrol.sh) reminds hourly. With a record (its url), valid or not, the
+    verdict is stale after NO_TOPIC_VERDICT_TTL instead."""
     if not isinstance(verdict, dict):
         return [], ""
     slots_exit, exit_code = verdict.get("slots_exit"), verdict.get("exit")
@@ -647,12 +668,25 @@ def slot_reminders(
         or verdict.get("marker") is True
     ):
         return [], ""
-    if now - at > VERDICT_TTL:
+    no_topic = verdict.get("no_topic")
+    recorded = (
+        slots_exit == RESEARCH_EXIT
+        and isinstance(no_topic, dict)
+        and isinstance(no_topic.get("url"), str)
+    )
+    daily = recorded and no_topic.get("valid") is True
+    if now - at > (NO_TOPIC_VERDICT_TTL if recorded else VERDICT_TTL):
         return [], "slots_verdict=stale"
     since = epoch(state.get("slot_set_since"))
     if since is not None and at < since and (count is None or count >= SLOTS):
         return [], ""
     if held:
+        return [], ""
+    local = datetime.fromtimestamp(int(now) + TAIPEI_OFFSET, tz=timezone.utc)
+    key = f"slots_reminder:{slots_exit}:{local:%Y-%m-%d}"
+    if not daily:
+        key += f"T{local:%H}"
+    elif local.hour < DAILY_REMINDER_HOUR or any(str(i).startswith(key) for i in seen):
         return [], ""
     free, research = verdict.get("free"), verdict.get("research_open")
     summary = f"名額空 {free if isinstance(free, int) else '?'} 個、" + (
@@ -662,10 +696,11 @@ def slot_reminders(
     if slots_exit == 11 and isinstance(picks, list) and picks:
         summary += "、可派 " + "、".join(f"#{n}" for n in picks if isinstance(n, int))
     summary += f"（patrol {_taipei_hm(at)} 判定 exit {slots_exit}）"
-    hour = datetime.fromtimestamp(int(now) + TAIPEI_OFFSET, tz=timezone.utc)
+    if daily:
+        summary += f"；已查過沒有可開的項目，每天提醒一次：{no_topic['url']}"
     return [
         make_event(
-            f"slots_reminder:{slots_exit}:{hour:%Y-%m-%dT%H}",
+            key,
             "slots_reminder",
             "並行名額",
             summary,
@@ -1325,6 +1360,7 @@ def record(
         now,
         task_worktree_count(worktrees),
         held,
+        q.ids,
     )
     found += reminders
     found += disk_events(_read_json(logs / DISK_REPORT), now)

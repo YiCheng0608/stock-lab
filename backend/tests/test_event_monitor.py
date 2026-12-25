@@ -3467,6 +3467,159 @@ def test_a_verdict_not_read_for_more_than_a_day_is_stale(mon: Harness) -> None:
     assert "slots_verdict=stale" in out
 
 
+# --- #1892: nothing to open, one reminder a day ----------------------------------------
+
+DAY = 86400
+# 2026-10-26 09:00 台北; NOW is 2026-10-25 20:00.
+NINE = NOW + 13 * HOUR
+SEARCHED = {"valid": True, "url": "https://example.com/c/900", "reason": None}
+CHANGED = {"valid": False, "url": "https://example.com/c/900", "reason": "變了"}
+
+
+def _reminder_ids(h: Harness) -> list[str]:
+    return [e["id"] for e in _slot_events(h) if e["kind"] == "slots_reminder"]
+
+
+def test_a_search_that_holds_reminds_once_a_day_from_nine(mon: Harness) -> None:
+    _monitor(mon)
+    for day in (0, DAY):
+        _verdict(mon, NINE + day - 2 * HOUR, no_topic=SEARCHED)
+        _monitor(mon, at=NINE + day - 60)  # 08:59
+        assert len(_reminder_ids(mon)) == day // DAY
+        for later in (0, HOUR):
+            _monitor(mon, at=NINE + day + later)
+    assert _reminder_ids(mon) == [
+        "slots_reminder:13:2026-10-26",
+        "slots_reminder:13:2026-10-27",
+    ]
+    event = _slot_events(mon)[-1]
+    assert event["tier"] == "now" and SEARCHED["url"] in event["summary"]
+
+
+def test_a_search_that_ended_reminds_hourly_from_the_next_poll(mon: Harness) -> None:
+    _monitor(mon)
+    _verdict(mon, NINE - 60, no_topic=SEARCHED)
+    _monitor(mon, at=NINE)
+    _monitor(mon, at=NINE + HOUR)
+    _verdict(mon, NINE + HOUR + 60, no_topic=CHANGED)
+    _monitor(mon, at=NINE + HOUR + 120)
+    _monitor(mon, at=NINE + 2 * HOUR)
+    assert _reminder_ids(mon) == [
+        "slots_reminder:13:2026-10-26",
+        "slots_reminder:13:2026-10-26T10",
+        "slots_reminder:13:2026-10-26T11",
+    ]
+
+
+def _reminder(at: int, now: int, seen=(), **fields) -> tuple[list[str], str]:
+    """slot_reminders' ids and note at NOW for a 13 judged at AT."""
+    eq = _eq()
+    doc = {"at": eq.iso(at), "exit": 13, "slots_exit": 13, **fields}
+    events, note = eq.slot_reminders(doc, {}, now, 1, False, set(seen))
+    return [e["id"] for e in events], note
+
+
+def test_a_day_with_an_hourly_reminder_has_no_daily_one() -> None:
+    """Searched after the hour's reminder: the next one is tomorrow's, 33 hours after a
+    patrol at midnight, though that verdict is over a day old (NO_TOPIC_VERDICT_TTL).
+    An id that is not text (a damaged line of the queue) stops nothing."""
+    midnight = NINE - 9 * HOUR
+    seen = [None, "slots_reminder:13:2026-10-26T00", "slots_reminder:11:2026-10-27T08"]
+    for now in range(midnight + HOUR, NINE + DAY, HOUR):
+        assert _reminder(midnight, now, seen, no_topic=SEARCHED) == ([], "")
+    ids, _ = _reminder(midnight, NINE + DAY, seen, no_topic=SEARCHED)
+    assert ids == ["slots_reminder:13:2026-10-27"]
+
+
+@pytest.mark.parametrize("no_topic", [SEARCHED, CHANGED])
+def test_a_search_does_not_keep_a_dead_verdict_alive(no_topic) -> None:
+    """8 days with a record, a day more than it holds; exit 11 is stale after one."""
+    old = NINE - 8 * DAY
+    assert len(_reminder(old, NINE, no_topic=no_topic)[0]) == 1
+    assert _reminder(old - 1, NINE, no_topic=no_topic) == ([], "slots_verdict=stale")
+    ids, note = _reminder(NINE - DAY - 1, NINE, no_topic=no_topic, slots_exit=11)
+    assert (ids, note) == ([], "slots_verdict=stale")
+
+
+def _write_verdict(logs, at: int, no_topic: dict, judged: bool = True) -> None:
+    """As patrol.sh does at AT; not JUDGED: GitHub was not read."""
+    sys.path.insert(0, str(OPS))
+    try:
+        import slots
+    finally:
+        sys.path.remove(str(OPS))
+    fields = logs / "fields.json"
+    row = {"slots_exit": 13, "free": 2, "research_open": 0, "dispatchable": []}
+    fields.write_text(json.dumps(row) if judged else "", "utf-8")
+    slots.write_verdict(
+        str(logs), at, 13 if judged else 0, str(fields), False, no_topic
+    )
+
+
+def _poll(logs, now: int) -> list[str]:
+    """One record() at NOW: the ids of the slots_reminder events in the queue."""
+    eq = _eq()
+    eq.record(logs, now, None, None, None)
+    events = eq._lines(logs / "events.jsonl")
+    return [e["id"] for e in events if e.get("kind") == "slots_reminder"]
+
+
+@pytest.mark.parametrize(
+    ("no_topic", "times"),
+    [
+        # The record holds: once a day goes on. It ended: hourly, at once.
+        (SEARCHED, ["2026-10-27", "2026-10-28", "2026-10-29"]),
+        (CHANGED, ["2026-10-27T10", "2026-10-28T09", "2026-10-29T09"]),
+    ],
+)
+def test_github_not_read_does_not_stop_the_reminders(tmp_path, no_topic, times) -> None:
+    """PR #1893 review 8057586690 must-fix 1: judged on the first day at 08:30, the patrol
+    of the second at 09:01 did not read GitHub and kept the judged at."""
+    _write_verdict(tmp_path, NINE - HOUR // 2, SEARCHED)
+    assert _poll(tmp_path, NINE) == ["slots_reminder:13:2026-10-26"]
+    if no_topic is SEARCHED:
+        _poll(tmp_path, NINE + DAY)
+    _write_verdict(tmp_path, NINE + DAY + 60, no_topic, judged=False)
+    for later in (DAY + HOUR, 2 * DAY, 3 * DAY):
+        ids = _poll(tmp_path, NINE + later)
+    assert ids[1:] == [f"slots_reminder:13:{t}" for t in times]
+
+
+def test_a_poll_after_an_hourly_reminder_adds_no_daily_one(tmp_path) -> None:
+    """record() gives slot_reminders the ids of the queue."""
+    _write_verdict(tmp_path, NINE - 60, CHANGED)
+    hourly = ["slots_reminder:13:2026-10-26T09"]
+    assert _poll(tmp_path, NINE) == hourly
+    _write_verdict(tmp_path, NINE + 60, SEARCHED)
+    assert _poll(tmp_path, NINE + HOUR) == hourly
+    assert _poll(tmp_path, NINE + DAY) == [*hourly, "slots_reminder:13:2026-10-27"]
+
+
+def test_exit_11_and_the_slots_event_come_at_once_while_a_search_holds(
+    mon: Harness,
+) -> None:
+    _monitor(mon)
+    three_oclock = NINE - 6 * HOUR
+    _verdict(mon, three_oclock, no_topic=SEARCHED)
+    mon.answer("orca_worktree_list", _worktrees("task/316-a"))
+    _monitor(mon, at=three_oclock + 60)
+    assert [(e["kind"], e["tier"]) for e in _slot_events(mon)] == [("slots", "now")]
+    _verdict(mon, three_oclock, 11, dispatchable=[33], no_topic=SEARCHED)
+    _monitor(mon, at=three_oclock + 120)
+    _monitor(mon, at=three_oclock + HOUR)
+    assert _reminder_ids(mon) == [
+        "slots_reminder:11:2026-10-26T03",
+        "slots_reminder:11:2026-10-26T04",
+    ]
+
+
+@pytest.mark.parametrize("no_topic", [None, True, {}, {"valid": "yes"}, CHANGED])
+def test_a_verdict_without_a_valid_search_reminds_hourly(no_topic) -> None:
+    for now, hour in ((NINE - 6 * HOUR, "03"), (NINE, "09"), (NINE + HOUR, "10")):
+        ids, _ = _reminder(NINE - 7 * HOUR, now, no_topic=no_topic)
+        assert ids == [f"slots_reminder:13:2026-10-26T{hour}"]
+
+
 # --- what each call of a poll took (#1613) -------------------------------------------
 # 12-17: polls 5 to 15 minutes apart, worktrees=failed / terminals=failed with no reason.
 def _calls(h: Harness) -> dict[str, tuple[float, str]]:

@@ -55,12 +55,24 @@ body for governance_check, #807).
                              照 research-loop 開研究單" and the exit 13 (#1582); the count
                              not read is never 0. FIELDS, a 6th argument, is a file the
                              verdict's fields are written to (verdict_doc).
-  verdict LOGS NOW EXIT FIELDS [MARKER]
+  verdict LOGS NOW EXIT FIELDS [MARKER [NO_TOPIC]]
                              write LOGS/slots-verdict.json (verdict_doc) through a
                              temporary file and os.replace; EXIT is patrol's, MARKER 1
                              when this session's handoff marker is there. FIELDS empty
-                             (not judged) keeps the last judged fields. Exit 2 when it
-                             cannot be written.
+                             (not judged) keeps the last judged fields. NO_TOPIC is the
+                             first line no-topic-state printed. Exit 2 when it cannot be
+                             written.
+  no-topic LOGS NOW REPO URL
+                             record that the research list was searched and nothing can be
+                             opened (#1892): stdin is GitHub's answer for the comment URL.
+                             Writes LOGS/no-topic.json (record_no_topic). Exit 65 when the
+                             comment does not qualify, 2 when git cannot read the inputs
+                             or the file cannot be written; nothing is written then.
+  no-topic-state LOGS NOW REPO
+                             whether that record still holds (no_topic_state); stdin is the
+                             answer of `query`, or nothing. Prints the JSON for
+                             verdict on the first line, and when it holds the note for the
+                             research line on the second. Always exit 0.
 """
 
 from __future__ import annotations
@@ -68,6 +80,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import subprocess
 import sys
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
@@ -88,18 +101,33 @@ from coordinator_json import (
     run_id,
     task_worktree_rows,
 )
-from event_queue import SLOTS, in_daily, text_check_red
+from event_queue import RESEARCH_EXIT, SLOTS, epoch, in_daily, text_check_red
 
 TAIPEI = timezone(timedelta(hours=8))
 # The daily window in Taipei (workflow.json daily_window): no new work is dispatched in it,
 # until the evening's daily has opened it (in_daily, daily_gate.py, #1838).
 DAILY = "～".join(WORKFLOW["daily_window"])
 VACANCY_EXIT = 11
-# Open research-loop Issues at most (.claude/skills/research-loop/SKILL.md 1. 先看能不能開)
-# and the exit when fewer are open, a slot is free and no 待辦 can be dispatched (#1582).
+# Open research-loop Issues at most (.claude/skills/research-loop/SKILL.md 1. 先看能不能開).
+# With fewer, a slot free and no 待辦 to dispatch, the exit is RESEARCH_EXIT (#1582).
 RESEARCH_LABEL = "research-loop"
 RESEARCH_LIMIT = 2
-RESEARCH_EXIT = 13
+# "Searched, nothing to open" (#1892, patrol.sh --no-topic): the Issue of the research list
+# and what the first line of the coordinator's comment there says; the file in LOGS; the
+# files whose content on NO_TOPIC_REF the search was made from; and how long it holds,
+# after which the whole list is searched again.
+RESEARCH_LIST_ISSUE = 1314
+NO_TOPIC_WORDS = "沒有可開的項目"
+NO_TOPIC = "no-topic.json"
+NO_TOPIC_REF = "origin/master"
+NO_TOPIC_INPUTS = (
+    "docs/spec/evidence.md",
+    "docs/DATA_SOURCES.md",
+    "docs/ops/RESEARCH_DB.md",
+    "tools/research/forward_watch.py",
+    "tools/research/topic_index.json",
+)
+NO_TOPIC_TTL = 7 * 86400
 # Commits of a PR read: the reviewed head is looked for among them.
 COMMITS = 100
 # Check runs of the head read: two runs of every job of ci.yml fit (a cancelled duplicate).
@@ -120,6 +148,8 @@ QUERY = (
     f"{GOVERNANCE_FIELDS} "
     # The open research-loop Issues, counted only (#1582): the same call, no other gh.
     f'research:issues(states:OPEN,labels:["{RESEARCH_LABEL}"]){{totalCount}} '
+    # When the research list's body was last edited (#1892); a comment does not change it.
+    f"researchList:issue(number:{RESEARCH_LIST_ISSUE}){{lastEditedAt}} "
     f"issues(states:OPEN,first:{PAGE}){{totalCount nodes{{{_THREAD}}}}}"
     f"pullRequests(states:OPEN,first:{PAGE}){{totalCount nodes{{{_THREAD} url "
     "headRefName headRefOid "
@@ -704,6 +734,134 @@ def _iso(now: int) -> str:
     return datetime.fromtimestamp(now, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def _write_json(logs: str, name: str, doc: dict) -> None:
+    """Through a temporary file in LOGS and os.replace: a reader never sees half."""
+    tmp = os.path.join(logs, f".{name}.tmp.{os.getpid()}")
+    try:
+        with open(tmp, "w", encoding="utf-8", newline="\n") as handle:
+            json.dump(doc, handle, ensure_ascii=False)
+        os.replace(tmp, os.path.join(logs, name))
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+
+
+def research_inputs(repo: str) -> dict[str, str] | None:
+    """{path: blob} of NO_TOPIC_INPUTS on NO_TOPIC_REF, from the local git of REPO (no
+    fetch, no gh); None when any of them cannot be read."""
+    blobs = {}
+    for path in NO_TOPIC_INPUTS:
+        try:
+            done = subprocess.run(
+                ["git", "-C", repo, "rev-parse", f"{NO_TOPIC_REF}:{path}"],
+                capture_output=True,
+                text=True,
+                timeout=10,
+            )
+        except (OSError, ValueError, subprocess.SubprocessError):
+            return None
+        blob = done.stdout.strip()
+        if done.returncode or not re.fullmatch(r"[0-9a-f]{40,64}", blob):
+            return None
+        blobs[path] = blob
+    return blobs
+
+
+def no_topic_problem(comment, url: str, now: int) -> str:
+    """Why GitHub's answer for the comment URL is not a "nothing to open" of the
+    coordinator on the research list; "" when it is one."""
+    if not isinstance(comment, dict) or comment.get("html_url") != url:
+        return "GitHub 的回答不是這則留言"
+    if not str(comment.get("issue_url")).endswith(f"/issues/{RESEARCH_LIST_ISSUE}"):
+        return f"不是 #{RESEARCH_LIST_ISSUE} 的留言"
+    body = comment.get("body")
+    if not isinstance(body, str) or not coordinator_comment(body):
+        return "沒有統籌標記（要用 comment.sh 留）"
+    if NO_TOPIC_WORDS not in _first_line(body):
+        return f"第一行沒有「{NO_TOPIC_WORDS}」"
+    at = epoch(comment.get("created_at"))
+    if at is None:
+        return "讀不到留言時間"
+    if now - at >= NO_TOPIC_TTL:
+        return f"留言已滿 {NO_TOPIC_TTL // 86400} 天，要重找一次再留新的"
+    return ""
+
+
+def record_no_topic(logs: str, now: int, repo: str, url: str, comment) -> str:
+    """Write LOGS/no-topic.json (#1892) and return "", or why it cannot be (nothing is
+    written then). The caller has checked the comment (no_topic_problem). The NO_TOPIC_TTL
+    counts from the comment (comment_at), so giving an old one again extends nothing."""
+    inputs = research_inputs(repo)
+    if inputs is None:
+        return f"git 讀不到研究輸入在 {NO_TOPIC_REF} 的內容"
+    doc = {
+        "url": url,
+        "comment_at": comment["created_at"],
+        "at": _iso(now),
+        "inputs": inputs,
+    }
+    try:
+        _write_json(logs, NO_TOPIC, doc)
+    except OSError as error:
+        return f"{NO_TOPIC} 寫不進去：{error}"
+    return ""
+
+
+def list_edited(logs: str, answer) -> dict:
+    """{"list_edited_at": when the research list's body was last edited, None for never}
+    from QUERY's ANSWER; not read there, what the last verdict in LOGS had; {} when no
+    patrol has read it yet."""
+    issue = get(answer, "data.repository.researchList")
+    if isinstance(issue, dict) and "lastEditedAt" in issue:
+        return {"list_edited_at": issue["lastEditedAt"]}
+    try:
+        last = get(json.loads(_read(os.path.join(logs, VERDICT)) or "null"), "no_topic")
+    except (OSError, ValueError):
+        return {}
+    if isinstance(last, dict) and "list_edited_at" in last:
+        return {"list_edited_at": last["list_edited_at"]}
+    return {}
+
+
+def no_topic_state(logs: str, now: int, repo: str, answer=None) -> dict:
+    """Whether the recorded "nothing to open" still holds: {"valid", "url", "reason"}
+    and list_edited's list_edited_at. It does while every research input is as it was, the
+    research list was not edited after the comment and the comment is younger than
+    NO_TOPIC_TTL; anything that cannot be read is not valid (the hourly reminders), but
+    GitHub not read this time keeps the last list_edited_at."""
+    edited = list_edited(logs, answer)
+
+    def no(reason: str, url=None) -> dict:
+        return {"valid": False, "url": url, "reason": reason, **edited}
+
+    try:
+        doc = json.loads(_read(os.path.join(logs, NO_TOPIC)) or "null")
+    except FileNotFoundError:
+        return no("沒有紀錄")
+    except (OSError, ValueError):
+        return no("紀錄讀不懂")
+    url = doc.get("url") if isinstance(doc, dict) else None
+    at = epoch(doc.get("comment_at")) if isinstance(doc, dict) else None
+    if not isinstance(url, str) or at is None:
+        return no("紀錄讀不懂")
+    if now - at >= NO_TOPIC_TTL:
+        return no(f"已滿 {NO_TOPIC_TTL // 86400} 天", url)
+    if not edited:
+        return no(f"還沒讀到 #{RESEARCH_LIST_ISSUE} 本文的編輯時間", url)
+    edited_at = edited["list_edited_at"]
+    if edited_at is not None and (epoch(edited_at) is None or epoch(edited_at) > at):
+        return no(f"#{RESEARCH_LIST_ISSUE} 本文在留言之後改過", url)
+    inputs = research_inputs(repo)
+    if inputs is None:
+        return no("git 讀不到研究輸入", url)
+    before = doc.get("inputs")
+    if before != inputs:
+        before = before if isinstance(before, dict) else {}
+        changed = [p for p in inputs if before.get(p) != inputs[p]]
+        return no("研究輸入變了：" + "、".join(changed), url)
+    return {"valid": True, "url": url, "reason": None, **edited}
+
+
 def verdict_doc(
     now: int, exit_code: int, fields: dict | None, marker: bool = False, previous=None
 ) -> dict:
@@ -734,9 +892,15 @@ def verdict_doc(
 
 
 def write_verdict(
-    logs: str, now: int, exit_code: int, fields_path: str, marker: bool = False
+    logs: str,
+    now: int,
+    exit_code: int,
+    fields_path: str,
+    marker: bool = False,
+    no_topic=None,
 ) -> None:
-    """Through a temporary file in LOGS and os.replace: the monitor never reads half."""
+    """verdict_doc, with NO_TOPIC (no_topic_state, #1892) as this patrol judged it, also
+    when the slots were not judged; not known is not valid."""
     try:
         fields = json.loads(_read(fields_path) or "null")
     except (OSError, ValueError):
@@ -751,14 +915,44 @@ def write_verdict(
     doc = verdict_doc(
         now, exit_code, fields if isinstance(fields, dict) else None, marker, previous
     )
-    tmp = os.path.join(logs, f".{VERDICT}.tmp.{os.getpid()}")
+    doc["no_topic"] = (
+        no_topic
+        if isinstance(no_topic, dict)
+        else {"valid": False, "url": None, "reason": "沒有判定"}
+    )
+    _write_json(logs, VERDICT, doc)
+
+
+def _json(text: str):
     try:
-        with open(tmp, "w", encoding="utf-8", newline="\n") as handle:
-            json.dump(doc, handle, ensure_ascii=False)
-        os.replace(tmp, target)
-    finally:
-        if os.path.exists(tmp):
-            os.remove(tmp)
+        return json.loads(text)
+    except ValueError:
+        return None
+
+
+def _main_no_topic(argv: list[str]) -> int:
+    """no-topic and no-topic-state (#1892)."""
+    if len(argv) != (5 if argv[0] == "no-topic" else 4) or not argv[2].isdigit():
+        print(__doc__, file=sys.stderr)
+        return 64
+    logs, now, repo = argv[1], int(argv[2]), argv[3]
+    if argv[0] == "no-topic-state":
+        state = no_topic_state(logs, now, repo, _json(sys.stdin.read()))
+        print(json.dumps(state))
+        if state["valid"]:
+            print(f"已查過，下次每日提醒：{state['url']}")
+        return 0
+    url, comment = argv[4], _json(sys.stdin.read())
+    problem = no_topic_problem(comment, url, now)
+    if problem:
+        print(f"沒有記下：{problem}（{url}）", file=sys.stderr)
+        return 65
+    problem = record_no_topic(logs, now, repo, url, comment)
+    if problem:
+        print(f"沒有記下：{problem}", file=sys.stderr)
+        return 2
+    print(f"已記下「{NO_TOPIC_WORDS}」：{url}（下一次 patrol 起生效）")
+    return 0
 
 
 def main(argv: list[str]) -> int:
@@ -766,18 +960,25 @@ def main(argv: list[str]) -> int:
     if argv[:1] == ["query"]:
         print(QUERY)
         return 0
+    if argv[:1] in (["no-topic"], ["no-topic-state"]):
+        return _main_no_topic(argv)
     if argv[:1] == ["verdict"]:
         if (
-            len(argv) not in (5, 6)
+            len(argv) not in (5, 6, 7)
             or not argv[2].isdigit()
             or not argv[3].isdigit()
-            or argv[5:] not in ([], ["0"], ["1"])
+            or argv[5:6] not in ([], ["0"], ["1"])
         ):
             print(__doc__, file=sys.stderr)
             return 64
         try:
             write_verdict(
-                argv[1], int(argv[2]), int(argv[3]), argv[4], argv[5:] == ["1"]
+                argv[1],
+                int(argv[2]),
+                int(argv[3]),
+                argv[4],
+                argv[5:6] == ["1"],
+                _json("".join(argv[6:])),
             )
         except OSError as error:
             print(f"slots-verdict.json：{error}", file=sys.stderr)
