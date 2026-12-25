@@ -273,8 +273,9 @@ def ablation_args(gap_args, tmp_path):
 
 def test_a_cell_is_the_earlier_ones_then_the_same_twice(ablation_args, tmp_path):
     outs = [tmp_path / "a", tmp_path / "b"]
-    for out in outs:
-        assert base.command(tool, [*ablation_args, "--out", str(out)]) == 0
+    for out, jobs in zip(outs, ("1", "3")):  # the processes change nothing
+        args = [*ablation_args, "--jobs", jobs, "--out", str(out)]
+        assert base.command(tool, args) == 0
     written = sorted(
         p.relative_to(outs[0]) for p in outs[0].rglob("*")
         if p.is_file() and p.name != "timings.json" and "raw" not in p.parts
@@ -383,6 +384,17 @@ def test_the_report_of_every_cell(ablation_args, tmp_path):
     assert len(rows) == 12
     assert [r["drop"] for r in rows if r["result"] == "same_top"] == ["mops_event"]
     assert tool.RESULTS["same_top"] in text and "同一批：排除幾筆" in text
+
+
+def test_the_processes_keep_the_order_and_their_errors():
+    def work(at):
+        if at == 9:
+            raise tool.AblationError("the ninth")
+        return at * at
+
+    assert list(tool.spread(work, 9, 3)) == [at * at for at in range(9)]
+    with pytest.raises(tool.AblationError, match="the ninth"):
+        list(tool.spread(work, 10, 3))
 
 
 def test_no_option_for_the_unread_segments():

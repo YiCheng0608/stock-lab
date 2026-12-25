@@ -34,6 +34,7 @@ import hashlib
 import inspect
 import json
 import math
+import multiprocessing
 import statistics
 import sys
 import time
@@ -63,6 +64,7 @@ LABEL = mb.LABEL
 HOLDS, SEGMENTS, MAIN, TOP = mb.HOLDS, mb.SEGMENTS, mb.MAIN, mb.TOP
 MOVE = "return_5d"
 SOURCES = {"short_pool": bb.SHORT_KEPT, "candidate_pool": bb.CANDIDATE_KEPT}
+CHUNK = 50  # list dates a process rebuilds at a time
 DRAWS = 20  # neutral orders averaged where the move no longer breaks the ties
 
 SAME_TOP = 0.90  # at least this share of the top 5 kept: no return is computed
@@ -78,6 +80,31 @@ Row = tuple[int, tuple[str, ...], float | None]
 
 class AblationError(Exception):
     """The run does not hold what the definitions promise."""
+
+
+# --- several processes, the same output ---------------------------------------------------
+
+_work: Callable | None = None
+
+
+def _call(at: int) -> Any:
+    return _work(at)  # type: ignore[misc]
+
+
+def spread(work: Callable[[int], Any], count: int, jobs: int) -> Iterator[Any]:
+    """``work(0)`` … ``work(count − 1)`` in that order, on ``jobs`` forked
+    processes that share the loaded market; an error in one ends the run."""
+
+    global _work
+    if jobs == 1 or count == 1:
+        yield from map(work, range(count))
+        return
+    _work = work
+    try:
+        with multiprocessing.get_context("fork").Pool(min(jobs, count)) as workers:
+            yield from workers.imap(_call, range(count))
+    finally:
+        _work = None
 
 
 # --- the ranks -------------------------------------------------------------------------
@@ -150,7 +177,6 @@ def rebuilt_ranks(
     panel: lib.Panel,
     db: Path,
     stored: Sequence[Sequence[Any]],
-    progress: Callable[[str], None] = lambda text: None,
 ) -> list[list[Any]]:
     """[day, short rows, candidate rows] of #1842's list dates; refuses a day
     whose names or order are not the stored ones, or not ``reorder``'s."""
@@ -160,7 +186,7 @@ def rebuilt_ranks(
     session, engine = session_of(db)
     out = []
     try:
-        for number, (text, *lists) in enumerate(stored):
+        for text, *lists in stored:
             day = date.fromisoformat(text)
             item = bb.rebuild_day(panel, taiex_days, at_of[day], session)
             found = [text]
@@ -172,8 +198,6 @@ def rebuilt_ranks(
                     raise AblationError(f"{text} {pool}: not the product's order")
                 found.append(rows)
             out.append(found)
-            if number % 100 == 0:
-                progress(f"ranks {text} ({number + 1}/{len(stored)})")
     finally:
         session.close()
         engine.dispose()
@@ -659,11 +683,13 @@ def run(
     holds: Sequence[int] = HOLDS,
     first_t: date = bb.FIRST_T,
     ranks_only: bool = False,
+    jobs: int = 1,
     progress: Callable[[str], None] = lambda text: None,
 ) -> dict[tuple[str, str, int], dict[str, Any]]:
     """``evidence``: the folders of #1697, #1875 and #1896."""
 
-    timings, tick = {}, time.monotonic()
+    timings, started = {}, time.monotonic()
+    tick = started
     names = [f"{s}-{p}-K{k}" for s in segments for p in pools for k in holds]
     source: dict[str, Any] = {"lists_1842_sha256": mb.verify_lists(lists)}
     if not ranks_only:
@@ -692,7 +718,14 @@ def run(
         tick = time.monotonic()
         stored = ec.read_json(lists / mb.LISTS / f"{segment}.json")["days"]
         listed[segment] = mb.days_of(stored, segment)
-        ranks[segment] = rebuilt_ranks(panel, db, stored, progress)
+        ranks[segment] = []
+        for part in spread(
+            lambda at: rebuilt_ranks(panel, db, stored[at * CHUNK : (at + 1) * CHUNK]),
+            math.ceil(len(stored) / CHUNK),
+            jobs,
+        ):
+            ranks[segment] += part
+            progress(f"ranks {segment} {len(ranks[segment])}/{len(stored)}")
         ec.write_json(out / "ranks" / f"{segment}.json", {"days": ranks[segment]})
         overlaps[segment] = {p: overlap_block(ranks[segment], p) for p in MAIN}
         timings[f"ranks-{segment}"] = time.monotonic() - tick
@@ -713,39 +746,44 @@ def run(
         end = bb.segment_end(
             panel.sessions, next(s for s in bb.SEGMENTS if s.key == segment)
         )
-        quote = mg.remembered(bb.exit_quote(market, bb.last_bars(panel, statuses)))
-        for pool in pools:
-            for hold in holds:
-                tick = time.monotonic()
-                name = f"{segment}-{pool}-K{hold}"
-                cell, series, dates = cell_of(
-                    market, listed[segment], ranks[segment], statuses, end,
-                    regimes_at, pool, hold, chosen[pool], family, quote,
-                    {
-                        "grid": grids[segment]["pools"][pool][str(hold)],
-                        "cell": ec.read_json(
-                            evidence["1875"] / "run1" / "cells" / f"{name}.json"
-                        ),
-                        "daily": stored_daily(
-                            evidence["1896"] / "run1" / "daily" / f"{name}.csv"
-                        ),
-                    },
-                )  # fmt: skip
-                cells[segment, pool, hold] = {
-                    "source": source, "segment": segment, **cell,
-                }  # fmt: skip
-                ec.write_json(
-                    out / "cells" / f"{name}.json", cells[segment, pool, hold]
-                )
-                mg.write_rows(
-                    out / "daily" / f"{name}.csv",
-                    ["date", *series],
-                    [[d.isoformat(), *v] for d, *v in zip(dates, *series.values())],
-                )
-                timings[name] = time.monotonic() - tick
-                progress(f"{name}: {timings[name]:.0f}s")
+        asked = bb.exit_quote(market, bb.last_bars(panel, statuses))
+        wanted = [(pool, hold) for pool in pools for hold in holds]
+
+        def one(at: int):
+            pool, hold = wanted[at]
+            name = f"{segment}-{pool}-K{hold}"
+            expected = {
+                "grid": grids[segment]["pools"][pool][str(hold)],
+                "cell": ec.read_json(
+                    evidence["1875"] / "run1" / "cells" / f"{name}.json"
+                ),
+                "daily": stored_daily(
+                    evidence["1896"] / "run1" / "daily" / f"{name}.csv"
+                ),
+            }
+            return cell_of(
+                market, listed[segment], ranks[segment], statuses, end, regimes_at,
+                pool, hold, chosen[pool], family, mg.remembered(asked), expected,
+            )  # fmt: skip
+
+        tick = time.monotonic()
+        for (pool, hold), (cell, series, dates) in zip(
+            wanted, spread(one, len(wanted), jobs)
+        ):
+            name = f"{segment}-{pool}-K{hold}"
+            cells[segment, pool, hold] = {"source": source, "segment": segment, **cell}
+            ec.write_json(out / "cells" / f"{name}.json", cells[segment, pool, hold])
+            mg.write_rows(
+                out / "daily" / f"{name}.csv",
+                ["date", *series],
+                [[d.isoformat(), *v] for d, *v in zip(dates, *series.values())],
+            )
+            progress(f"{name}: written")
+        timings[f"cells-{segment}"] = time.monotonic() - tick
         if "short_pool" in pools:
-            batch, rows = batch_of(market, listed[segment], statuses, end, quote)
+            batch, rows = batch_of(
+                market, listed[segment], statuses, end, mg.remembered(asked)
+            )
             batches[segment] = {"source": source, "segment": segment, **batch}
             ec.write_json(out / "batch" / f"{segment}.json", batches[segment])
             mg.write_rows(
@@ -1047,6 +1085,7 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--pool", choices=tuple(MAIN), action="append")
     parser.add_argument("--hold", type=int, choices=HOLDS, action="append")
     parser.add_argument("--first", type=date.fromisoformat, default=bb.FIRST_T)
+    parser.add_argument("--jobs", type=int, choices=(1, 2, 3), default=1)
     parser.add_argument("--min-free-gb", type=float, default=bb.MIN_FREE_GB)
     return parser
 
@@ -1072,7 +1111,7 @@ def main(argv: list[str] | None = None) -> int:
         with mb.reading(db):
             run(
                 db, out, Path(args.lists), evidence, args.segment or SEGMENTS,
-                args.pool or tuple(MAIN), args.hold or HOLDS, args.first, args.ranks,
+                args.pool or tuple(MAIN), args.hold or HOLDS, args.first, args.ranks, args.jobs,
                 progress=lambda text: print(text, file=sys.stderr, flush=True),
             )  # fmt: skip
     except (AblationError, mb.MomentumError, mg.GapError, hp.PairedError) as error:
