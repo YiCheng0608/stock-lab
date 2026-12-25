@@ -141,10 +141,55 @@ def test_the_conditions_the_rounds_state_are_in_the_notes():
         ("左尾風險小者先", "低波動"),
         ("left-tail risk", "低波動"),
         ("volatility-managed portfolios", "部位大小"),
+        ("改成隔天收盤的集合競價", "買賣時點"),
+        ("closing auction execution", "買賣時點"),
+        ("以隨機森林預測報酬", "機器學習"),
+        ("machine learning stock selection", "機器學習"),
     ],
 )
 def test_the_words_of_the_gap_literature_are_read(text, concept):
     assert concept in ti.concepts(text, LEXICON)
+
+
+@pytest.mark.parametrize(
+    ("mechanism", "done"),
+    [
+        (
+            "處置期間改分盤集合競價，流動性下降，期間的報酬",
+            {"AF5", "AW3", "BD5"},
+        ),
+        (
+            "隔夜報酬一直偏高的股票，散戶在開盤集合競價推高價格，之後回落",
+            {"Z4", "P3"},
+        ),
+    ],
+)
+def test_other_call_auctions_do_not_hide_a_repeat(mechanism, done):
+    """#1908 review: only the closing auction is a choice of when to trade."""
+    index = ti.load(ti.INDEX)
+    topic = {**CASES["新題"]["topic"], "mechanism": mechanism}
+    code, lines = judge(topic, index)
+    assert code == ti.REPEAT
+    text = "\n".join(x for x in lines if x.startswith("重複"))
+    assert all(f"：{id_}［" in text for id_ in done)
+
+
+def test_a_learned_model_is_no_repeat_of_the_linear_composites():
+    """#1906: trees and networks were not run; ridge and equal ranks were."""
+    done = ti.entry(
+        id="AV2",
+        kind=ti.HYPOTHESIS,
+        mechanism="以模型組合特徵：依名次的 ridge",
+        state="沒有通過（探索段）",
+    )
+    topic = {
+        "title": "非線性模型選股",
+        "kind": "假設",
+        "mechanism": "以隨機森林或梯度提升組合現有特徵",
+        "data": "現有特徵",
+        "keywords": ["隨機森林"],
+    }
+    assert judge(topic, [done])[0] != ti.REPEAT
 
 
 def test_peers_intraday_returns_point_to_the_linked_firms_already_run():
