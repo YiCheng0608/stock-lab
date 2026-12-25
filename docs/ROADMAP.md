@@ -143,9 +143,9 @@
 
 | 順位 | 項目 | 已有的 | 只補 | 開始條件 |
 | --- | --- | --- | --- | --- |
-| 一 | 現行名次的拆解：前 5 名贏同池的部分來自哪個來源或 5 日報酬（[#1905](https://github.com/YiCheng0608/stock-lab/issues/1905)） | 篩池、排序、成交、成本四塊（[#1896](https://github.com/YiCheng0608/stock-lab/issues/1896)）、持有期網格（[#1697](https://github.com/YiCheng0608/stock-lab/issues/1697)） | 逐一拿掉一項的配對差；同一批短線名單並列持有 5、10、20 日 | 進行中 |
+| 一 | 現行名次的拆解：前 5 名贏同池的部分來自哪個來源或 5 日報酬（[#1905](https://github.com/YiCheng0608/stock-lab/issues/1905)） | 篩池、排序、成交、成本四塊（[#1896](https://github.com/YiCheng0608/stock-lab/issues/1896)）、持有期網格（[#1697](https://github.com/YiCheng0608/stock-lab/issues/1697)） | 已完成：短線池四項都沒有夠大的作用；候選池只有「近 240 日高點」分得出作用，和 H2 是同一個機制，而且前 5 名贏不贏同池仍分不出來；探索段同一批持有 10、20 日比 5 日好的部分，大多是省下的成本（[結果](spec/backtest_data.md#名次拆解的結論)） | 已完成 |
 | 二 | 模型與交易方式各做一次有預算的找題（[#1906](https://github.com/YiCheng0608/stock-lab/issues/1906)） | 文獻搜尋（[#1895](https://github.com/YiCheng0608/stock-lab/issues/1895)）、模型評估（[#1290](https://github.com/YiCheng0608/stock-lab/issues/1290)） | 已完成：兩個方向都停搜，0 個候選；何時可以再搜見 [research-loop](../.claude/skills/research-loop/SKILL.md) 第 6 處 | 已完成 |
-| 三 | 現行名單的買賣時點（[#1909](https://github.com/YiCheng0608/stock-lab/issues/1909)，由 #1906 的盤點帶出，[決定 8073927681](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-8073927681)） | 持有期網格（[#1697](https://github.com/YiCheng0608/stock-lab/issues/1697)）、只換進場（[#1842](https://github.com/YiCheng0608/stock-lab/issues/1842)） | 隔天開盤買對隔天收盤買、第 K 根收盤賣對下一根開盤賣，同一批股票的每筆配對差 | 進行中 |
+| 三 | 現行名單的買賣時點（[#1909](https://github.com/YiCheng0608/stock-lab/issues/1909)，由 #1906 的盤點帶出，[決定 8073927681](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-8073927681)） | 持有期網格（[#1697](https://github.com/YiCheng0608/stock-lab/issues/1697)）、只換進場（[#1842](https://github.com/YiCheng0608/stock-lab/issues/1842)） | 已完成：不建議改買賣時點；下一根開盤賣的差每年都是正的，但探索段每筆平均 0.31、0.32 個百分點，不到事先寫死的 0.34，同池也有類似的差（[結果](spec/backtest_data.md#買賣時點的結論)） | 已完成 |
 
 - **先不做：每天從實際推薦、漏選與排錯產生假說**。同一版 AI 名單滿 60 個已到期的名單日再開「AI 名單的判錯清單」，每月一次；從它來的假說只能用之後的紀錄或還沒用過的歷史驗證。
 
