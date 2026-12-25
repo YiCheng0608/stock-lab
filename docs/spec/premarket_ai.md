@@ -12,7 +12,7 @@
 | `session_date`／`list_date` | 判讀的交易日 D、名單日（D 的前一個交易日，`notify.previous_session`） | — |
 | `pool` | `phase`（見[候選池](#候選池)）、`count`、`today_list_count`、`today_list_run_id`、`cap` | — |
 | `taiex` | 名單日加權指數收盤、漲跌（對前一根）、`freshness`、來源與抓取時間 | 資料日 ≤ 名單日 |
-| `us_indices` | 四檔美股（`expected_date` 是 D 前一個週間日）：收盤、漲跌、`trading_date`、`freshness`（`latest`／`us_market_closed`／`stale`）、來源與抓取時間 | `collected_at` ≤ 截止點（08:30、09:30 那兩次 us 不算） |
+| `us_indices` | 四檔美股（`expected_date` 是 D 前一個週間日）：收盤、漲跌、`trading_date`、`freshness`（`latest`／`us_market_closed`／`stale`）、來源與抓取時間；來源某天的列有誤被退時另有 `rejected_dates`，被退的是基準那天時漲跌為 null、`change_reason=base_rejected`（[API 契約](../DATA_SOURCES.md#美股指數-api-契約)） | `collected_at` ≤ 截止點（08:30、09:30 那兩次 us 不算） |
 | `tx_futures.day` | 台指期一般時段（名單日近月）：開高低收、月份、結算價、漲跌；換月那天 `change_status=contract_roll`、不給漲跌 | 資料日 ≤ 名單日 |
 | `tx_futures.night` | D 的夜盤（[#1040](https://github.com/YiCheng0608/stock-lab/issues/1040)，`futures_night_bars`）：開高低收、對結算價的漲跌與漲跌幅、量、來源與抓取時間；沒有就 `status=missing` | 夜盤 05:00 收；08:15 的 night job 在截止點後幾秒寫入，所以讀「組輸入時已抓到」的那列 |
 | `overnight_news_stats` | 隔夜新聞則數、截止前已有 AI 判讀的則數、各範圍與方向的則數 | 同下 |

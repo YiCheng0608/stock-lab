@@ -21,6 +21,10 @@ ADR.  The rows go to ``us_adr_daily``, apart from ``instruments`` and
 - **Volume** is provisional that morning (it is often corrected the next day) and is
   never given to the AI.
 - A US holiday and a late row look the same: no row of D − 1 (``not_there``).
+- **A row whose values cannot be right** is left out alone (#1888): it is named in the
+  run's ``adrs[...].rejected_rows`` and ``warnings``, the other days are written and a
+  stored value of that day is kept.  Without a stored value of D − 1 the ADR is then
+  ``row_rejected``, not ``not_there``.
 """
 
 from __future__ import annotations
@@ -34,10 +38,10 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.clock import utcnow
-from app.models import UsAdrDaily
+from app.models import IngestionRun, UsAdrDaily
 
 from . import us_index_bars as us
-from .sources import OfficialDataError, capture_payload
+from .sources import capture_payload
 
 SOURCE = "finmind"
 RUN_TYPE = "us_adr_collect"
@@ -95,23 +99,32 @@ def request_window(session: date) -> tuple[date, date]:
     return session - timedelta(days=WINDOW_DAYS), session - timedelta(days=1)
 
 
-def parse_bars(payload: Any, adr: Adr, *, start: date, end: date) -> list[AdrBar]:
-    """The sessions of one answer by ``us_index_bars.parse_rows``'s checks, each with
-    a readable adjusted close; else OfficialDataError."""
+@dataclass(frozen=True)
+class ParsedAdr:
+    bars: list[AdrBar]
+    # Rows left out (#1888), oldest first.
+    rejected: list[us.RejectedRow]
+    # The answer's newest row, left out or not.
+    last_row_date: date
+
+
+def parse_bars(payload: Any, adr: Adr, *, start: date, end: date) -> ParsedAdr:
+    """The sessions of one answer by ``us_index_bars.parse_rows``'s checks; a row
+    without a readable adjusted close is left out too.  OfficialDataError when the
+    answer is refused whole or has no usable row."""
 
     parsed = us.parse_rows(payload, adr, start=start, end=end)
-    adjusted = {
-        date.fromisoformat(row["date"]): us._price(row.get("Adj_Close"))
-        for row in payload["data"]
-    }
+    source = {date.fromisoformat(row["date"]): row for row in payload["data"]}
+    rejected = list(parsed.rejected)
     bars = []
     for bar in parsed.bars:
-        value = adjusted[bar.trading_date]
+        given = source[bar.trading_date]
+        value = us._price(given.get("Adj_Close"))
         if value is None:
-            raise OfficialDataError(
-                f"FinMind {us.DATASET} {adr.symbol} has an unreadable Adj_Close on "
-                f"{bar.trading_date.isoformat()}"
+            rejected.append(
+                us.rejected_row(given, bar.trading_date, "unreadable_adj_close")
             )
+            continue
         bars.append(
             AdrBar(
                 bar.trading_date,
@@ -123,7 +136,44 @@ def parse_bars(payload: Any, adr: Adr, *, start: date, end: date) -> list[AdrBar
                 bar.volume,
             )
         )
-    return bars
+    rejected.sort(key=lambda item: item.trading_date)
+    if not bars:
+        raise us.no_usable_row(f"FinMind {us.DATASET} {adr.symbol}", rejected)
+    return ParsedAdr(bars, rejected, parsed.last_row_date)
+
+
+def rejected_days(
+    db: Session, adr: Adr, cutoff_at: datetime, first: date, last: date
+) -> set[date]:
+    """ADR's weekdays FIRST..LAST whose row was left out (#1888), by the answers
+    captured by CUTOFF_AT: of each day the newest answer that covers it decides, so
+    a row the source corrected or withdrew is not rejected any more."""
+
+    entries = []
+    for run_date, metadata in db.execute(
+        select(IngestionRun.run_date, IngestionRun.metadata_json).where(
+            IngestionRun.run_type == RUN_TYPE,
+            IngestionRun.run_date > first,
+        )
+    ):
+        entry = ((metadata or {}).get("adrs") or {}).get(adr.symbol) or {}
+        captured = entry.get("captured_at")
+        if captured and datetime.fromisoformat(captured) <= cutoff_at:
+            entries.append((datetime.fromisoformat(captured), run_date, entry))
+    open_days = {
+        day
+        for offset in range((last - first).days + 1)
+        if (day := first + timedelta(days=offset)).weekday() < 5
+    }
+    rejected: set[date] = set()
+    for _, run_date, entry in sorted(entries, key=lambda item: item[0], reverse=True):
+        start = request_window(run_date)[0]
+        through = date.fromisoformat(entry.get("last_row_date") or entry["latest"])
+        covered = {day for day in open_days if start <= day <= through}
+        named = {row["trading_date"] for row in entry.get("rejected_rows") or []}
+        rejected |= {day for day in covered if day.isoformat() in named}
+        open_days -= covered
+    return rejected
 
 
 def latest_stored(db: Session, adr: Adr) -> date | None:
@@ -208,7 +258,7 @@ class _Fetched:
     url: str
     asked: bool = False
     captured: Any = None
-    bars: list[AdrBar] | None = None
+    parsed: ParsedAdr | None = None
     error: Exception | str | None = None
 
 
@@ -241,7 +291,7 @@ def _fetch(
             yield item
             continue
         try:
-            item.bars = parse_bars(payload, adr, start=start, end=end)
+            item.parsed = parse_bars(payload, adr, start=start, end=end)
         except Exception as exc:
             item.error = exc
             if isinstance(exc, us.FinMindRefused):
@@ -250,7 +300,7 @@ def _fetch(
             us.RAW_SOURCE,
             item.url,
             {"dataset": us.DATASET, "data_id": adr.symbol, "answer": payload},
-            item.bars[-1].trading_date.isoformat() if item.bars else None,
+            item.parsed.bars[-1].trading_date.isoformat() if item.parsed else None,
         )
         yield item
 
@@ -267,16 +317,32 @@ def _write(
     entry: dict[str, Any] = {"expected": expected.isoformat()}
     if item.captured is not None:
         entry["raw_payload_id"] = upsert_raw(db, run, item.captured).id
-    if item.bars is None:
+    if item.parsed is None:
         return {**entry, "status": "failed", "error": _error_text(item.error)}
-    captured_at = item.captured.collected_at
+    parsed, captured_at = item.parsed, item.captured.collected_at
     entry.update(
-        store_bars(db, item.adr, item.bars, entry["raw_payload_id"], captured_at)
+        store_bars(db, item.adr, parsed.bars, entry["raw_payload_id"], captured_at)
     )
-    latest = item.bars[-1].trading_date
+    latest = parsed.bars[-1].trading_date
+    status = "complete" if latest >= expected else "not_there"
+    if parsed.rejected:
+        stored = set(
+            db.scalars(
+                select(UsAdrDaily.trading_date).where(
+                    UsAdrDaily.symbol == item.adr.symbol,
+                    UsAdrDaily.trading_date.in_(
+                        [row.trading_date for row in parsed.rejected]
+                    ),
+                )
+            )
+        )
+        entry["rejected_rows"] = us.rejected_entries(parsed.rejected, stored)
+        entry["last_row_date"] = parsed.last_row_date.isoformat()
+        if expected in {row.trading_date for row in parsed.rejected}:
+            status = "complete" if expected in stored else us.ROW_REJECTED
     return {
         **entry,
-        "status": "complete" if latest >= expected else "not_there",
+        "status": status,
         "latest": latest.isoformat(),
         "captured_at": captured_at.isoformat(),
     }
@@ -307,8 +373,6 @@ def collect_us_adrs(
     ADR asked has that session now, ``failed`` when every one failed, else
     ``partial``.  Each ADR is written and committed before the next is asked, so a
     job stopped at its time limit keeps those it has."""
-
-    from app.models import IngestionRun
 
     from .pipeline import _upsert_raw_payload
 
@@ -381,8 +445,15 @@ def collect_us_adrs(
         )
         if status == "failed":
             run.error = "; ".join(entry["error"] for entry in asked)[:2000]
+        warnings = [
+            f"us adr bars left out {len(entry['rejected_rows'])} row(s) of {symbol}: "
+            + us.rejected_text(entry["rejected_rows"])
+            for symbol, entry in adrs.items()
+            if entry.get("rejected_rows")
+        ]
         return finish(
             status,
+            **({"warnings": warnings} if warnings else {}),
             requests=requests,
             records=sum(
                 entry["counts"]["inserted"] + entry["counts"]["revised"]

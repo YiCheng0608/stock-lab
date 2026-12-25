@@ -55,6 +55,7 @@ from app.market_overview import (
     _freshness,
     _quality_rows,
     expected_us_session,
+    us_rejected,
 )
 from app.models import (
     CandidatePoolItem,
@@ -746,6 +747,17 @@ def us_object(db: Session, session_date: date, until: datetime) -> dict[str, Any
                 bars[0].trading_date, expected, _closed_dates(_quality_rows(db, series))
             )
             value["trading_date"] = value.pop("date")
+            # A session left out (#1888): no change over two sessions.
+            rejected = us_rejected(
+                db,
+                series,
+                bars[1].trading_date if len(bars) > 1 else None,
+                bars[0].trading_date,
+                expected,
+            )
+            if "change_reason" in rejected:
+                value["change_pct"] = None
+            value.update(rejected)
         out[series.symbol] = value
     return out
 

@@ -348,6 +348,105 @@ def test_a_job_stopped_at_its_limit_keeps_the_adrs_it_has(engine, db, clock):
     assert finmind.asked == ["TSM", "UMC"] and kept == {"TSM", "UMC"}
 
 
+# --- one row that cannot be right (#1888) ------------------------------------------------
+
+
+def spoiled(symbol, day, last=EXPECTED, count=22, **change):
+    """An answer to LAST whose row of DAY has an open above its high."""
+
+    rows = [row(symbol, item) for item in days_to(last, count)]
+    for item in rows:
+        if item["date"] == day.isoformat():
+            item.update(change or {"Open": 102.04})
+    return answer(rows)
+
+
+@pytest.mark.parametrize(
+    "position, status",
+    [(0, "complete"), (10, "complete"), (-1, "row_rejected")],
+)
+def test_one_bad_row_leaves_out_its_day_only(db, clock, position, status):
+    days = days_to(EXPECTED, 22)
+    day = days[position]
+    result = collect(db, FinMind(overrides={"CHT": spoiled("CHT", day)}))
+    entry = result["adrs"]["CHT"]
+    assert entry["status"] == status
+    assert result["status"] == ("success" if status == "complete" else "partial")
+    kept = db.scalars(
+        select(UsAdrDaily.trading_date)
+        .where(UsAdrDaily.symbol == "CHT")
+        .order_by(UsAdrDaily.trading_date)
+    ).all()
+    assert kept == [item for item in days if item != day]
+    assert entry["rejected_rows"] == [
+        {
+            "trading_date": day.isoformat(),
+            "reason": "high_low_outside",
+            "open": 102.04,
+            "high": 102.0,
+            "low": 97.0,
+            "close": 100.0,
+            "stored": False,
+        }
+    ]
+    assert entry["last_row_date"] == EXPECTED.isoformat()
+    run = db.get(IngestionRun, result["run_id"])
+    assert run.metadata_json["adrs"]["CHT"]["rejected_rows"] == entry["rejected_rows"]
+    (warning,) = run.metadata_json["warnings"]
+    assert "CHT" in warning and f"{day.isoformat()} high_low_outside" in warning
+    assert "rejected_rows" not in run.metadata_json["adrs"]["TSM"]
+
+
+def test_a_run_without_a_bad_row_records_nothing_new(db, clock):
+    result = collect(db, FinMind())
+    assert "warnings" not in result
+    for entry in result["adrs"].values():
+        assert not {"rejected_rows", "last_row_date"} & set(entry)
+
+
+def test_an_unreadable_adjusted_close_leaves_out_its_day_only(db, clock):
+    day = days_to(EXPECTED, 3)[0]
+    payload = spoiled("TSM", day, Adj_Close=None)
+    result = collect(db, FinMind(overrides={"TSM": payload}))
+    (left_out,) = result["adrs"]["TSM"]["rejected_rows"]
+    assert (left_out["reason"], left_out["adj_close"]) == ("unreadable_adj_close", None)
+    assert stored(db, "TSM", day) is None and stored(db, "TSM") is not None
+
+
+def test_a_row_left_out_is_asked_again_and_filled_in_once_corrected(db, clock):
+    collect(db, FinMind(overrides={"CHT": spoiled("CHT", EXPECTED)}))
+    clock.now = MORNING + timedelta(hours=1)
+    fetch = FinMind()
+    result = collect(db, fetch)
+    assert fetch.asked == ["CHT"] and result["status"] == "success"
+    assert stored(db, "CHT").first_seen_at == clock.now
+
+
+def test_the_days_after_a_bad_row_still_come_in(db, clock):
+    collect(db, FinMind(overrides={"CHT": spoiled("CHT", EXPECTED)}))
+    clock.now = MORNING + timedelta(days=1)
+    after = date(2026, 12, 23)
+    result = collect(
+        db,
+        FinMind(latest=after, overrides={"CHT": spoiled("CHT", EXPECTED, after)}),
+        session=date(2026, 12, 24),
+    )
+    assert result["status"] == "success"
+    assert stored(db, "CHT", after) is not None and stored(db, "CHT") is None
+
+
+def test_a_bad_row_never_replaces_a_stored_value(db, clock):
+    collect(db, FinMind())
+    clock.now = MORNING + timedelta(hours=1)
+    payload = spoiled("CHT", EXPECTED, Close=1.0)
+    result = collect(db, FinMind(overrides={"CHT": payload}), force=True)
+    entry = result["adrs"]["CHT"]
+    assert entry["status"] == "complete" and entry["rejected_rows"][0]["stored"]
+    assert "stored value kept" in result["warnings"][0]
+    bar = stored(db, "CHT")
+    assert (bar.close, bar.collected_at) == (100.0, MORNING)
+
+
 # --- the 08:11 job -----------------------------------------------------------------------
 
 
@@ -522,3 +621,25 @@ def test_the_migration_adds_one_table_like_the_model_and_goes_down_again(tmp_pat
     finally:
         migrated.dispose()
         models.dispose()
+
+
+# --- which days are left out, for the reader (#1888) --------------------------------
+
+
+def test_the_newest_answer_by_the_cutoff_says_which_days_are_left_out(db, clock):
+    chunghwa = next(item for item in adr.ADRS if item.symbol == "CHT")
+
+    def left_out(cutoff):
+        return adr.rejected_days(db, chunghwa, cutoff, date(2026, 12, 1), EXPECTED)
+
+    collect(db, FinMind(overrides={"CHT": spoiled("CHT", EXPECTED)}))
+    assert left_out(MORNING - timedelta(minutes=1)) == set()
+    assert left_out(MORNING) == {EXPECTED}
+    # A failed attempt says nothing; the corrected answer does, from its capture on.
+    clock.now = MORNING + timedelta(minutes=30)
+    collect(db, FinMind(overrides={"CHT": RuntimeError("503")}))
+    assert left_out(clock.now) == {EXPECTED}
+    clock.now = MORNING + timedelta(hours=1)
+    collect(db, FinMind())
+    assert left_out(clock.now) == set()
+    assert left_out(MORNING) == {EXPECTED}
