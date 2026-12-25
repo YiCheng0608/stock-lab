@@ -333,7 +333,8 @@ class UsRow:
     note: str = (
         ""  # 「（09/03 收盤） 非最新」, or 「無資料（抓取失敗）」 without a close
     )
-    wrong: str = ""  # 「（12/24 資料有誤）」 (#1888), after NOTE; the card's own line
+    # 「（12/24 資料有誤）」 (#1888), after NOTE; the card's own line.
+    wrong: str = ""
 
 
 @dataclass(frozen=True)
@@ -812,7 +813,8 @@ def us_lines(view: UsView) -> list[str]:
         if row.close is None:
             lines.append(f"{label}{INDENT}{row.note}")
             continue
-        line = f"{label}{INDENT}{row.close}{INDENT}{row.change}{esc(row.note + row.wrong)}"
+        note = esc(row.note + row.wrong)
+        line = f"{label}{INDENT}{row.close}{INDENT}{row.change}{note}"
         mark = US_MARKS.get(row.tone or "")
         lines.append(f"{mark} {line}" if mark else line)
     if view.source:
