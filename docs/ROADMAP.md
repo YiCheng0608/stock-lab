@@ -134,10 +134,10 @@
 
 | 順位 | 項目 | 已有的 | 只補 | 開始條件 |
 | --- | --- | --- | --- | --- |
-| 一 | 從績效缺口找外部文獻（[#1895](https://github.com/YiCheng0608/stock-lab/issues/1895)） | [research-loop](../.claude/skills/research-loop/SKILL.md) 的五處找題、文獻異象清單對照（[#1580](https://github.com/YiCheng0608/stock-lab/issues/1580)、[#1581](https://github.com/YiCheng0608/stock-lab/issues/1581)） | 寫死預算與停搜條件，實際搜一輪，留檢索式與原文連結 | 進行中 |
-| 二 | 短線名單和簡單動能的差距，是樣本不夠還是策略弱（[#1896](https://github.com/YiCheng0608/stock-lab/issues/1896)） | 四方比較（[#1875](https://github.com/YiCheng0608/stock-lab/issues/1875)）、檢定力（[#1827](https://github.com/YiCheng0608/stock-lab/issues/1827)） | 把差距拆成篩池、排序、成交、成本，算配對區間與最小可偵測差距；另量流動門檻內外的鄰近帶 | 進行中 |
-| 三 | 60 日前瞻門檻能不能被歷史驗證取代（[#1897](https://github.com/YiCheng0608/stock-lab/issues/1897)） | [#1695](https://github.com/YiCheng0608/stock-lab/issues/1695) 的四個決策條件 | 樣本使用帳、門檻的誤放與誤擋、歷史替代不了什麼；只交提案，要換由使用者決定 | 前兩項任一張結案 |
-| 四 | 流動門檻以外、買得到也賣得掉的機會（[#1314](https://github.com/YiCheng0608/stock-lab/issues/1314) 第 137 項） | 漏選歸因（[#1874](https://github.com/YiCheng0608/stock-lab/issues/1874)） | 同一個排序、含落敗的股票、參與率容量與滑價壓力 | [#1896](https://github.com/YiCheng0608/stock-lab/issues/1896) 的鄰近帶兩段每筆都 ≥ +0.34 個百分點 |
+| 一 | 從績效缺口找外部文獻（[#1895](https://github.com/YiCheng0608/stock-lab/issues/1895)） | [research-loop](../.claude/skills/research-loop/SKILL.md) 的五處找題、文獻異象清單對照（[#1580](https://github.com/YiCheng0608/stock-lab/issues/1580)、[#1581](https://github.com/YiCheng0608/stock-lab/issues/1581)） | 已完成：0 個候選；16 次搜尋、篩選 82 篇、細讀 4 篇，沒有一篇符合全部條件，何時可以再搜見 [research-loop](../.claude/skills/research-loop/SKILL.md) 第 6 處 | 已完成 |
+| 二 | 短線名單和簡單動能的差距，是樣本不夠還是策略弱（[#1896](https://github.com/YiCheng0608/stock-lab/issues/1896)） | 四方比較（[#1875](https://github.com/YiCheng0608/stock-lab/issues/1875)）、檢定力（[#1827](https://github.com/YiCheng0608/stock-lab/issues/1827)） | 已完成：兩個池都分不出來，以現有波動短線池約要 24 年、候選池約 421 年的歷史才分得出每筆 0.34 個百分點（[結果](spec/backtest_data.md#動能差距的結論)） | 已完成 |
+| 三 | 60 日前瞻門檻能不能被歷史驗證取代（[#1897](https://github.com/YiCheng0608/stock-lab/issues/1897)） | [#1695](https://github.com/YiCheng0608/stock-lab/issues/1695) 的四個決策條件 | 已完成：不能取代，沒有乾淨的歷史樣本，建議保留 60 日（[結果](spec/evidence.md#60-日前瞻門檻)、[提案 8060960592](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-8060960592)）；要換由使用者決定 | 已完成 |
+| 四 | 流動門檻以外、買得到也賣得掉的機會（[#1314](https://github.com/YiCheng0608/stock-lab/issues/1314) 第 137 項） | 漏選歸因（[#1874](https://github.com/YiCheng0608/stock-lab/issues/1874)） | 不做：[#1896](https://github.com/YiCheng0608/stock-lab/issues/1896) 的鄰近帶，門檻外減門檻內每筆，短線池 −0.03／−0.07、候選池 +0.13／−0.22 個百分點，不到事先寫死的兩段都 ≥ +0.34；不代表門檻外沒有機會（[決定 8059766451](https://github.com/YiCheng0608/stock-lab/issues/1314#issuecomment-8059766451)） | 不做 |
 
 兩批都守的規則：
 
