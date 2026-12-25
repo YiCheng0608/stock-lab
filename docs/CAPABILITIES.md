@@ -50,6 +50,7 @@
 | 只換進場的比較（報表） | `tools/research/entry_compare.py` 在研究 DB 上唯讀，用同一份重建名單、同一天賣，比較隔天開盤買、限價 T 收盤、限價 T 收盤 − 1×ATR14（限價等三天）：成交率、淨期望、逐筆拆成「買價」與「沒買到」、不重疊窗的配對差；只列不判，不改正式名單與 AI 價位 | [#1842](https://github.com/YiCheng0608/stock-lab/issues/1842)、[#1834](https://github.com/YiCheng0608/stock-lab/issues/1834) | [只換進場](spec/backtest_data.md#只換進場) |
 | 失敗與漏選歸因（報表） | `tools/research/loss_attribution.py` 在研究 DB 上唯讀，用 #1842 存下的重建名單，把每筆淨報酬拆成大盤、權重差、官方產業、個股、進場跳空與成本，並用績效面板同一套原因分同期最強 10 名為什麼沒買到，另列最弱 10 名與同池其餘當對照；續做門檻事先寫死；只列不判，不改正式名單 | [#1874](https://github.com/YiCheng0608/stock-lab/issues/1874) | [失敗與漏選歸因](spec/backtest_data.md#失敗與漏選歸因) |
 | 簡單動能四方比較（報表） | `tools/research/momentum_baseline.py` 在研究 DB 上唯讀，把重建的現行名單、一個事先寫死的 12-1 月動能、同池等權與加權指數（參考值）用同樣的名單日、資金、成交條件與成本並列：成本前後的期望、回撤、波動、換手、不重疊窗的配對差與續抱比例；只列不判，不改正式名單 | [#1875](https://github.com/YiCheng0608/stock-lab/issues/1875) | [簡單動能四方比較](spec/backtest_data.md#簡單動能四方比較) |
+| 動能差距與流動門檻鄰近帶（報表） | `tools/research/momentum_gap.py` 在研究 DB 上唯讀，把重建名單和簡單動能的每日差距拆成篩池、池內排序、成交、成本四塊，列區塊重抽的配對區間、最小可偵測差距與要多少交易日，對照每筆 0.34 個百分點；另量流動門檻內外鄰近帶的每筆差、成交比例、容量與滑價；存逐日報酬；只列不判，不改正式名單 | [#1896](https://github.com/YiCheng0608/stock-lab/issues/1896) | [動能差距](spec/backtest_data.md#動能差距) |
 | 熱門族群命中率與漏選追蹤（報表） | `tools/research/group_hit_rate.py` 在正式 DB 副本上，看產業榜（`hot_group_v1`）與題材榜（`theme_heat_v1`）前 5 名之後 5／10／20 日有沒有贏過同榜中位數，並列隨機期望、只看 20 日漲幅的排名與加權指數；只算證明得出是當天存下的排名，事後重算的只計天數；獨立樣本不到 10 標「樣本不足」。另列真實推送名單每天漏選的強勢股、原因占比與連續漏選天數。每月檢討會跑；只出報告、不做頁面 | [#1833](https://github.com/YiCheng0608/stock-lab/issues/1833) | [group_hit_rate](spec/group_hit_rate.md) |
 
 ## 候選與追蹤
