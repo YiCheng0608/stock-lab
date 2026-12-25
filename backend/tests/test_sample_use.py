@@ -74,6 +74,16 @@ def test_a_quote_no_longer_in_its_source_is_refused():
         su.check_quotes(changed, ROOT)
 
 
+def test_a_change_to_a_quoted_document_runs_the_backend_tests(monkeypatch):
+    """Else a pull request that only edits the document stays green (#1903)."""
+    monkeypatch.syspath_prepend(str(ROOT / "tools" / "ci"))
+    checks = importlib.import_module("stock_lab_checks")
+    rows = [r for g in ("starts", "own_segments", "reads") for r in MANUAL[g]]
+    documents = {r["source"] for r in rows if r["source"].startswith("docs/")}
+    assert documents
+    assert sorted(documents - checks.BACKEND_READ_FILES) == []
+
+
 def test_a_zone_cannot_be_read_in_a_segment_the_tool_did_not_read():
     changed = copy.deepcopy(MANUAL)
     row = next(r for r in changed["reads"] if "zones" in r)
@@ -84,8 +94,10 @@ def test_a_zone_cannot_be_read_in_a_segment_the_tool_did_not_read():
 
 
 def test_a_tool_nobody_wrote_down_is_listed_as_unknown():
-    found = su.unlisted_tools(MANUAL, ["hold_grid", "read_db", "round58_research", "x"])
-    assert found == {"x": "沒有列進使用帳"}
+    tools = ["hold_grid", "read_db", "round58_research", "round580_research", "x"]
+    found = su.unlisted_tools(MANUAL, tools, [58])
+    # a round that is not in the ledger is not counted anywhere else
+    assert found == dict.fromkeys(["round580_research", "x"], "沒有列進使用帳")
 
 
 def test_judged_listed_and_input_are_counted_apart():

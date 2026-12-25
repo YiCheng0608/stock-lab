@@ -216,12 +216,18 @@ def check_quotes(manual: Mapping[str, Any], root: Path) -> None:
                 raise AccountError(f"{row['name']} 的 {zone} 區不在它讀的段裡")
 
 
-def unlisted_tools(manual: Mapping[str, Any], tools: Iterable[str]) -> dict[str, str]:
+def unlisted_tools(
+    manual: Mapping[str, Any], tools: Iterable[str], registered: Iterable[int]
+) -> dict[str, str]:
     """Tools whose use of the segments nothing states: {name: why}."""
 
     named = {name for row in manual["reads"] for name in row["tools"]}
-    # The registered rounds' tools are counted through the ledger.
-    rounds = re.compile(r"round\d+|(explore|mainstream|model|trade)_research$")
+    # Only a round in the ledger is counted through it; another round's tool
+    # is listed like any other.
+    numbers = "|".join(map(str, sorted(set(registered))))
+    rounds = re.compile(
+        rf"round({numbers})_|(explore|mainstream|model|trade)_research$"
+    )
     return {
         name: manual["unrecorded"].get(name, "沒有列進使用帳")
         for name in sorted(tools)
@@ -263,7 +269,11 @@ def account(root: Path = ROOT) -> dict[str, Any]:
             zone: zone_use(zone, spec, hypotheses, others)
             for zone, spec in manual["zones"].items()
         },
-        "unlisted": unlisted_tools(manual, (p.stem for p in research.glob("*.py"))),
+        "unlisted": unlisted_tools(
+            manual,
+            (p.stem for p in research.glob("*.py")),
+            (entry["round"] for entry in ledger["entries"]),
+        ),
         "folds": folds(hypotheses, others),
     }
 
