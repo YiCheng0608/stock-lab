@@ -36,12 +36,12 @@
   - **等外部（不算）**：只剩等外部時點時，工程師（或統籌）在 Issue 留第一行是 `回報：等外部（head `<sha>`）：<事件>，預計 <YYYY-MM-DD HH:MM>（台北）` 的留言。
 - **工程師 session**：佇列有 `engineer_*` 事件時讀[參考「工程師 session 的狀態」](ops/COORDINATOR_REFERENCE.md#工程師-session-的狀態)；要找工程師的 terminal 或 resume 時讀[參考「工程師 terminal 與 resume」](ops/COORDINATOR_REFERENCE.md#工程師-terminal-與-resume)。
 - **統籌留言**：統籌在 Issue／PR（含 #1）留言一律用 `bash tools/ops/comment.sh <編號> --body-file <本文檔>`，不直接用 `gh issue comment`／`gh pr comment`：所有 session 共用一個 GitHub 帳號，monitor 只靠它加的標記認出統籌的留言。第一行照[留言類型](WORKFLOW.md#留言類型)，本文檔寫在 scratchpad。
-- **monitor 的留言**：#1 有「待使用者：請開統籌」或看門狗的留言、佇列有 `process_health` 事件，或要排一次性定時工作提醒兌現承諾時，讀[參考「monitor 與看門狗的留言」](ops/COORDINATOR_REFERENCE.md#monitor-與看門狗的留言)。
+- **monitor 的留言**：#1 有「待使用者：請開統籌」或看門狗的留言，或佇列有 `process_health`、`commitment_due` 事件時，讀[參考「monitor 與看門狗的留言」](ops/COORDINATOR_REFERENCE.md#monitor-與看門狗的留言)。
 - **待辦隊列**：下一輪任務先建成 Issue（看板待辦），依 ROADMAP 與 milestone 排看板位置；依賴另一張 Issue 的，除了本文「依賴的任務／資料：」一行，也用 GitHub 的 blocked-by 設上（命令在參考「並行名額的判定」）。[並行名額](../AGENTS.md#任務生命週期)（3 個）有空額就從最新 `origin/master` 派下一張；patrol 印「待辦沒有可派的單」時照 [research-loop](../.claude/skills/research-loop/SKILL.md) 開研究單。
 - **daily 時段**：台北 21:30～23:30 是排程 `daily` 時段（21:30 正式一輪、23:00 保險一輪，#466）：不派新工、不跑全套 pytest、不跑全市場 analyze，也不做吃記憶體的 `docker build`（部署除外）；daily 成功就[放行](ops/COORDINATOR_REFERENCE.md#daily-時段的放行)。
 - **需要使用者的事**（來源與付費、刪正式資料、外部帳戶、對外操作、正式資料位置、策略進產品與下架）：在 #1 留言寫清楚問題與統籌建議，標「待使用者」，轉做不受影響的工作，不猜答案。範圍取捨照統籌建議先做，每項先在 #1 留 `決定：`。[部署](RELEASE.md#部署)：合併、master CI 綠就部署，`--operator` 寫[授權留言](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-6637402243)；雲端仍先問。
 - **決策落地**：會影響後續判斷的使用者決定，當下寫進 #1 留言並同步 #1 本文（`[<id>]` 是 #1 的留言 id）；用完就沒有後續的決定不進本文，在那則留言另起一行寫 `本文：不同步（<原因>）`。#1 本文的「已落地的決策」只是索引，內容以它指的文件為準；要改既有規則、下新決定，或手上的事碰到它列的主題而文件沒寫清楚時才查。patrol 列 #1 漏同步，或要知道哪些留言算已同步時讀[參考「決策落地的比對」](ops/COORDINATOR_REFERENCE.md#決策落地的比對)。
-- **統籌承諾**：對工程師做出偏離手冊的承諾，或答應日後做某件事時，同時寫兩處：在該 Issue 留一則 `統籌承諾：` 留言，再以 `bash tools/ops/commit.sh add --due <時間或 none> --url <那則留言的連結> --text <內容>` 寫進承諾檔 `<資料目錄>/logs/commitments.jsonl`。一張單最多一則；等什麼寫 `--after`、獨占什麼寫 `--needs`，被擋就照印出的命令改，寫法讀[參考「承諾的欄位與檢查」](ops/COORDINATOR_REFERENCE.md#承諾的欄位與檢查)。兌現後在 Issue 留言並 `commit.sh done <id> --url <留言連結>`。`patrol.sh` 只列現在該處理的，要看全部才用 `commit.sh list`。
+- **統籌承諾**：對工程師做出偏離手冊的承諾，或答應日後做某件事時，同時寫兩處：在該 Issue 留一則 `統籌承諾：` 留言，再以 `bash tools/ops/commit.sh add --due <時間或 none> --url <那則留言的連結> --text <內容>` 寫進承諾檔 `<資料目錄>/logs/commitments.jsonl`。一張單最多一則；等什麼寫 `--after`、獨占什麼寫 `--needs`，被擋就照印出的命令改，寫法讀[參考「承諾的欄位與檢查」](ops/COORDINATOR_REFERENCE.md#承諾的欄位與檢查)。兌現後在 Issue 留言並 `commit.sh done <id> --url <留言連結>`。到期由 monitor 叫醒（`commitment_due`），不必自己排提醒。`patrol.sh` 只列現在該處理的，要看全部才用 `commit.sh list`。
 - **統籌換手**：觸發條件任一成立就換：同一 session 已自動壓縮兩次以上；最後一次呼叫的 context 超過門檻（預設 320K，#710）；統籌自覺回答對不上 Issue 與文件；使用者要求。
 - **前提與限制**：停在權限或信任確認框時只有使用者能選。佇列有 `engineer_prompt_blocked` 事件，或 #1 有「待使用者：統籌停在確認框」時，讀[參考「前提與限制」](ops/COORDINATOR_REFERENCE.md#前提與限制)。
 

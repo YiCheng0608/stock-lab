@@ -9,7 +9,8 @@
 # task worktrees and the project's event sources (workflow.json event_sources, #1460;
 # docs/ops/MONITOR.md 專案的事件來源), appends the events not queued yet to
 # <queue>/events.jsonl (tools/ops/event_queue.py) and has the waker wake the coordinator
-# terminal of the heartbeat with one line "有 N 個事件…" for them. When the queue has
+# terminal of the heartbeat with one line "有 N 個事件…" for them. The coordinator's
+# commitments past due (<queue>/commitments.jsonl) are events too, with no gh (#1894). When the queue has
 # waited an hour with no coordinator heartbeat since, it comments on #1 asking the user
 # to open a coordinator; it never opens a session itself (#1 6245309556, 6320448594).
 # When the coordinator terminal has been at a permission or trust menu for 10 minutes
@@ -498,6 +499,10 @@ poll() {
   while IFS= read -r failed; do
     log source_failed "${failed#source_failed }" >/dev/null
   done < <(printf '%s\n' "$out" | grep '^source_failed ')
+  # The commitments file, or lines of it, not read (#1894): logged once per reason.
+  while IFS= read -r failed; do
+    log commitments_failed "${failed#commitments_failed }" >/dev/null
+  done < <(printf '%s\n' "$out" | grep '^commitments_failed ')
   # What record notes for the poll line (#1582: slots_verdict=stale, patrol's slots
   # verdict older than a day reminds of nothing).
   while IFS= read -r note; do
