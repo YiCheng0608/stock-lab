@@ -28,9 +28,12 @@ weekday is not called a holiday: FinMind may not have published it yet.
 (serve's ``us`` job, Taipei Tuesday to Saturday): for Taipei day D it asks
 ``start_date`` = 10 days before the newest stored row (``HISTORY_START``,
 2023-09-01, when the series has no row or its oldest row is later than that)
-to ``end_date`` = D − 1.  An answer that is not that index's rows, has a
-malformed row or a date outside the request is rejected whole (a ``us index
-bars`` warning; the raw is kept).  A stored FinMind row takes the values of a
+to ``end_date`` = D − 1.  An answer that is not that index's rows, has a date
+outside the request or no usable row is rejected whole (a ``us index bars``
+warning; the raw is kept).  A row whose values cannot be right (REJECT_TEXT) is
+left out alone (#1888): the other days are written, a stored value of that day is
+kept, and the day is named in ``rejected_rows`` with a warning, never a holiday.
+A stored FinMind row takes the values of a
 later capture (``revised``, old and new in the run's ``value_revision_rows``);
 another source's row (FRED) is never overwritten (a conflict).  When every index
 already has D − 1 the run asks nothing (``already_complete``) unless ``force``.  One ``us_index_collect`` run per call; the indicator
@@ -68,6 +71,15 @@ MARKET = "US"
 ENDPOINT = "https://api.finmindtrade.com/api/v4/data"
 NO_TURNOVER = "not_published"
 WARNING_PREFIX = "us index bars"
+# Why one row of an answer is left out (#1888); the other rows are taken.
+REJECT_TEXT = {
+    "unreadable_price": "an unreadable price",
+    "high_low_outside": "a high/low outside open/close",
+    "unreadable_volume": "an unreadable volume",
+    "unreadable_adj_close": "an unreadable Adj_Close",
+}
+# The expected session's row was left out and none is stored (#1888).
+ROW_REJECTED = "row_rejected"
 QUALITY_ENTITY = US_INDEX_QUALITY_ENTITY
 # About a year before the stock history (2024-09-30), so the 240-session
 # average exists on the stocks' first day (#1 6723720803, Issue #563).
@@ -100,6 +112,15 @@ class UsIndexBar:
 
 
 @dataclass(frozen=True)
+class RejectedRow:
+    """A row left out of an answer, with the prices as the source gave them."""
+
+    trading_date: date
+    reason: str
+    values: dict[str, Any]
+
+
+@dataclass(frozen=True)
 class ParsedSeries:
     bars: list[UsIndexBar]
     # Weekdays of the request without a row, before the newest row: US holidays.
@@ -108,6 +129,10 @@ class ParsedSeries:
     no_volume: bool = False
     # Days at 0 among real volumes (stored NULL, warned).
     zero_volume_dates: list[date] = field(default_factory=list)
+    # Rows left out (#1888), oldest first.
+    rejected: list[RejectedRow] = field(default_factory=list)
+    # The answer's newest row, left out or not.
+    last_row_date: date | None = None
 
     @property
     def latest(self) -> date | None:
@@ -171,6 +196,67 @@ def _volume(value: Any) -> int | None:
     return int(value)
 
 
+def _given(value: Any) -> Any:
+    """A source value as JSON can keep it: a finite number or None, else its text."""
+
+    if value is None or (
+        isinstance(value, (int, float))
+        and not isinstance(value, bool)
+        and math.isfinite(value)
+    ):
+        return value
+    return str(value)[:40]
+
+
+def rejected_row(row: dict[str, Any], day: date, reason: str) -> RejectedRow:
+    keys = ["Open", "High", "Low", "Close"]
+    if reason == "unreadable_volume":
+        keys.append("Volume")
+    elif reason == "unreadable_adj_close":
+        keys.append("Adj_Close")
+    return RejectedRow(day, reason, {key.lower(): _given(row.get(key)) for key in keys})
+
+
+def no_usable_row(label: str, rejected: list[RejectedRow]) -> OfficialDataError:
+    reasons = "; ".join(
+        f"{REJECT_TEXT[item.reason]} on {item.trading_date.isoformat()}"
+        for item in rejected[:5]
+    )
+    return OfficialDataError(f"{label} has no usable row: {reasons}")
+
+
+def rejected_entries(
+    rejected: Iterable[RejectedRow], stored: set[date]
+) -> list[dict[str, Any]]:
+    """``rejected_rows`` of a run or quality record; ``stored``: the day has an
+    earlier value, which is kept."""
+
+    return [
+        {
+            "trading_date": item.trading_date.isoformat(),
+            "reason": item.reason,
+            **item.values,
+            "stored": item.trading_date in stored,
+        }
+        for item in rejected
+    ]
+
+
+def rejected_text(entries: list[dict[str, Any]]) -> str:
+    """``2026-12-24 high_low_outside (open 52.29, …; stored value kept)``, ten at most."""
+
+    return ", ".join(
+        f"{entry['trading_date']} {entry['reason']} ("
+        + ", ".join(
+            f"{key} {value}"
+            for key, value in entry.items()
+            if key not in ("trading_date", "reason", "stored")
+        )
+        + ("; stored value kept)" if entry["stored"] else ")")
+        for entry in entries[:10]
+    )
+
+
 def _closed_weekdays(start: date, latest: date, seen: set[date]) -> list[date]:
     out = []
     day = start
@@ -187,10 +273,12 @@ def parse_rows(
     """The sessions of one ``USStockPrice`` answer, or OfficialDataError.
 
     The answer must be FinMind's ``{"status": 200, "msg": "success", "data":
-    [...]}``; every row this index's ``stock_id``, a date inside
-    ``start``..``end`` seen once, positive open/high/low/close with the high
-    and low around open and close, and a whole volume of 0 or more.  An answer
-    without any row is rejected: a ten-day window always has sessions.
+    [...]}``; every row this index's ``stock_id`` and a date inside
+    ``start``..``end`` seen once.  A row without positive open/high/low/close,
+    the high and low around open and close, and a whole volume of 0 or more is
+    left out alone (``rejected``, #1888); it is a row of its day, so the day is
+    not closed.  An answer without any usable row is rejected: a ten-day window
+    always has sessions.
     """
 
     label = f"FinMind {DATASET} {data_id(series)}"
@@ -205,6 +293,7 @@ def parse_rows(
             f"msg {str(payload.get('msg'))[:80]!r})"
         )
     bars: list[UsIndexBar] = []
+    rejected: list[RejectedRow] = []
     seen: set[date] = set()
     for row in payload["data"]:
         if not isinstance(row, dict):
@@ -229,20 +318,20 @@ def parse_rows(
         seen.add(day)
         prices = [_price(row.get(key)) for key in ("Open", "High", "Low", "Close")]
         if any(value is None for value in prices):
-            raise OfficialDataError(
-                f"{label} has an unreadable price on {day.isoformat()}"
-            )
+            rejected.append(rejected_row(row, day, "unreadable_price"))
+            continue
         opened, high, low, close = prices
         if low > min(opened, close) or high < max(opened, close):
-            raise OfficialDataError(
-                f"{label} has a high/low outside open/close on {day.isoformat()}"
-            )
+            rejected.append(rejected_row(row, day, "high_low_outside"))
+            continue
         volume = _volume(row.get("Volume"))
         if volume is None:
-            raise OfficialDataError(
-                f"{label} has an unreadable volume on {day.isoformat()}"
-            )
+            rejected.append(rejected_row(row, day, "unreadable_volume"))
+            continue
         bars.append(UsIndexBar(day, opened, high, low, close, volume))
+    rejected.sort(key=lambda item: item.trading_date)
+    if not bars and rejected:
+        raise no_usable_row(label, rejected)
     if not bars:
         raise OfficialDataError(
             f"{label} has no row in {start.isoformat()}..{end.isoformat()}"
@@ -258,9 +347,11 @@ def parse_rows(
     ]
     return ParsedSeries(
         bars,
-        _closed_weekdays(start, bars[-1].trading_date, seen),
+        _closed_weekdays(start, max(seen), seen),
         no_volume=len(zeros) == len(bars),
         zero_volume_dates=[] if len(zeros) == len(bars) else zeros,
+        rejected=rejected,
+        last_row_date=max(seen),
     )
 
 
@@ -352,6 +443,20 @@ def stored_range(db: Session, series: UsIndex) -> tuple[date | None, date | None
         ).where(MarketBar.instrument_id == item.id)
     ).one()
     return row[0], row[1]
+
+
+def _stored_days(db: Session, series: UsIndex, days: Iterable[date]) -> set[date]:
+    return set(
+        db.scalars(
+            select(MarketBar.trading_date)
+            .join(Instrument, Instrument.id == MarketBar.instrument_id)
+            .where(
+                Instrument.exchange == EXCHANGE,
+                Instrument.symbol == series.symbol,
+                MarketBar.trading_date.in_(list(days)),
+            )
+        )
+    )
 
 
 @dataclass
@@ -495,6 +600,25 @@ def store_us_index_bars(
     return result
 
 
+def _with_earlier_rejections(
+    db: Session, series: UsIndex, session: date, checks: dict[str, Any]
+) -> dict[str, Any]:
+    """CHECKS of a failed attempt with the rows an earlier attempt of the day left
+    out: the day has one quality row, and a failed GET says nothing about them."""
+
+    earlier = db.scalar(
+        select(DataQuality.checks_json).where(
+            DataQuality.entity_type == QUALITY_ENTITY,
+            DataQuality.entity_key == f"{EXCHANGE}:{series.symbol}",
+            DataQuality.as_of_date == session,
+        )
+    )
+    if not (earlier or {}).get("rejected_rows"):
+        return dict(checks)
+    kept = ("requested", "rejected_rows", "last_row_date")
+    return {**checks, **{key: earlier[key] for key in kept if key in earlier}}
+
+
 def _upsert_quality(
     db: Session, series: UsIndex, session: date, status: str, checks: dict[str, Any]
 ) -> None:
@@ -621,7 +745,8 @@ def _write_series(
         error = item.error or OfficialDataError("no answer")
         warnings.append(us_index_warning(series, error))
         checks["error"] = f"{type(error).__name__}: {error}"
-        _upsert_quality(db, series, session, "failed", dict(checks))
+        quality = _with_earlier_rejections(db, series, session, checks)
+        _upsert_quality(db, series, session, "failed", quality)
         return {**checks, "status": "failed"}
     parsed = item.parsed
     checks["first_observation"] = parsed.bars[0].trading_date.isoformat()
@@ -635,6 +760,19 @@ def _write_series(
             f"{WARNING_PREFIX} stored no volume for {EXCHANGE} {series.symbol} on "
             f"{len(days)} day(s) FinMind {data_id(series)} gave 0: {', '.join(days[:10])}"
         )
+    status = "complete"
+    if parsed.rejected:
+        days = [item.trading_date for item in parsed.rejected]
+        entries = rejected_entries(parsed.rejected, _stored_days(db, series, days))
+        checks["rejected_rows"] = entries
+        checks["last_row_date"] = parsed.last_row_date.isoformat()
+        warnings.append(
+            f"{WARNING_PREFIX} left out {len(entries)} row(s) of {EXCHANGE} "
+            f"{series.symbol} FinMind {data_id(series)}: {rejected_text(entries)}"
+        )
+        expected = expected_session(session).isoformat()
+        if any(e["trading_date"] == expected and not e["stored"] for e in entries):
+            status = ROW_REJECTED
     try:
         with db.begin_nested():
             written = store_us_index_bars(
@@ -647,7 +785,8 @@ def _write_series(
     except Exception as exc:
         warnings.append(us_index_warning(series, exc))
         checks["error"] = f"{type(exc).__name__}: {exc}"
-        _upsert_quality(db, series, session, "failed", dict(checks))
+        quality = _with_earlier_rejections(db, series, session, checks)
+        _upsert_quality(db, series, session, "failed", quality)
         return {**checks, "status": "failed"}
     if written.conflicts:
         warnings.append(
@@ -658,8 +797,16 @@ def _write_series(
     if written.revisions:
         checks["value_revision_rows"] = written.revisions
     missing = ["volume"] if parsed.no_volume else []
-    _upsert_quality(db, series, session, "complete", {**checks, "_missing": missing})
-    return {**checks, "status": "complete", "conflicts": written.conflicts}
+    if status == ROW_REJECTED:
+        missing.insert(0, "close")
+    _upsert_quality(
+        db,
+        series,
+        session,
+        "partial" if status == ROW_REJECTED else status,
+        {**checks, "_missing": missing},
+    )
+    return {**checks, "status": status, "conflicts": written.conflicts}
 
 
 def write_us_index_series(
@@ -727,8 +874,9 @@ def collect_us_indexes(
     One ``us_index_collect`` run.  The request windows are read first and
     that read transaction is ended before the GETs (no write lock is held
     while FinMind answers); each index is written in its own savepoint.  The
-    run is ``success`` when every index is complete, ``partial`` when some
-    are, ``failed`` when none is.  With ``skip_reason`` (the job's
+    run is ``success`` when every index is complete, ``failed`` when every one
+    failed, else ``partial`` (an index whose expected row was left out is
+    ``row_rejected``, #1888).  With ``skip_reason`` (the job's
     ``low_memory``/``git_busy``, as daily records its skips) nothing is asked
     and the run is ``skipped``.  The indicator and feature rows of the
     indexes whose bars changed are rebuilt at the end.
@@ -810,9 +958,9 @@ def collect_us_indexes(
         run.status = (
             "success"
             if len(complete) == len(results)
-            else "partial"
-            if complete
             else "failed"
+            if all(entry["status"] == "failed" for entry in results.values())
+            else "partial"
         )
         run.records = sum(
             entry.get("counts", {}).get("inserted", 0)
@@ -863,6 +1011,7 @@ def collect_us_indexes(
                     "counts",
                     "first_observation",
                     "latest_observation",
+                    "rejected_rows",
                     "error",
                 )
                 if key in entry

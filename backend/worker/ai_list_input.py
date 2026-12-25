@@ -79,7 +79,7 @@ from app.x4_list import X4_VERSION, latest_quarter
 from . import premarket_input
 from .pipeline import _corporate_action_factor
 from .premarket_input import PRICE_BASIS, SHARES_PER_LOT, Snapshot
-from .us_adr_bars import ADR_BY_STOCK, WINDOW_DAYS, Adr
+from .us_adr_bars import ADR_BY_STOCK, WINDOW_DAYS, Adr, rejected_days
 from .us_index_bars import expected_session
 
 FACT_VERSION = "ai_list_facts_v1"
@@ -987,6 +987,13 @@ ADR_STATUS_TEXT = {
     "no_base": "缺名單日以前的收盤，算不出漲跌幅",
     "not_by_cutoff": "截止點之後才改寫，截止點當時的值不在資料庫",
 }
+# A row left out (#1888); DAYS are the US dates.
+ADR_REJECTED_TEXT = {
+    "base_rejected": "基準那天（美股 {days}）來源的價格有誤、沒有收，算不出漲跌幅",
+    "latest_rejected": "名單日收盤後的美股交易日（{days}）來源的價格有誤、沒有收，"
+    "沒有可用的收盤",
+    "expected_rejected": "美股 {days} 來源的價格有誤、沒有收，只給到 `us_date` 那天",
+}
 
 
 def _move_pct(now: float, then: float) -> float:
@@ -1006,7 +1013,11 @@ def adr_object(
     several after a closure.  The base is early in the Taipei morning of LIST_DATE,
     before Taiwan opens, so the move covers Taiwan's session of LIST_DATE too and
     overlaps ``tw_change_pct``; it is not only what came after the Taiwan close.
-    PRICE is the stock's own ``price`` object of LIST_DATE."""
+    PRICE is the stock's own ``price`` object of LIST_DATE.
+
+    A US session whose row was left out (#1888) is never skipped over: as the base
+    there is no move (``base_rejected``), after LIST_DATE it is named in
+    ``rejected_us_dates`` and counted in ``us_sessions``."""
 
     expected = expected_session(session_date)
     head = {"symbol": adr.symbol, "expected_us_date": expected.isoformat()}
@@ -1022,8 +1033,30 @@ def adr_object(
     ).all()
     after = [row for row in rows if row.trading_date >= list_date]
     before = [row for row in rows if row.trading_date < list_date]
+    rejected = rejected_days(
+        db, adr, cutoff_at, expected - timedelta(days=WINDOW_DAYS), expected
+    )
+    left_out = sorted(rejected - {row.trading_date for row in rows})
+    later = [day for day in left_out if day >= list_date]
     if not after:
+        if later:
+            return {
+                **head,
+                "status": "latest_rejected",
+                "rejected_us_dates": [day.isoformat() for day in later],
+            }
         return {**head, "status": "missing"}
+    missed = [
+        day
+        for day in left_out
+        if day < list_date and (not before or day > before[-1].trading_date)
+    ]
+    if missed:
+        return {
+            **head,
+            "status": "base_rejected",
+            "rejected_us_dates": [day.isoformat() for day in missed],
+        }
     if not before:
         return {**head, "status": "no_base"}
     latest, base = after[-1], before[-1]
@@ -1037,7 +1070,7 @@ def adr_object(
         "us_date": latest.trading_date.isoformat(),
         "close_usd": latest.close,
         "base_us_date": base.trading_date.isoformat(),
-        "us_sessions": len(after),
+        "us_sessions": len(after) + sum(day < latest.trading_date for day in later),
         "change_pct": change,
         "change_basis": "raw_close",
         "tw_date": list_date.isoformat(),
@@ -1045,7 +1078,13 @@ def adr_object(
         "tw_change_basis": PRICE_BASIS,
         "source": latest.source,
     }
-    if round(abs(adjusted - change), 2) >= ADR_ADJUSTED_DIFF:
+    if later:
+        out["rejected_us_dates"] = [day.isoformat() for day in later]
+    if rejected & {latest.trading_date, base.trading_date}:
+        # A stored value kept over a later bad row: its adj_close is of an older
+        # answer than the other's.
+        out["adjusted_change_status"] = "not_comparable"
+    elif round(abs(adjusted - change), 2) >= ADR_ADJUSTED_DIFF:
         out["adjusted_change_pct"] = adjusted
     return out
 
@@ -1058,6 +1097,7 @@ def with_adr(db: Session, snapshot: Snapshot) -> Snapshot:
 
     payload = copy.deepcopy(snapshot.payload)
     lacking: dict[str, list[str]] = {}
+    rejected: dict[str, set[str]] = {}
     for item in payload["candidates"]:
         adr = ADR_BY_STOCK.get((item.get("exchange"), item["symbol"]))
         if adr is None:
@@ -1072,14 +1112,24 @@ def with_adr(db: Session, snapshot: Snapshot) -> Snapshot:
         )
         item["adr"] = facts
         if "status" in facts:
-            lacking.setdefault(facts["status"], []).append(item["symbol"])
-        elif facts["us_date"] < facts["expected_us_date"]:
-            lacking.setdefault("expected_missing", []).append(item["symbol"])
+            reason = facts["status"]
+        elif facts["us_date"] >= facts["expected_us_date"]:
+            continue
+        elif facts["expected_us_date"] in facts.get("rejected_us_dates", ()):
+            reason = "expected_rejected"
+        else:
+            reason = "expected_missing"
+        lacking.setdefault(reason, []).append(item["symbol"])
+        rejected.setdefault(reason, set()).update(facts.get("rejected_us_dates", ()))
     expected = expected_session(snapshot.session_date).isoformat()
     texts = {
         **ADR_STATUS_TEXT,
         "expected_missing": f"沒有美股 {expected} 的資料（還沒到或美股休市），"
         "只給到 `us_date` 那天",
+        **{
+            reason: text.format(days="、".join(sorted(rejected.get(reason, ()))))
+            for reason, text in ADR_REJECTED_TEXT.items()
+        },
     }
     payload["input_gaps"] = [
         gap for gap in payload.get("input_gaps", []) if gap.get("item") != "adr"

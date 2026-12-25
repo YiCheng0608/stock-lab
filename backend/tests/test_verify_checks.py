@@ -4686,3 +4686,25 @@ def test_s18_measures_the_directory_the_search_and_the_stock_page(tmp_path):
     run = FakeRun(tmp_path, payloads, {"search-390": "個股\n"}, metas=metas)
     with pytest.raises(page_checks.Fail, match="search-390 沒有搜尋建議"):
         page_checks.s18(run, None)
+
+
+def test_t22_mirrors_the_days_a_source_got_wrong(tmp_path):
+    """#1888: 「（12/24 資料有誤）」 after the index, on the line and on the row."""
+
+    bad = {"rejected_dates": ["2026-11-12"]}
+    indexes = [
+        _us_index("SPX", 0.005362),
+        _us_index("IXIC", None, **bad),
+        _us_index("DJI", 0.0),
+        _us_index("SOX", None, **bad),
+    ]
+    line = (
+        "隔夜美股 資料 2026/11/13 S&P 500 +0.54% · NASDAQ —（11/12 資料有誤） · "
+        "道瓊 0.00% · 費半 —（11/12 資料有誤）"
+    )
+    page = US_PAGE.replace(US_LINE, line).replace(
+        "費半 +2.04% 上市", "費半 —（11/12 資料有誤） 上市"
+    )
+    page_checks.t22(FakeRun(tmp_path, _overnight(indexes), {"today-1280": page}))
+    with pytest.raises(page_checks.Fail):
+        page_checks.t22(FakeRun(tmp_path, _overnight(indexes), {"today-1280": US_PAGE}))

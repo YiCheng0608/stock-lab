@@ -7,15 +7,16 @@ recomputed on the weekly series with the same formulas (app.indicators).
 
 from __future__ import annotations
 
-from datetime import timezone
+from datetime import date, timezone
 from typing import Any
 
-from sqlalchemy import desc, select
+from sqlalchemy import desc, func, select
 from sqlalchemy.orm import Session
 
 from worker.indicator_batch import SOURCE as INDICATOR_SOURCE
 from worker.indicator_batch import load_indicator_bars
 
+from .domain import US_INDEX_EXCHANGE, US_INDEXES
 from .indicators import (
     FIELDS,
     INDICATOR_VERSION,
@@ -26,6 +27,7 @@ from .indicators import (
     compute_indicators,
 )
 from .market_change import adjacent_change, traded_close
+from .market_overview import us_rejected
 from .models import CorporateAction, Instrument, MarketBar, TechnicalIndicator
 
 NOT_COMPUTED = "not_computed"
@@ -108,7 +110,9 @@ def _latest_change(
 
     The header computes its change from the bars, but only this says why there
     is none: ``no_previous_close`` or ``first_trading_day``, the same status as
-    the candidate and theme member ``market``.
+    the candidate and theme member ``market``.  A US index whose row before the
+    latest bar was left out (#1888) has no change either: ``no_previous_close``,
+    or the header would take the bar before that as the previous day.
     """
 
     if not items:
@@ -125,7 +129,7 @@ def _latest_change(
     )
     if traded_close(bar) is None:
         return None
-    return adjacent_change(
+    change = adjacent_change(
         db,
         instrument.id,
         bar.trading_date,
@@ -133,6 +137,21 @@ def _latest_change(
         {},
         listing_date=instrument.listing_date,
     )
+    if _base_rejected(db, instrument, bar.trading_date):
+        change.update(change=None, change_pct=None, change_status="no_previous_close")
+    return change
+
+
+def _base_rejected(db: Session, instrument: Instrument, latest: date) -> bool:
+    series = next((s for s in US_INDEXES if s.symbol == instrument.symbol), None)
+    if instrument.exchange != US_INDEX_EXCHANGE or series is None:
+        return False
+    previous = db.scalar(
+        select(func.max(MarketBar.trading_date)).where(
+            MarketBar.instrument_id == instrument.id, MarketBar.trading_date < latest
+        )
+    )
+    return "change_reason" in us_rejected(db, series, previous, latest)
 
 
 def _weekly(

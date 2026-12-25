@@ -40,6 +40,7 @@ from test_ai_challenger_v3 import HOLD_V2_HASH, SHORT_V2_HASH, two_quarters, wit
 from test_ai_list import job as hold_job
 from test_ai_list import ok
 from test_ai_short import job as short_job
+from test_premarket_ai import job as premarket_job
 from test_premarket_ai import (
     BROKEN,
     RATE_LIMITED,
@@ -49,16 +50,25 @@ from test_premarket_ai import (
     L,
     linux_only,
     tpe,
+    valid,
 )
 from test_quant_review import BEFORE_OPEN, _hold_pool, _tiers
 
-from app.models import AiListPick, UsAdrDaily
+from app.models import (
+    AiListPick,
+    DataQuality,
+    IngestionRun,
+    Instrument,
+    MarketBar,
+    UsAdrDaily,
+)
 from worker import (
     ai_list,
     ai_list_input,
     ai_list_reading,
     ai_short_input,
     ai_short_reading,
+    premarket_ai,
 )
 from worker import quant_review
 
@@ -499,3 +509,181 @@ def test_v4_failing_leaves_every_row_before_it(
     assert rows(seen["count"]) == (seen["before"], seen["count"])
     log = _log(env, prefix)
     assert "--- result status=done" in log and "end exit=0" in log
+
+
+# --- a US session left out (#1888) ----------------------------------------------------
+
+THURSDAY = date(2026, 11, 19)
+
+
+def left_out(db, *days, symbol="TSM", stored=False, captured=SEEN):
+    """The run of D whose answer had bad rows on DAYS."""
+
+    entry = {
+        "status": "complete",
+        "latest": THURSDAY.isoformat(),
+        "last_row_date": L.isoformat(),
+        "captured_at": captured.isoformat(),
+        "rejected_rows": [
+            {
+                "trading_date": day.isoformat(),
+                "reason": "high_low_outside",
+                "stored": stored,
+            }
+            for day in days
+        ],
+    }
+    db.add(
+        IngestionRun(
+            run_type="us_adr_collect",
+            source="finmind",
+            run_date=D,
+            status="partial",
+            metadata_json={"adrs": {symbol: entry}},
+        )
+    )
+    db.commit()
+
+
+def gap_text(shot, reason):
+    return next(
+        gap["text"] for gap in shot.payload["input_gaps"] if gap.get("reason") == reason
+    )
+
+
+def test_a_base_left_out_gives_no_move_over_two_sessions(db, world):
+    bar(db, "TSM", THURSDAY, 190.0, seen=tpe(L, 7, 31))
+    bar(db, "TSM", L, 206.0)
+    left_out(db, FRIDAY)
+    shot = with_all(db)
+    assert _item(shot, "2330")["adr"] == {
+        "symbol": "TSM",
+        "expected_us_date": "2026-11-23",
+        "status": "base_rejected",
+        "rejected_us_dates": ["2026-11-20"],
+    }
+    assert adr_gaps(shot)["base_rejected"] == ["2330"]
+    text = gap_text(shot, "base_rejected")
+    assert "2026-11-20" in text and "休市" not in text
+    assert ai_list_input.adr_no_call(shot) == "no_adr_data"
+
+
+def test_the_only_session_since_the_list_date_left_out_is_not_called_missing(db, world):
+    bar(db, "TSM", FRIDAY, 200.0, seen=tpe(L, 7, 31))
+    left_out(db, L)
+    shot = with_all(db)
+    facts = _item(shot, "2330")["adr"]
+    assert facts["status"] == "latest_rejected"
+    assert facts["rejected_us_dates"] == ["2026-11-23"]
+    assert "2330" not in adr_gaps(shot)["missing"]
+    assert "2026-11-23" in gap_text(shot, "latest_rejected")
+
+
+def test_an_answer_after_the_cutoff_is_not_read(db, world):
+    bar(db, "TSM", FRIDAY, 200.0, seen=tpe(L, 7, 31))
+    left_out(db, L, captured=tpe(D, 8, 31))
+    assert _item(with_all(db), "2330")["adr"]["status"] == "missing"
+
+
+@pytest.mark.parametrize("which", ["middle", "expected"])
+def test_a_session_left_out_of_a_long_closure_is_counted_and_named(db, world, which):
+    """The list date is Friday's: Friday, Monday and Tuesday have closed since."""
+
+    adr = ai_list_input.ADR_BY_STOCK[("TWSE", "2330")]
+    bar(db, "TSM", THURSDAY, 200.0)
+    bar(db, "TSM", FRIDAY, 204.0)
+    bad = L
+    if which == "middle":
+        bar(db, "TSM", D, 210.0)
+    left_out(db, bad)
+    wednesday = D + timedelta(days=1 if which == "middle" else 0)
+    facts = ai_list_input.adr_object(
+        db, adr, {}, FRIDAY, wednesday, tpe(wednesday, 8, 15)
+    )
+    assert facts["rejected_us_dates"] == [L.isoformat()]
+    if which == "middle":
+        assert (facts["us_date"], facts["us_sessions"]) == (D.isoformat(), 3)
+        assert facts["change_pct"] == 5.0
+    else:
+        assert (facts["us_date"], facts["us_sessions"]) == (FRIDAY.isoformat(), 1)
+        assert facts["change_pct"] == 2.0
+
+
+def test_a_kept_value_is_not_compared_by_its_adjusted_close(db, world):
+    usual(db, adj=100.0)
+    left_out(db, FRIDAY, stored=True)
+    facts = _item(with_all(db), "2330")["adr"]
+    assert facts["change_pct"] == 3.0
+    assert facts["adjusted_change_status"] == "not_comparable"
+    assert "adjusted_change_pct" not in facts and "rejected_us_dates" not in facts
+
+
+def _us_base_left_out(db, symbols=("SPX", "IXIC", "DJI", "SOX")):
+    """Each index's Friday is gone and named by D's run."""
+
+    for symbol in symbols:
+        index = db.scalar(select(Instrument).where(Instrument.symbol == symbol))
+        db.delete(
+            db.scalar(
+                select(MarketBar).where(
+                    MarketBar.instrument_id == index.id,
+                    MarketBar.trading_date == FRIDAY,
+                )
+            )
+        )
+        db.add(
+            DataQuality(
+                entity_type="us_index_series",
+                entity_key=f"US:{symbol}",
+                as_of_date=D,
+                status="complete",
+                checks_json={
+                    "requested": ["2026-11-10", L.isoformat()],
+                    "latest_observation": L.isoformat(),
+                    "last_row_date": L.isoformat(),
+                    "closed_dates": [],
+                    "rejected_rows": [
+                        {
+                            "trading_date": FRIDAY.isoformat(),
+                            "reason": "high_low_outside",
+                        }
+                    ],
+                },
+            )
+        )
+    db.commit()
+
+
+def test_the_us_input_has_no_change_over_a_base_left_out(db, world):
+    before = hold_base(db).payload["us_indices"]
+    _us_base_left_out(db, ("SPX",))
+    after = hold_base(db).payload["us_indices"]
+    assert after["SPX"] == {
+        **before["SPX"],
+        "change_pct": None,
+        "change_reason": "base_rejected",
+        "rejected_dates": ["2026-11-20"],
+    }
+    assert {**after, "SPX": None} == {**before, "SPX": None}
+
+
+@linux_only
+@pytest.mark.parametrize("kind", ["hold", "short"])
+def test_every_reading_of_the_morning_passes_without_a_us_change(
+    request, monkeypatch, kind
+):
+    """#1888: ``change_pct`` null in the US input stops no run (fake answers)."""
+
+    env = request.getfixturevalue(f"{kind}_env")
+    usual(env.db)
+    _us_base_left_out(env.db)
+    code, out = {"hold": hold_job, "short": short_job}[kind](env, FakeCli(*[ok] * 4))
+    assert code == 0, out
+    versions = _versions(env.db)
+    assert {status for *_, status in versions} == {"done"} and len(versions) == 4
+    for reading in _readings(env.db):
+        assert reading.input_json["us_indices"]["SPX"]["change_pct"] is None
+
+    monkeypatch.setattr(premarket_ai, "_session", ai_list._session)
+    code, out = premarket_job(env, FakeCli(valid))
+    assert code == 0, out

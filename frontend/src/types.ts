@@ -207,6 +207,10 @@ export type ForeignIndex = {
   change_pct?: number | null
   change_pct_method?: 'derived' | string | null
   previous_trading_date?: string | null
+  // Only when the source's row of a day was wrong and left out (Issue 1888): base_rejected (the session before
+  // trading_date: no change) and the days, that one and any after trading_date through expected_date.
+  change_reason?: 'base_rejected' | string
+  rejected_dates?: string[]
   source?: { label: string | null; copyright: string | null; collected_at: string | null; data_as_of?: string | null; raw_payload_id?: number | null }
 }
 

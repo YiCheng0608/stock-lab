@@ -6,6 +6,7 @@ temporary SQLite file and sockets are forbidden.
 
 from __future__ import annotations
 
+import json
 import socket
 from datetime import date, timedelta
 from urllib.parse import parse_qs, urlsplit
@@ -632,6 +633,181 @@ def test_a_rejected_or_failed_index_is_partial_and_keeps_its_raw(factory):
         assert quality.status == "failed"
 
 
+# --- one row that cannot be right (#1888) -----------------------------------------
+
+
+def _bad(day: date, data_id: str = "^GSPC", **change) -> callable:
+    """The answer of FinMind() with DAY's row changed (an open above the high)."""
+
+    def respond(asked, start, end):
+        rows = FinMind()(us.request_url(us.SERIES_BY_SYMBOL["SPX"], start, end))["data"]
+        for item in rows:
+            if item["date"] == day.isoformat():
+                item.update(change or {"Open": item["High"] + 0.04})
+        return answer(rows)
+
+    return respond
+
+
+def _spx_quality(db, session=SESSION):
+    return db.scalar(
+        select(DataQuality).where(
+            DataQuality.entity_key == "US:SPX", DataQuality.as_of_date == session
+        )
+    )
+
+
+# Taipei Saturday 2026-09-05 waits for the US session of Friday 09-04.
+SATURDAY = date(2026, 9, 5)
+FRIDAY = date(2026, 9, 4)
+
+
+@pytest.mark.parametrize(
+    "day, status",
+    [
+        (DAYS[0], "complete"),
+        (date(2026, 9, 2), "complete"),
+        (FRIDAY, "row_rejected"),
+    ],
+)
+def test_one_bad_row_leaves_out_its_day_only(factory, day, status):
+    result = _collect(factory, FinMind({"^GSPC": _bad(day)}), session=SATURDAY)
+
+    entry = result["series"]["SPX"]
+    assert entry["status"] == status
+    assert result["status"] == ("success" if status == "complete" else "partial")
+    index = DAYS.index(day)
+    close = 1000.0 + index
+    assert entry["rejected_rows"] == [
+        {
+            "trading_date": day.isoformat(),
+            "reason": "high_low_outside",
+            "open": close + 2 + 0.04,
+            "high": close + 2,
+            "low": close - 3,
+            "close": close,
+            "stored": False,
+        }
+    ]
+    (warning,) = result["warnings"]
+    assert warning.startswith("us index bars left out 1 row(s) of US SPX")
+    assert f"{day.isoformat()} high_low_outside (open " in warning
+    with factory() as db:
+        assert [r.trading_date for r in _bars(db, "SPX")] == [
+            d for d in DAYS if d != day
+        ]
+        assert len(_bars(db, "IXIC")) == len(DAYS)
+        quality = _spx_quality(db, SATURDAY)
+        assert quality.status == ("complete" if status == "complete" else "partial")
+        assert quality.missing_fields_json == (
+            [] if status == "complete" else ["close"]
+        )
+        checks = quality.checks_json
+        assert checks["rejected_rows"] == entry["rejected_rows"]
+        assert checks["last_row_date"] == FRIDAY.isoformat()
+        # The source has a row that day: not a holiday, as the days around it.
+        assert day.isoformat() not in checks["closed_dates"]
+        assert LABOR_DAY_2023.isoformat() in checks["closed_dates"]
+        run = db.get(IngestionRun, result["run_id"])
+        assert run.metadata_json["warnings"] == [warning]
+        assert run.metadata_json["series"]["SPX"]["rejected_rows"]
+        # An index without a bad row records nothing new.
+        other = db.scalar(
+            select(DataQuality).where(DataQuality.entity_key == "US:IXIC")
+        )
+        assert not {"rejected_rows", "last_row_date"} & set(other.checks_json)
+
+
+@pytest.mark.parametrize(
+    "change, reason",
+    [
+        ({"Close": None}, "unreadable_price"),
+        ({"Low": 0}, "unreadable_price"),
+        ({"High": float("nan")}, "unreadable_price"),
+        ({"Low": 99_999.0}, "high_low_outside"),
+        ({"Volume": 1.5}, "unreadable_volume"),
+    ],
+)
+def test_the_reason_names_what_is_wrong_and_fits_in_json(change, reason):
+    rows = [row("^GSPC", f"2026-09-0{d}", 6400.0) for d in (1, 2, 3)]
+    rows[1].update(change)
+    parsed = us.parse_rows(
+        answer(rows), SPX, start=date(2026, 9, 1), end=date(2026, 9, 4)
+    )
+    assert [bar.trading_date.day for bar in parsed.bars] == [1, 3]
+    (left_out,) = parsed.rejected
+    assert (left_out.trading_date, left_out.reason) == (date(2026, 9, 2), reason)
+    json.dumps(us.rejected_entries(parsed.rejected, set()), allow_nan=False)
+
+
+def test_an_answer_whose_every_row_is_bad_is_rejected_whole(factory):
+    rows = [
+        {**row("^GSPC", d.isoformat(), 10.0), "Close": 0} for d in (DAYS[-2], DAYS[-1])
+    ]
+    result = _collect(factory, FinMind({"^GSPC": answer(rows)}))
+    assert result["series"]["SPX"]["status"] == "failed"
+    assert "no usable row" in result["series"]["SPX"]["error"]
+    with factory() as db:
+        assert _bars(db, "SPX") == []
+
+
+def test_a_bad_row_keeps_the_stored_value_and_a_corrected_one_is_filled_in(factory):
+    _collect(factory, FinMind({"^GSPC": _bad(FRIDAY)}), session=SATURDAY)
+    wednesday = date(2026, 9, 2)
+
+    # The next answer corrects Friday and spoils a day that is stored.
+    later = _collect(factory, FinMind({"^GSPC": _bad(wednesday)}), session=SATURDAY)
+    entry = later["series"]["SPX"]
+    assert entry["status"] == "complete" and later["status"] == "success"
+    assert entry["counts"] == {
+        "inserted": 1,
+        "revised": 0,
+        "unchanged": 2,
+        "conflict": 0,
+    }
+    assert entry["rejected_rows"][0]["stored"] is True
+    assert "stored value kept" in later["warnings"][0]
+    with factory() as db:
+        bars = {r.trading_date: r.close for r in _bars(db, "SPX")}
+        assert bars[wednesday] == 1000.0 + DAYS.index(wednesday)
+        assert bars[FRIDAY] == 1000.0 + DAYS.index(FRIDAY)
+
+    # A sound answer leaves no trace of it in the day's record.
+    _collect(factory, FinMind(), session=SATURDAY, force=True)
+    with factory() as db:
+        assert "rejected_rows" not in _spx_quality(db, SATURDAY).checks_json
+
+
+def test_a_failed_attempt_later_that_day_keeps_the_rejected_rows(factory):
+    _collect(factory, FinMind({"^GSPC": _bad(FRIDAY)}), session=SATURDAY)
+    with factory() as db:
+        before = _spx_quality(db, SATURDAY).checks_json
+    _collect(factory, FinMind({"^GSPC": OfficialDataError("503")}), session=SATURDAY)
+    with factory() as db:
+        quality = _spx_quality(db, SATURDAY)
+        assert quality.status == "failed" and "503" in quality.checks_json["error"]
+        for key in ("requested", "rejected_rows", "last_row_date"):
+            assert quality.checks_json[key] == before[key]
+
+
+def test_every_index_with_its_expected_row_left_out_is_partial(factory):
+    def spoiled(data_id, start, end):
+        return answer(
+            [
+                {
+                    **row(data_id, d.isoformat(), 10.0),
+                    **({"High": 1} if d == FRIDAY else {}),
+                }
+                for d in RECENT_DAYS
+            ]
+        )
+
+    fetch = FinMind({item.series_id: spoiled for item in US_INDEXES})
+    result = _collect(factory, fetch, session=SATURDAY)
+    assert result["status"] == "partial"
+    assert {e["status"] for e in result["series"].values()} == {"row_rejected"}
+
+
 def test_every_index_failing_is_a_failed_run(factory):
     fetch = FinMind({item.series_id: OfficialDataError("boom") for item in US_INDEXES})
 
@@ -1046,3 +1222,149 @@ def test_an_index_without_rows_says_why(factory):
         "2026-09-08",
     )
     assert after[0]["status"] == "available"
+
+
+# --- reading around a row left out (#1888) ---------------------------------------
+
+MONDAY = date(2026, 9, 7)
+TO_MONDAY = [*DAYS, MONDAY]
+
+
+def _index(factory, reference, symbol="SPX"):
+    with factory() as db:
+        items = foreign_indices(db, reference.isoformat())
+    return next(item for item in items if item["symbol"] == symbol)
+
+
+def _spoiled_friday(data_id, start, end):
+    """Monday is there, Friday's row is still wrong."""
+
+    rows = FinMind(days=TO_MONDAY)(us.request_url(SPX, start, end))["data"]
+    for item in rows:
+        if item["date"] == FRIDAY.isoformat():
+            item["Open"] = item["High"] + 0.04
+    return answer(rows)
+
+
+def _header(factory, symbol="SPX"):
+    from app.stock_bars import build_stock_bars
+
+    with factory() as db:
+        instrument = us.find_instrument(db, us.SERIES_BY_SYMBOL[symbol])
+        return build_stock_bars(db, instrument, interval="day", limit=5)[
+            "latest_change"
+        ]
+
+
+def test_the_expected_session_left_out_is_named_and_the_change_before_it_stays(factory):
+    _collect(factory, FinMind({"^GSPC": _bad(FRIDAY)}), session=SATURDAY)
+    item = _index(factory, SATURDAY)
+    assert (item["trading_date"], item["freshness"]) == ("2026-09-03", "stale")
+    assert item["change"] == 1.0 and "change_reason" not in item
+    assert item["rejected_dates"] == ["2026-09-04"]
+    # Another attempt that fails that day does not hide it.
+    _collect(factory, FinMind({"^GSPC": OfficialDataError("503")}), session=SATURDAY)
+    assert _index(factory, SATURDAY)["rejected_dates"] == ["2026-09-04"]
+
+
+def test_no_change_over_a_base_left_out_until_the_source_corrects_it(factory):
+    _collect(factory, FinMind({"^GSPC": _bad(FRIDAY)}), session=SATURDAY)
+    _collect(factory, FinMind({"^GSPC": _spoiled_friday}, days=TO_MONDAY))
+
+    item = _index(factory, SESSION)
+    assert (item["trading_date"], item["freshness"]) == ("2026-09-07", "latest")
+    assert item["close"] and item["change"] is None and item["change_pct"] is None
+    assert item["change_reason"] == "base_rejected"
+    assert item["rejected_dates"] == ["2026-09-04"]
+    assert item["previous_trading_date"] == "2026-09-03"
+    header = _header(factory)
+    assert (header["change"], header["change_pct"], header["change_status"]) == (
+        None,
+        None,
+        "no_previous_close",
+    )
+    # The indexes without a bad row are as before: no new field.
+    other = _index(factory, SESSION, "IXIC")
+    assert other["change"] == 2.0
+    assert not {"change_reason", "rejected_dates"} & set(other)
+    assert _header(factory, "IXIC")["change_status"] != "no_previous_close"
+
+    # The next days' failed attempts cover no day: the last answer still decides.
+    for day in range(9, 17):
+        _collect(
+            factory,
+            FinMind({"^GSPC": OfficialDataError("503")}, days=TO_MONDAY),
+            session=date(2026, 9, day),
+        )
+    assert _index(factory, SESSION)["change_reason"] == "base_rejected"
+
+    _collect(factory, FinMind(days=TO_MONDAY), session=date(2026, 9, 17))
+    item = _index(factory, SESSION)
+    assert item["change"] == 1.0
+    assert not {"change_reason", "rejected_dates"} & set(item)
+    assert _header(factory)["change_status"] != "no_previous_close"
+
+
+def test_a_bad_row_the_source_withdraws_is_a_holiday(factory):
+    _collect(factory, FinMind({"^GSPC": _spoiled_friday}, days=TO_MONDAY))
+    assert _index(factory, SESSION)["change_reason"] == "base_rejected"
+    without = [day for day in TO_MONDAY if day != FRIDAY]
+    _collect(
+        factory,
+        FinMind(
+            {
+                "^GSPC": lambda *a: FinMind(days=without)(
+                    us.request_url(SPX, a[1], a[2])
+                )
+            },
+            days=TO_MONDAY,
+        ),
+        force=True,
+    )
+    item = _index(factory, SESSION)
+    assert item["change"] is not None and "rejected_dates" not in item
+
+
+def test_a_day_filled_in_later_gives_the_indicators_of_one_collection(
+    factory, tmp_path
+):
+    """Coordinator's point 1: the days after it are computed again."""
+
+    from app.models import TechnicalFeature
+
+    def derived(made):
+        with made() as db:
+            instrument = us.find_instrument(db, SPX)
+            out = {}
+            for model in (TechnicalIndicator, TechnicalFeature):
+                skip = {
+                    "id",
+                    "instrument_id",
+                    "computed_at",
+                    "created_at",
+                    "updated_at",
+                }
+                out[model.__name__] = [
+                    {
+                        column.key: getattr(item, column.key)
+                        for column in model.__table__.columns
+                        if column.key not in skip
+                    }
+                    for item in db.scalars(
+                        select(model)
+                        .where(model.instrument_id == instrument.id)
+                        .order_by(model.trading_date)
+                    )
+                ]
+            return out
+
+    _collect(factory, FinMind({"^GSPC": _spoiled_friday}, days=TO_MONDAY))
+    gapped = derived(factory)
+    _collect(factory, FinMind(days=TO_MONDAY), force=True)
+    filled = derived(factory)
+    once = _factory(tmp_path / "once.db")
+    _collect(once, FinMind(days=TO_MONDAY))
+    whole = derived(once)
+    once.kw["bind"].dispose()
+    assert filled == whole and filled != gapped
+    assert all(len(rows) for rows in whole.values())
