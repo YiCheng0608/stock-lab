@@ -19,6 +19,7 @@
 - <逐條寫要改的行為；與 Issue 範圍一致，不加新範圍>
 - 查程式：codebase-memory 用 master 索引（project 名稱見 docs/ops/LOCAL.md「工具」，從 `origin/master` 派工時 dispatch.sh 已把它更新到你的起點並驗證；`--base` 子單的索引只對得上 master）；不要對自己的 worktree 跑 `index_repository`；自己改過的檔以 worktree 內的實際檔案為準（docs/WORKFLOW.md「程式索引」）。
 - 文件：<同 PR 要更新的文件>
+- 研究結論：照 docs/spec/evidence.md「研究規則」第 8 條寫，文字不能比判定強（不是研究任務就刪掉這行）
 - UI 任務：更新 `.claude/skills/verify-stock-lab/features/` 對應的檔，或寫明不需更新。
 
 ## 白名單（可改的檔）
