@@ -1,24 +1,29 @@
-檢索式編號,連結,為什麼沒有篩
-14,https://cfet.frankfurt-school.de/wp-content/uploads/2024/09/Real_Time_ML.pdf,第 60 篇之後，超出篩選預算；不判讀
-14,https://export.arxiv.org/pdf/1901.01832,第 60 篇之後，超出篩選預算；不判讀
-14,https://www.lehigh.edu/~xuy219/research/LRYZ.pdf,第 60 篇之後，超出篩選預算；不判讀
-14,https://www.nber.org/papers/w14804.pdf,第 60 篇之後，超出篩選預算；不判讀
-14,https://arxiv.org/pdf/1610.08230,第 60 篇之後，超出篩選預算；不判讀
-14,https://arxiv.org/html/2606.04153,第 60 篇之後，超出篩選預算；不判讀
-15,https://rpc.cfainstitute.org/research/financial-analysts-journal/1988/the-anatomy-of-a-stock-market-winner,第 60 篇之後，超出篩選預算；不判讀
-15,https://link.springer.com/article/10.1007/s11142-009-9104-9,第 60 篇之後，超出篩選預算；不判讀
-15,https://www.aaii.com/journal/article/investment-characteristics-of-stock-market-winners,第 60 篇之後，超出篩選預算；不判讀
-15,https://mro.massey.ac.nz/bitstreams/e3804347-0808-43e1-b284-3f843a642d1f/download,第 60 篇之後，超出篩選預算；不判讀
-15,https://aeaweb.org/conference/2018/preliminary/paper/RZYD3E7K,第 60 篇之後，超出篩選預算；不判讀
-15,https://dash.harvard.edu/server/api/core/bitstreams/024fa407-0b17-4bc4-a247-0187a220bd61/content,第 60 篇之後，超出篩選預算；不判讀
-15,https://rpc.cfainstitute.org/en/research/foundation/1988/selecting-superior-securities,第 60 篇之後，超出篩選預算；不判讀
-15,https://benny.aeaweb.org/conference/2019/preliminary/paper/Tt35T7Gb,第 60 篇之後，超出篩選預算；不判讀
-2,https://core.ac.uk/download/155777465.pdf,看不出是哪一篇，站方拒絕或沒有抓；沒有計入 60 篇
-4,https://core.ac.uk/download/18520896.pdf,看不出是哪一篇，站方拒絕或沒有抓；沒有計入 60 篇
-7,https://www.scribd.com/document/411644500/Polya,看不出是哪一篇，站方拒絕或沒有抓；沒有計入 60 篇
-9,https://d.lib.msu.edu/etd/51120/OBJ/download,看不出是哪一篇，站方拒絕或沒有抓；沒有計入 60 篇
-9,https://acfr.aut.ac.nz/__data/assets/pdf_file/0019/570313/Fat_Fatter_1007_Qian.pdf,看不出是哪一篇，站方拒絕或沒有抓；沒有計入 60 篇
-10,https://repositorio.ucp.pt/bitstreams/c0e52cc2-3687-4348-b435-8434e45a0094/download,看不出是哪一篇，站方拒絕或沒有抓；沒有計入 60 篇
-10,https://core.ac.uk/download/70693239.pdf,看不出是哪一篇，站方拒絕或沒有抓；沒有計入 60 篇
-10,https://core.ac.uk/download/76180818.pdf,看不出是哪一篇，站方拒絕或沒有抓；沒有計入 60 篇
-10,https://shephard.scholars.harvard.edu/resource/sharpe20181105pdf,看不出是哪一篇，站方拒絕或沒有抓；沒有計入 60 篇
+輪次,檢索式編號,連結,為什麼沒有篩
+第一輪,14,https://cfet.frankfurt-school.de/wp-content/uploads/2024/09/Real_Time_ML.pdf,第 60 篇之後，超出篩選預算；不判讀
+第一輪,14,https://export.arxiv.org/pdf/1901.01832,第 60 篇之後，超出篩選預算；不判讀
+第一輪,14,https://www.lehigh.edu/~xuy219/research/LRYZ.pdf,第 60 篇之後，超出篩選預算；不判讀
+第一輪,14,https://www.nber.org/papers/w14804.pdf,第 60 篇之後，超出篩選預算；不判讀
+第一輪,14,https://arxiv.org/pdf/1610.08230,第 60 篇之後，超出篩選預算；不判讀
+第一輪,14,https://arxiv.org/html/2606.04153,第 60 篇之後，超出篩選預算；不判讀
+第一輪,15,https://rpc.cfainstitute.org/research/financial-analysts-journal/1988/the-anatomy-of-a-stock-market-winner,第 60 篇之後，超出篩選預算；不判讀
+第一輪,15,https://link.springer.com/article/10.1007/s11142-009-9104-9,第 60 篇之後，超出篩選預算；不判讀
+第一輪,15,https://www.aaii.com/journal/article/investment-characteristics-of-stock-market-winners,第 60 篇之後，超出篩選預算；不判讀
+第一輪,15,https://mro.massey.ac.nz/bitstreams/e3804347-0808-43e1-b284-3f843a642d1f/download,第 60 篇之後，超出篩選預算；不判讀
+第一輪,15,https://aeaweb.org/conference/2018/preliminary/paper/RZYD3E7K,第 60 篇之後，超出篩選預算；不判讀
+第一輪,15,https://dash.harvard.edu/server/api/core/bitstreams/024fa407-0b17-4bc4-a247-0187a220bd61/content,第 60 篇之後，超出篩選預算；不判讀
+第一輪,15,https://rpc.cfainstitute.org/en/research/foundation/1988/selecting-superior-securities,第 60 篇之後，超出篩選預算；不判讀
+第一輪,15,https://benny.aeaweb.org/conference/2019/preliminary/paper/Tt35T7Gb,第 60 篇之後，超出篩選預算；不判讀
+第一輪,2,https://core.ac.uk/download/155777465.pdf,看不出是哪一篇，站方拒絕或沒有抓；沒有計入 60 篇
+第一輪,4,https://core.ac.uk/download/18520896.pdf,看不出是哪一篇，站方拒絕或沒有抓；沒有計入 60 篇
+第一輪,7,https://www.scribd.com/document/411644500/Polya,看不出是哪一篇，站方拒絕或沒有抓；沒有計入 60 篇
+第一輪,9,https://d.lib.msu.edu/etd/51120/OBJ/download,看不出是哪一篇，站方拒絕或沒有抓；沒有計入 60 篇
+第一輪,9,https://acfr.aut.ac.nz/__data/assets/pdf_file/0019/570313/Fat_Fatter_1007_Qian.pdf,看不出是哪一篇，站方拒絕或沒有抓；沒有計入 60 篇
+第一輪,10,https://repositorio.ucp.pt/bitstreams/c0e52cc2-3687-4348-b435-8434e45a0094/download,看不出是哪一篇，站方拒絕或沒有抓；沒有計入 60 篇
+第一輪,10,https://core.ac.uk/download/70693239.pdf,看不出是哪一篇，站方拒絕或沒有抓；沒有計入 60 篇
+第一輪,10,https://core.ac.uk/download/76180818.pdf,看不出是哪一篇，站方拒絕或沒有抓；沒有計入 60 篇
+第一輪,10,https://shephard.scholars.harvard.edu/resource/sharpe20181105pdf,看不出是哪一篇，站方拒絕或沒有抓；沒有計入 60 篇
+補搜,16,https://thesis.lib.ncku.edu.tw/thesis/detail/445fc401a72362e48db7c443a9ca488f,第 9 個連結，超出每條 8 篇
+補搜,17,https://nccur.lib.nccu.edu.tw/handle/140.119/145779,第一輪看過，不重算
+補搜,11,https://www.mdpi.com/1911-8074/19/7/462,第一輪看過，不重算
+補搜,17,https://www.econbiz.de/Record/cross-sectional-return-predictability-in-taiwan-stock-exchange-an-empirical-investigation/10010392606,同一輪已有同一篇
+補搜,11,https://core.ac.uk/download/343511119.pdf,同一輪已有同一篇

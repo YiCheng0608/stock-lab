@@ -1,0 +1,1 @@
+{"title":"左尾風險低的先","kind":"假設","mechanism":"個股自己過去一年日報酬最差 1%～5% 的損失（左尾風險）小的先買；左尾大的之後繼續跌（左尾動能）","data":"日線","params":"近 240 日的 VaR 或 ES","keywords":["左尾風險","left-tail risk"],"literature":["Atilgan (2020)"]}
