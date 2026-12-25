@@ -138,6 +138,8 @@ def test_the_conditions_the_rounds_state_are_in_the_notes():
         ("intraday returns of peers", "隔夜與日間"),
         ("ex-ante crash risk", "崩跌風險"),
         ("左尾風險小者先", "崩跌風險"),
+        ("左尾風險小者先", "低波動"),
+        ("left-tail risk", "低波動"),
         ("volatility-managed portfolios", "部位大小"),
     ],
 )
