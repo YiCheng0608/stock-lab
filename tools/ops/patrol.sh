@@ -37,7 +37,14 @@
 # beside it (#1836, below), with --done one line in
 # <data>/logs/events-done.jsonl, and on every way out after the slots
 # <data>/logs/slots-verdict.json (slots.py verdict: a temporary file and rename; the
-# monitor's hourly slots_reminder reads it, #1582).
+# monitor's hourly slots_reminder reads it, #1582). --no-topic writes only
+# <data>/logs/no-topic.json, the same way.
+#
+# Nothing to open (#1892): while the coordinator's "沒有可開的項目" comment recorded with
+# --no-topic holds (slots.py no_topic_state: the research inputs on origin/master are as
+# they were, by the local git, and the comment is under 7 days old), the research line has
+# "；已查過，下次每日提醒：<comment>" after it, the exit stays 13, and the verdict file's
+# no_topic makes the monitor remind once a day instead of hourly.
 #
 # The slots (#727): after the questions, slots.py prints 名額：已用 N／3 with each task
 # counted or not and the comment it was decided on, read from the same GraphQL answer
@@ -97,6 +104,11 @@
 #   --take-over       overwrite another session's heartbeat younger than an hour (a new
 #                     coordinator taking over without the old one's handoff marker)
 #   --heartbeat-only  write the heartbeat and stop (take_over.sh's first step)
+#   --no-topic URL    record the coordinator's comment on #1314 whose first line says
+#                     沒有可開的項目 and stop (no heartbeat, one gh call); from the next
+#                     patrol on exit 13 reminds once a day. Exit 65 when the comment does
+#                     not qualify, 1 when GitHub was not read, 2 when git or the write
+#                     failed; nothing is written then
 #   --transcript PATH this session's transcript, default $STOCK_TRANSCRIPT, then found
 #                     by session id
 #   --data-dir DIR    default $STOCK_DATA_DIR, then $HOME/<data_dir_name> (docs/ops/WORKFLOW_CONFIG.md)
@@ -111,7 +123,7 @@ script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$script_dir/coordinator_lib.sh"
 
 session_id="${CLAUDE_CODE_SESSION_ID:-${CODEX_THREAD_ID:-}}" handle="${ORCA_TERMINAL_HANDLE:-}" max_gh=default take_over=0 done_args=()
-full=0 heartbeat_only=0 transcript="${STOCK_TRANSCRIPT:-}" overview=0 overview_numbers=()
+full=0 heartbeat_only=0 no_topic="" transcript="${STOCK_TRANSCRIPT:-}" overview=0 overview_numbers=()
 while [ $# -gt 0 ]; do
   case "$1" in
     -h | --help) awk 'NR > 1 && !/^#/ { exit } NR > 1' "${BASH_SOURCE[0]}"; exit 0 ;;
@@ -123,7 +135,7 @@ while [ $# -gt 0 ]; do
       while [ $# -gt 0 ] && [[ "$1" =~ ^#?[0-9]+$ ]]; do overview_numbers+=("${1#\#}"); shift; done
       continue ;;
     --heartbeat-only) heartbeat_only=1; shift; continue ;;
-    --session-id | --terminal | --done | --max-gh | --data-dir | --python | --transcript)
+    --session-id | --terminal | --done | --max-gh | --data-dir | --python | --transcript | --no-topic)
       [ $# -ge 2 ] || die "$1 needs a value" 64
       case "$1" in
         --session-id) session_id="$2" ;;
@@ -133,6 +145,10 @@ while [ $# -gt 0 ]; do
         --data-dir) data_dir="$2" ;;
         --python) python="$2" ;;
         --transcript) transcript="$2" ;;
+        --no-topic)
+          no_topic="$2"
+          [[ "$no_topic" =~ ^https://github\.com/[A-Za-z0-9._/-]+/issues/[0-9]+#issuecomment-[0-9]+$ ]] \
+            || die "--no-topic 要是 Issue 留言的連結（…/issues/<n>#issuecomment-<id>）：$no_topic" 64 ;;
       esac
       shift 2
       continue
@@ -156,6 +172,15 @@ iso() { epoch_fmt "$1"; }
 logs="$data_dir/logs"
 heartbeat="$logs/coordinator-heartbeat.json"
 [ -d "$logs" ] || die "資料目錄沒有 logs/：$logs" 2
+
+# --no-topic (#1892): one gh call reads the comment, slots.py checks and records it.
+if [ -n "$no_topic" ]; then
+  [ "$max_gh" -ge 1 ] || die "--no-topic 要讀一次 GitHub，不能和 --max-gh 0 一起用" 64
+  comment="$(gh api "repos/$GH_REPO/issues/comments/${no_topic##*-}")" && [ -n "$comment" ] \
+    || die "GitHub 讀不到這則留言，沒有記下：$no_topic" 1
+  printf '%s' "$comment" | "$python" -X utf8 "$script_dir/slots.py" no-topic "$logs" "$now" "$repo_root" "$no_topic"
+  exit $?
+fi
 
 # 1. heartbeat. Another session's heartbeat younger than an hour (the handbook's liveness
 # window) is kept unless that session left a handoff marker or --take-over is given
@@ -402,10 +427,17 @@ vacancy="" vacancy_rc=0
 # The slots' verdict for the monitor (#1582): slots.py writes its fields here, finish
 # below writes <logs>/slots-verdict.json with this run's exit on every way out from here.
 verdict_fields="$(mktemp 2>/dev/null)" || verdict_fields=""
+# Whether the recorded "nothing to open" still holds (#1892): the JSON for the verdict, then
+# the note for the research line when it does. Failed: not valid, the hourly reminders.
+no_topic_doc="" no_topic_note=""
+if no_topic_out="$("$python" -X utf8 "$script_dir/slots.py" no-topic-state "$logs" "$now" "$repo_root")"; then
+  no_topic_doc="${no_topic_out%%$'\n'*}"
+  [ "$no_topic_doc" = "$no_topic_out" ] || no_topic_note="；${no_topic_out#*$'\n'}"
+fi
 finish() {
   local has_marker=0
   [ -f "$marker" ] && has_marker=1
-  if ! "$python" -X utf8 "$script_dir/slots.py" verdict "$logs" "$now" "$1" "$verdict_fields" "$has_marker"; then
+  if ! "$python" -X utf8 "$script_dir/slots.py" verdict "$logs" "$now" "$1" "$verdict_fields" "$has_marker" "$no_topic_doc"; then
     echo "名額判定檔寫不進去：$logs/slots-verdict.json（monitor 的名額提醒用它，見 docs/ops/MONITOR.md）" >&2
   fi
   [ -n "$verdict_fields" ] && rm -f -- "$verdict_fields"
@@ -521,7 +553,7 @@ if [ -n "$vacancy" ]; then
     echo "$vacancy（patrol exit 11）"
     finish 11
   fi
-  [ "$vacancy_rc" = 13 ] && [ "$gov_n" = 0 ] || echo "$vacancy"
+  [ "$vacancy_rc" = 13 ] && [ "$gov_n" = 0 ] || echo "$vacancy$no_topic_note"
 fi
 # A decision not in #1's body (#807): after the handoff and the slots; a handoff marker
 # prints it only (a coordinator handing off does not edit #1).
@@ -534,7 +566,7 @@ if [ "$gov_n" -gt 0 ]; then
   finish 12
 fi
 if [ "$vacancy_rc" = 13 ]; then
-  echo "$vacancy（patrol exit 13）"
+  echo "$vacancy（patrol exit 13）$no_topic_note"
   finish 13
 fi
 finish 0

@@ -38,16 +38,21 @@
 - **名額事件與名額提醒**（[#1582](https://github.com/YiCheng0608/stock-lab/issues/1582)，[決定 7683476286](https://github.com/YiCheng0608/stock-lab/issues/1582#issuecomment-7683476286)）：
   - **查明**：#1582 以前，`slots` 的去重鍵只有 task worktree 集合的 hash。2026-12-13 #1578 結案後剩下的集合，8 小時前（seq 6578）已經記過，這一輪就被當成重複丟掉；它又是搭下一次，之後也沒有東西提醒。名額因此空到隔天 08:07。
   - **`slots`**：去重鍵改成 `slots:<集合 hash>:<第一次看到這個集合的時間>`。這個時間記在 `monitor-state.json` 的 `slot_set`／`slot_set_since`，所以回到看過的集合也會再記。分級改成立即。daily 時段（`workflow.json` 的 `daily_window`）[放行](COORDINATOR_REFERENCE.md#daily-時段的放行)前不記，放行或時段過後第一輪補記。時段內還沒放行時，每輪用 `docker exec` 讀一次當天的 daily 日誌（合計最多 5 秒，讀不到就當沒放行）；放行到幾點記在 `monitor-state.json` 的 `daily_open_until`，那之前不再讀（#1838）。
-  - **`slots_reminder`**：每輪讀 `patrol.sh` 寫的 `logs/slots-verdict.json`。下面三個條件都成立時，每個台北小時記一則立即事件，去重鍵是 `slots_reminder:<slots_exit>:<台北 YYYY-MM-DDTHH>`。
+  - **`slots_reminder`**：每輪讀 `patrol.sh` 寫的 `logs/slots-verdict.json`。下面三個條件都成立時，每個台北小時記一則立即事件，去重鍵是 `slots_reminder:<slots_exit>:<台北 YYYY-MM-DDTHH>`（查過沒有可開的項目時改成每天一則，見下面「已查過」）。
     - `slots_exit` 是 11（有可派的待辦）或 13（研究單少於 2 張、沒有可派的單）；
     - 不是換手的 `exit` 10，也不是有換手標記（`marker`）的那次。daily 時段內只印出的 11／13（`held: "daily"`，patrol 的 `exit` 是 0 或 12）照樣算；
     - 判定比最近一次集合變動新，或變動後 worktree 仍少於 3 個。
-  - **提醒的內文**：例如「名額空 2 個、研究單 0 張（patrol 08:30 判定 exit 13）」，11 另列可派的單。
+  - **已查過，改成每天一則**（[#1892](https://github.com/YiCheng0608/stock-lab/issues/1892)）：`slots_exit` 是 13，而且判定檔的 `no_topic.valid` 是 `true` 時，每個台北日最多一則，09:00 以後才記，去重鍵是 `slots_reminder:13:<台北 YYYY-MM-DD>`。
+    - 當天已經有 13 的提醒（含每小時的）就不再記，下一則是隔天 09:00。
+    - 有效與否只由 patrol 判定（[已查過沒有可開的項目](COORDINATOR_REFERENCE.md#並行名額的判定)），monitor 只讀判定檔，不讀 git、不打 gh。沒有這個欄位（舊版 patrol 寫的）或不是 `true`，照舊每小時。
+    - 失效後的下一輪就恢復每小時。exit 11 的提醒、`slots` 事件與留言的時點、分級都不變。
+    - 每天一則時，兩次 patrol 可以隔超過 24 小時（最長 33 小時），所以這時判定滿 48 小時（`NO_TOPIC_VERDICT_TTL`）才算過期。
+  - **提醒的內文**：例如「名額空 2 個、研究單 0 張（patrol 08:30 判定 exit 13）」，11 另列可派的單，已查過的另附那則留言的連結。
   - **不提醒的情況**：
     - daily 時段放行前：放行或時段過後第一輪記那個小時的一則。
     - 判定的 `slots_exit` 變成 0。GitHub、看板或研究單張數沒讀到時，patrol 不蓋掉上一次的判定（只加 `unread_at`），所以「未查完」不會停掉提醒（PR #1590 review 7685559250）。
     - 判定檔讀不懂（寫到一半、不是 JSON），當作沒有判定。
-    - 已判定的 `at` 超過 24 小時（`VERDICT_TTL`，之後只有未查完也一樣）：在 `monitor.log` 的 poll 列記 `slots_verdict=stale`。
+    - 已判定的 `at` 超過 24 小時（`VERDICT_TTL`，之後只有未查完也一樣；已查過而有效時是 48 小時）：在 `monitor.log` 的 poll 列記 `slots_verdict=stale`。
   - 判定在 [`event_queue.py`](../../tools/ops/event_queue.py) 的 `slot_events`／`slot_reminders`。
 - **磁碟不足**（[#1760](https://github.com/YiCheng0608/stock-lab/issues/1760)）：常駐的 monitor（不含 `--once`、`--record-only`）每 10 分鐘在背景跑 `disk_guard.sh tick`，不擋輪詢；低於門檻或每日時間到了才清，有清才在 `monitor.log` 記一列 `disk_guard`。每輪另讀 `logs/disk-guard.json`，清完仍低於門檻時記一則立即事件 `disk_low`，附 Docker 內前 5 大占用；去重鍵是那次清理的時間，一直不足時 12 小時才有下一則。規則見 [LOCAL「磁碟不足自動清理」](LOCAL.md#磁碟不足自動清理)，判定在 `event_queue.py` 的 `disk_events`。
 - **流程健檢**（[#1762](https://github.com/YiCheng0608/stock-lab/issues/1762)）：每天用程式對照固定上限，每週用模型查原因。

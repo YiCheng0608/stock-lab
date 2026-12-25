@@ -230,3 +230,108 @@ def test_patrol_with_a_handoff_marker_says_so_in_the_verdict(vacant: Harness) ->
     assert _patrol(vacant).returncode == 0
     doc = _verdict(vacant)
     assert (doc["exit"], doc["slots_exit"], doc["marker"]) == (0, 13, True)
+
+
+# --- patrol.sh --no-topic (#1892) -----------------------------------------------------
+
+MARK = "<!-- stock-lab:coordinator -->"
+TOPICS_URL = "https://github.com/YiCheng0608/stock-lab/issues/1314#issuecomment-900"
+FOUND_NOTHING = "回報：沒有可開的項目：五處都找過"
+
+
+def _topic_comment(first: str = FOUND_NOTHING, mark: str = MARK, **fields) -> dict:
+    return {
+        "html_url": TOPICS_URL,
+        "issue_url": "https://api.github.com/repos/YiCheng0608/stock-lab/issues/1314",
+        "created_at": "2026-10-25T11:50:00Z",
+        "body": f"{first}\n\n說明\n\n{mark}",
+        **fields,
+    }
+
+
+def _record(harness: Harness):
+    return harness.data / "logs" / "no-topic.json"
+
+
+def test_no_topic_records_the_comment_with_one_gh_call(vacant: Harness) -> None:
+    vacant.answer("gh_comments", _topic_comment())
+    result = _patrol(vacant, "--no-topic", TOPICS_URL)
+    assert result.returncode == 0, result.stdout + result.stderr
+    doc = json.loads(_record(vacant).read_text("utf-8"))
+    assert (doc["url"], doc["comment_at"]) == (TOPICS_URL, "2026-10-25T11:50:00Z")
+    assert doc["at"] == "2026-10-25T12:00:00Z" and len(doc["inputs"]) == 5
+    assert vacant.calls("gh") == ["api repos/YiCheng0608/stock-lab/issues/comments/900"]
+    assert not (vacant.data / "logs" / "coordinator-heartbeat.json").exists()
+
+
+@pytest.mark.parametrize("before", [None, "kept as it was"])
+@pytest.mark.parametrize(
+    ("comment", "code"),
+    [
+        (
+            _topic_comment(
+                issue_url="https://api.github.com/repos/YiCheng0608/stock-lab/issues/1"
+            ),
+            65,
+        ),
+        (_topic_comment(html_url=TOPICS_URL.replace("1314", "1")), 65),
+        (_topic_comment(mark=""), 65),
+        (_topic_comment(first="回報：開了 #1900"), 65),
+        (_topic_comment(first=f"回報：開了 #1900\n{FOUND_NOTHING}"), 65),
+        (_topic_comment(created_at="2026-10-18T12:00:00Z"), 65),
+        ([], 65),
+        (None, 1),  # GitHub not read
+    ],
+)
+def test_no_topic_refused_writes_nothing(
+    vacant: Harness, comment, code: int, before
+) -> None:
+    if comment is None:
+        vacant.write("gh_comments.fail", "HTTP 502")
+    else:
+        vacant.answer("gh_comments", comment)
+    if before:
+        _record(vacant).write_text(before, "utf-8")
+    result = _patrol(vacant, "--no-topic", TOPICS_URL)
+    assert result.returncode == code, result.stdout + result.stderr
+    assert "沒有記下" in result.stderr
+    left = _record(vacant).read_text("utf-8") if _record(vacant).exists() else None
+    assert left == before
+
+
+@pytest.mark.parametrize("url", ["900", TOPICS_URL.split("#")[0], TOPICS_URL + "x"])
+def test_no_topic_wants_a_comment_link(vacant: Harness, url: str) -> None:
+    result = _patrol(vacant, "--no-topic", url)
+    assert result.returncode == 64 and vacant.calls("gh") == []
+
+
+def test_patrol_says_the_search_holds_until_an_input_changes(vacant: Harness) -> None:
+    vacant.answer("gh_comments", _topic_comment())
+    assert _patrol(vacant, "--no-topic", TOPICS_URL).returncode == 0
+    vacant.answer("gh_questions", _answer(0))
+    result = _patrol(vacant)
+    assert result.returncode == 13, result.stdout + result.stderr
+    plain = LINE.format(n=0) + "（patrol exit 13）"
+    assert (
+        result.stdout.strip().splitlines()[-1]
+        == f"{plain}；已查過，下次每日提醒：{TOPICS_URL}"
+    )
+    doc = _verdict(vacant)
+    assert doc["exit"] == doc["slots_exit"] == 13
+    assert doc["no_topic"] == {"valid": True, "url": TOPICS_URL, "reason": None}
+    assert len(vacant.calls("gh")) == 2  # --no-topic's and this patrol's
+
+    vacant.write("refs.txt", f"origin/master:docs/spec/evidence.md {'e' * 40}\n")
+    result = _patrol(vacant)
+    assert result.returncode == 13
+    assert result.stdout.strip().splitlines()[-1] == plain
+    assert _verdict(vacant)["no_topic"]["valid"] is False
+
+
+def test_a_task_to_dispatch_is_not_touched_by_the_search(vacant: Harness) -> None:
+    vacant.answer("gh_comments", _topic_comment())
+    assert _patrol(vacant, "--no-topic", TOPICS_URL).returncode == 0
+    vacant.answer("gh_questions", _answer(0, board=(33,)))
+    result = _patrol(vacant)
+    assert result.returncode == 11
+    assert result.stdout.strip().splitlines()[-1].endswith("（patrol exit 11）")
