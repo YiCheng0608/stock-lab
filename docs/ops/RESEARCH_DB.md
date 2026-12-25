@@ -44,7 +44,7 @@ MSYS_NO_PATHCONV=1 docker run "${RO[@]}" "$IMG" python -B tools/research/read_db
   - 會碰到的工具：`backtest_baseline`（`rebuild_range`，`hold_grid`、`entry_compare` 共用）、`same_pool_compare`、`perf_panel`、`round58_research`～`round60_research`、`three_zone_preview`、`forward_watch`。以 `:ro` 掛研究 volume、旁邊沒有 `-shm` 時，走到那一步會報 `unable to open database file` 並以非 0 結束。`backtest_baseline`、`hold_grid`、`entry_compare`、`round58_research` 等平常就是這樣跑的，起跑前先看旁邊有沒有 `-shm`；讀可寫的副本不會碰到。
   - 怎麼繞：讀副本（[`copy_db.py`](LOCAL.md#取正式-db-的唯讀副本)）；或照 `momentum_baseline.reading` 的寫法，在執行期間把 `orm_session` 換成經 `read_db.connect` 開的連線（只換 `connect_read_only` 沒有用）。`three_zone_preview` 會核對這個函式的雜湊，只能讀副本。
   - 什麼時候改：`three_zone_preview` 因為別的原因要換版本時，一併改 `orm_session`。
-- 其他自己開連線的既有工具與理由列在 `tools/ci/stock_lab_checks.py` 的 `RESEARCH_OWN_URIS`。其中 `industry_members.py build --research-db` 也是在 `:ro` 掛載上讀研究 DB，遇到同樣的錯誤時讀副本。
+- 其他自己開連線的既有工具與理由列在 `tools/ci/stock_lab_checks.py` 的 `RESEARCH_OWN_URIS`。其中 `industry_members.py build --research-db` 也是在 `:ro` 掛載上讀研究 DB，遇到同樣的錯誤時讀副本（`industry_members_later.py build` 已改走 `read_db.connect`，不受影響）。
 - 文件與工具再寫回「`:ro` 掛研究 volume、又自己以 `mode=ro`／`immutable=1` 開」由 CI 擋；`tools/research` 的新工具自己以 `mode=ro`／`immutable=1` 開 DB 也一樣（[GUARDRAILS](../GUARDRAILS.md#規則與強制手段)）。
 - 改資料的 SQL（例如季營收的回退）也要用註冊了 `sl_json` 的連線跑（不加 `:ro`、不加 `mode=ro`，照研究庫單一寫入者規則）；`json_remove(sl_json(data_json), …)` 寫回的是一般 JSON 文字，讀取照樣正常，要再壓縮就照 CLI.md 逐表轉換。
 - 程式裡直接讀這 11 欄的 SQL 由 `backend/tests/test_json_sql_reads.py` 擋（[GUARDRAILS](../GUARDRAILS.md#規則與強制手段)）；文件裡的 SQL 不在掃描範圍，新寫的照本節。
@@ -993,6 +993,13 @@ python -B tools/research/feature_evidence.py --db /data/stock.db --out /data/out
   ```
 
   2026-10 有代號和 2024-09 不同時，先用 `industry_members.py bisect` 找起訖月，改 `PERIODS` 再抓。
+- **放在哪裡**：研究 volume 的 `/data/research/industry_members/`，和主檔同一層（2026-12-25 放入，[#1874 承諾 8045878629](https://github.com/YiCheng0608/stock-lab/issues/1874#issuecomment-8045878629)）：
+  - `industry_members_later_v1.json`：sha256 `c26a72ec4955587df657f56f57321810a9784750d80e9b7ec9ddee1e3a4aa1a2`（5,875,379 bytes），`loss_attribution.MEMBERS_LATER_SHA256` 釘的就是它。
+  - `industry_members_later_v1.manifest.json`：sha256 `22809cd0f98dfac9f5df0aee7fd252f215215ad2cec94d638a8cf52768416d04`（commit `29cc4a67`）。
+  - `industry_members_later_v1/`：這份表自己的 `raw/`（1,516 檔）、`failed/`、`requests.jsonl`。不和主檔的 `raw/`、`requests.jsonl` 放一起。
+- **內容**：每月最後一個交易日，2024-10-30～2026-10-30 共 25 個月、48,689 列。上市 1,051 → 1,115 檔、上櫃 831 → 894 檔。每天上市 32 個、上櫃 28 個代號，2026-10-30 全掃的結果和 2024-09 相同。
+- **核對過**：50 個交易所日和研究 DB 當天的全市場行情比，沒有一檔普通股缺產業，`raw_missing` 0。2024-09-30 與 2024-10-30 都有的 1,875 檔，分類全部相同。
+- **怎麼重建**：同上面主檔的[兩個 volume 做法](#官方產業的逐月成員表)，換成把 `industry_members_later_v1/` 底下的檔複製到新的 `/out`，再跑上面的 `build`，不發請求。`build` 經 `read_db.connect` 讀研究 DB，`:ro` 掛載、旁邊沒有 `-shm` 也能跑。
 - 欄位和主檔相同，`mainstream_research.read_members` 可以直接讀。只有 `loss_attribution` 用它，其他工具的已用段照舊用 2024-09-30 那一份。
 - 限制同主檔：上市是現在（或下市前最後）的分類回填，上櫃是當時的分類。
 
