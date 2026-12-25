@@ -151,6 +151,29 @@ def test_the_words_of_the_gap_literature_are_read(text, concept):
     assert concept in ti.concepts(text, LEXICON)
 
 
+@pytest.mark.parametrize(
+    ("mechanism", "done"),
+    [
+        (
+            "處置期間改分盤集合競價，流動性下降，期間的報酬",
+            {"AF5", "AW3", "BD5"},
+        ),
+        (
+            "隔夜報酬一直偏高的股票，散戶在開盤集合競價推高價格，之後回落",
+            {"Z4", "P3"},
+        ),
+    ],
+)
+def test_other_call_auctions_do_not_hide_a_repeat(mechanism, done):
+    """#1908 review: only the closing auction is a choice of when to trade."""
+    index = ti.load(ti.INDEX)
+    topic = {**CASES["新題"]["topic"], "mechanism": mechanism}
+    code, lines = judge(topic, index)
+    assert code == ti.REPEAT
+    text = "\n".join(x for x in lines if x.startswith("重複"))
+    assert all(f"：{id_}［" in text for id_ in done)
+
+
 def test_a_learned_model_is_no_repeat_of_the_linear_composites():
     """#1906: trees and networks were not run; ridge and equal ranks were."""
     done = ti.entry(
