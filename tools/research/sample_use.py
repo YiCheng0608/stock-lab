@@ -151,7 +151,9 @@ def hypothesis_reads(
     for key, stages in runs.items():
         shown = len(states[key]["conclusion"].split("（")[0].split("／"))
         if shown != len(stages):
-            raise AccountError(f"{key} 狀態紀錄的 t 有 {shown} 段，紀錄檔 {len(stages)}")
+            raise AccountError(
+                f"{key} 狀態紀錄的 t 有 {shown} 段，紀錄檔 {len(stages)}"
+            )
     starts = registered_starts(evidence)
     by_round = {row["round"]: row for row in manual["starts"]}
     own = {row["round"]: row for row in manual["own_segments"]}

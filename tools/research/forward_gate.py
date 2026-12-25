@@ -156,9 +156,7 @@ def both_positive(a: float, b: float, r: float, steps: int = 2_000) -> float:
     def density(z: float) -> float:
         return ND.pdf(z) * ND.cdf((a + r * z) / scale)
 
-    inner = sum(
-        (4 if i % 2 else 2) * density(low + i * width) for i in range(1, steps)
-    )
+    inner = sum((4 if i % 2 else 2) * density(low + i * width) for i in range(1, steps))
     return (density(low) + inner + density(high)) * width / 3
 
 
