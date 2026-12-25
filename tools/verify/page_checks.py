@@ -2147,7 +2147,8 @@ def us_change(index: dict) -> str:
 
 
 def overnight_line(us: dict) -> tuple[str, dict[str, str]]:
-    """The line's page text, and each index's row text (`費半 +2.04%`, ` 非最新` when not current)."""
+    """The line's page text, and each index's row text (`費半 +2.04%`, ` 非最新` when not current,
+    `（12/24 資料有誤）` for a day whose row was left out, Issue 1888)."""
 
     indexes = us.get("indexes") or []
     available = [
@@ -2181,10 +2182,14 @@ def overnight_line(us: dict) -> tuple[str, dict[str, str]]:
             if lead != OVERNIGHT_US_PENDING and ok and index.get("freshness") == "stale"
             else ""
         )
-        entries.append(f"{label} {change}{own}{stale}")
+        days = "、".join(slash(day)[5:] for day in index.get("rejected_dates") or [])
+        note = f"（{days} 資料有誤）" if days else ""
+        entries.append(f"{label} {change}{own}{stale}{note}")
         if change != "未取得":
             current = ok and index.get("freshness") in OVERNIGHT_FRESH
-            rows[index["symbol"]] = f"{label} {change}" + ("" if current else " 非最新")
+            rows[index["symbol"]] = (
+                f"{label} {change}" + ("" if current else " 非最新") + note
+            )
     return " ".join(parts) + " " + " · ".join(entries), rows
 
 

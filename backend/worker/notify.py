@@ -333,6 +333,8 @@ class UsRow:
     note: str = (
         ""  # 「（09/03 收盤） 非最新」, or 「無資料（抓取失敗）」 without a close
     )
+    # 「（12/24 資料有誤）」 (#1888), after NOTE; the card's own line.
+    wrong: str = ""
 
 
 @dataclass(frozen=True)
@@ -732,6 +734,13 @@ def _close_label(day: date | str) -> str:
     return f"（{day:%m/%d} 收盤）"
 
 
+def _rejected_note(index: dict[str, Any]) -> str:
+    """「（12/24 資料有誤）」: the days whose row was left out (#1888), else nothing."""
+
+    days = [date.fromisoformat(day) for day in index.get("rejected_dates") or []]
+    return f"（{'、'.join(f'{day:%m/%d}' for day in days)} 資料有誤）" if days else ""
+
+
 def _source(indexes: list[dict[str, Any]]) -> str | None:
     """「FinMind」: each source's name once (the label's first word, no series)."""
 
@@ -772,7 +781,16 @@ def us_view(indexes: list[dict[str, Any]]) -> UsView:
         note = _close_label(index["trading_date"]) if len(days) > 1 else ""
         if fresh and index.get("freshness") == "stale":
             note += " 非最新"
-        rows.append(UsRow(label, price(index["close"]), change, tone, note))
+        rows.append(
+            UsRow(
+                label,
+                price(index["close"]),
+                change,
+                tone,
+                note,
+                _rejected_note(index),
+            )
+        )
     return UsView(
         missing=None,
         status=status,
@@ -795,7 +813,8 @@ def us_lines(view: UsView) -> list[str]:
         if row.close is None:
             lines.append(f"{label}{INDENT}{row.note}")
             continue
-        line = f"{label}{INDENT}{row.close}{INDENT}{row.change}{esc(row.note)}"
+        note = esc(row.note + row.wrong)
+        line = f"{label}{INDENT}{row.close}{INDENT}{row.change}{note}"
         mark = US_MARKS.get(row.tone or "")
         lines.append(f"{mark} {line}" if mark else line)
     if view.source:

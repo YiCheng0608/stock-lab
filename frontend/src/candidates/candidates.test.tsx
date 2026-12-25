@@ -418,6 +418,13 @@ check(overnightUsView(overnightUs(closed))?.lead === OVERNIGHT_US_CLOSED && line
 const split = overnightUs().indexes.map((index) => index.symbol === 'SOX' ? { ...index, trading_date: '2026-11-12', freshness: 'stale' } : index)
 check(lineOf(render(<CandidatesSection data={withUs(overnightUs(split))} loading={false} error={null} />)).endsWith('隔夜美股 S&amp;P 500 +0.54%（2026/11/13） · NASDAQ -0.50%（2026/11/13） · 道瓊 0.00%（2026/11/13） · 費半 +2.04%（2026/11/12） 非最新'), 'different dates: no common date, each its own')
 // Every state of the list has the line; loading, a failure, or a response from before Issue 681 has none.
+// Issue 1888: the days whose row the source got wrong, on two indexes at once: no change over two sessions, or the older
+// close with 非最新. The note is outside the unbroken run, so a phone wraps before it.
+const wrongRows = overnightUs().indexes.map((index) => index.symbol === 'IXIC' ? { ...index, change: null, change_pct: null, change_reason: 'base_rejected', rejected_dates: ['2026-11-12'] } : index.symbol === 'SOX' ? { ...index, freshness: 'stale', rejected_dates: ['2026-11-12', '2026-11-13'] } : index)
+const wrongPage = render(<CandidatesSection data={withUs(overnightUs(wrongRows))} loading={false} error={null} />)
+check(lineOf(wrongPage).endsWith('資料 2026/11/13 S&amp;P 500 +0.54% · NASDAQ —（11/12 資料有誤） · 道瓊 0.00% · 費半 +2.04% 非最新（11/12、11/13 資料有誤）'), `days in error: ${lineOf(wrongPage)}`)
+check(wrongPage.includes('非最新</span>（11/12、11/13 資料有誤）'), 'the note can wrap')
+check(plain(slice(rowOf(wrongPage, 1), '<p class="candidate-row-title">', '</p>')).includes('費半 +2.04% 非最新（11/12、11/13 資料有誤） 上市'), 'the row has the note too')
 check(lineOf(render(<CandidatesSection data={{ ...notComputedResponse(), overnight_us: overnightUs() }} loading={false} error={null} />)).startsWith('隔夜美股 資料 2026/11/13'), 'a day without a list still has the line')
 check(!render(<CandidatesSection data={listResponse()} loading={false} error={null} />).includes('overnight-us') && !render(<CandidatesSection data={withUs()} loading error={null} />).includes('overnight-us'), 'no line without overnight_us or while loading')
 

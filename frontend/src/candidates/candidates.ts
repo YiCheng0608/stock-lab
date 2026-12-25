@@ -397,6 +397,8 @@ export type OvernightUsItem = {
   // The item's own date when the four are not of one day.
   date: string | null
   stale: boolean
+  // 「（12/24 資料有誤）」: the days whose row the source got wrong (Issue 1888); '' without any.
+  note: string
   // Of the expected night (latest, or the last session before a US holiday); a row says 非最新 otherwise.
   current: boolean
 }
@@ -411,7 +413,11 @@ export type OvernightUsView = {
 
 const FRESH = new Set(['latest', 'us_market_closed'])
 
-export function overnightUsItem(index: ForeignIndex): Omit<OvernightUsItem, 'date' | 'stale' | 'current'> {
+export function rejectedNote(dates: readonly string[] | undefined): string {
+  return dates?.length ? `（${dates.map((day) => day.slice(5).replace('-', '/')).join('、')} 資料有誤）` : ''
+}
+
+export function overnightUsItem(index: ForeignIndex): Omit<OvernightUsItem, 'date' | 'stale' | 'note' | 'current'> {
   const label = OVERNIGHT_US_LABELS[index.symbol] ?? index.name
   if (index.status !== 'available' || !isFiniteNumber(index.close)) return { symbol: index.symbol, label, text: '未取得', tone: null }
   if (!isFiniteNumber(index.change_pct)) return { symbol: index.symbol, label, text: '—', tone: null }
@@ -439,6 +445,7 @@ export function overnightUsView(us: OvernightUs | null | undefined): OvernightUs
       date: common || index.status !== 'available' ? null : formatDate(index.trading_date),
       // With the lead 美股尚未更新 the whole line is not current; it says so once.
       stale: lead !== OVERNIGHT_US_PENDING && index.status === 'available' && index.freshness === 'stale',
+      note: rejectedNote(index.rejected_dates),
       current: index.status === 'available' && FRESH.has(index.freshness ?? ''),
     })),
   }

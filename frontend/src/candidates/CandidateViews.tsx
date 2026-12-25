@@ -312,13 +312,17 @@ function RowFigures({ item }: { item: CandidateItem }) {
 }
 
 // One US index's change: 「費半 +1.23%」, red up and green down (Taiwan's convention), its own date when the four
-// differ, 「非最新」 when not of the expected night (Issue 681).
+// differ, 「非最新」 when not of the expected night (Issue 681). The note of a day the source got wrong (Issue 1888) is
+// outside the unbroken run, so a phone can wrap before it.
 function OvernightChange({ entry, stale }: { entry: OvernightUsItem; stale: boolean }) {
   return (
-    <span className="overnight-us-item" data-us-index={entry.symbol}>
-      {entry.label} <span className={cx('overnight-us-change', entry.tone && `tone-${entry.tone}`)}>{entry.text}</span>
-      {entry.date && `（${entry.date}）`}{stale && ' 非最新'}
-    </span>
+    <>
+      <span className="overnight-us-item" data-us-index={entry.symbol}>
+        {entry.label} <span className={cx('overnight-us-change', entry.tone && `tone-${entry.tone}`)}>{entry.text}</span>
+        {entry.date && `（${entry.date}）`}{stale && ' 非最新'}
+      </span>
+      {entry.note}
+    </>
   )
 }
 

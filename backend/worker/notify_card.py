@@ -74,7 +74,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Callable
 
 if TYPE_CHECKING:  # notify imports this module, not the other way at run time
-    from .notify import Content, Pick
+    from .notify import Content, Pick, UsRow
 
 BROWSER_ENV = "SCREENSHOT_BROWSER"
 DEFAULT_BROWSERS = ("/usr/bin/chromium",)
@@ -175,6 +175,10 @@ section h2 {{ height: {US_TITLE_H}px; line-height: {US_TITLE_H}px; padding: 0 14
   grid-template-rows: {US_ROW_H - 4}px {US_NOTE_H}px; }}
 .us .note {{ grid-column: 2 / 4; grid-row: 2; font-size: 14px; text-align: right;
   line-height: {US_NOTE_H - 4}px; align-self: start; }}
+.us .twice {{ height: {US_ROW_H + 2 * US_NOTE_H}px;
+  grid-template-rows: {US_ROW_H - 4}px {US_NOTE_H}px {US_NOTE_H}px; }}
+.us .wrong {{ grid-column: 1 / 4; white-space: nowrap; }}
+.us .second {{ grid-row: 3; }}
 .us .nodata {{ grid-column: 2 / 5; text-align: right; font-size: 15px; }}
 .up {{ color: var(--color-up); }} .down {{ color: var(--color-down); }}
 .flat {{ color: var(--color-flat); }}
@@ -259,6 +263,17 @@ def rule_height(content: Content) -> int:
     return RULE_H if content.show_rule else 0
 
 
+def _us_notes(row: UsRow) -> list[tuple[str, str]]:
+    """The class and text of each line under a US row's close: its date and 非最新,
+    then the days the source got wrong (#1888) on a line of their own, so that no
+    note is wider than its cell."""
+
+    if row.close is None:
+        return []
+    lines = (("note", row.note.strip()), ("note wrong", row.wrong))
+    return [(kind, text) for kind, text in lines if text]
+
+
 def us_height(content: Content) -> int:
     """The US block: the first message's card only (#1232)."""
 
@@ -268,7 +283,7 @@ def us_height(content: Content) -> int:
     height = GAP + 2 + US_TITLE_H
     if us.rows:
         height += len(us.rows) * US_ROW_H
-        height += sum(US_NOTE_H for row in us.rows if row.close and row.note.strip())
+        height += sum(US_NOTE_H * len(_us_notes(row)) for row in us.rows)
     if us.source:
         height += SOURCE_H
     return height
@@ -348,10 +363,13 @@ def _us_html(content: Content) -> str:
                 f'{label}<span class="num">{esc(index.close)}</span>'
                 f"<span{tone}>{esc(index.change)}</span>"
             )
-            if index.note.strip():
-                # Its own line under the close and the change, not cut.
-                kind += " noted"
-                cells += f'<span class="note muted">{esc(index.note.strip())}</span>'
+            # Their own lines under the close and the change, not cut.
+            notes = _us_notes(index)
+            if notes:
+                kind += " noted" if len(notes) == 1 else " noted twice"
+            for number, (name, text) in enumerate(notes):
+                name += " second" if number else ""
+                cells += f'<span class="{name} muted">{esc(text)}</span>'
         parts.append(f'<div class="{kind}">{cells}</div>')
     if us.source:
         parts.append(f'<div class="source muted line">來源 {esc(us.source)}</div>')

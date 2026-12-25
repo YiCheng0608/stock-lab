@@ -427,6 +427,79 @@ def _freshness(latest: date, expected: date, closed: set[date]) -> str:
     return "us_market_closed" if latest >= target else "stale"
 
 
+# ``change_reason`` of a change left empty (#1888).
+BASE_REJECTED = "base_rejected"
+
+
+def _rejected_weekdays(
+    db: Session, series: UsIndex, after: date, before: date
+) -> list[date]:
+    """The weekdays between two dates (both excluded) whose row the source gave and
+    collect left out (``rejected_rows``, #1888).
+
+    Of each day the newest ``data_quality`` row that covers it decides (a failed
+    attempt covers nothing): a row the source later withdrew is a holiday again.
+    The caller asks only for days without a stored bar, so a day filled in later
+    is not rejected any more.
+    """
+
+    open_days = {
+        day
+        for offset in range(1, (before - after).days)
+        if (day := after + timedelta(days=offset)).weekday() < 5
+    }
+    rejected: list[date] = []
+    if not open_days:
+        return rejected
+    for checks in db.scalars(
+        select(DataQuality.checks_json)
+        .where(
+            DataQuality.entity_type == US_INDEX_QUALITY_ENTITY,
+            DataQuality.entity_key == f"{US_INDEX_EXCHANGE}:{series.symbol}",
+            DataQuality.as_of_date > min(open_days),
+        )
+        .order_by(desc(DataQuality.as_of_date))
+    ):
+        checks = checks or {}
+        through = checks.get("last_row_date") or checks.get("latest_observation")
+        if not through or not checks.get("requested"):
+            continue
+        start, end = checks["requested"][0], through
+        covered = {day for day in open_days if start <= day.isoformat() <= end}
+        named = {row["trading_date"] for row in checks.get("rejected_rows") or []}
+        rejected += [day for day in covered if day.isoformat() in named]
+        open_days -= covered
+        if not open_days:
+            break
+    return sorted(rejected)
+
+
+def us_rejected(
+    db: Session,
+    series: UsIndex,
+    previous: date | None,
+    latest: date,
+    expected: date | None = None,
+) -> dict[str, Any]:
+    """What rejected rows (#1888) do to the change from PREVIOUS to LATEST, two
+    consecutive stored days: ``change_reason`` when one lies between them (the
+    change would span two sessions), and ``rejected_dates``, those and the ones
+    after LATEST through EXPECTED.  Empty without any."""
+
+    base = _rejected_weekdays(db, series, previous, latest) if previous else []
+    ahead = (
+        _rejected_weekdays(db, series, latest, expected + timedelta(days=1))
+        if expected is not None
+        else []
+    )
+    out: dict[str, Any] = {}
+    if base:
+        out["change_reason"] = BASE_REJECTED
+    if base or ahead:
+        out["rejected_dates"] = [day.isoformat() for day in base + ahead]
+    return out
+
+
 def _base(series: UsIndex) -> dict[str, Any]:
     return {
         "exchange": US_INDEX_EXCHANGE,
@@ -472,7 +545,14 @@ def _foreign_index(db: Session, series: UsIndex, expected: date) -> dict[str, An
     latest = bars[0]
     previous = bars[1] if len(bars) > 1 else None
     change = change_pct = None
-    if previous is not None and previous.close:
+    rejected = us_rejected(
+        db,
+        series,
+        previous.trading_date if previous else None,
+        latest.trading_date,
+        expected,
+    )
+    if previous is not None and previous.close and "change_reason" not in rejected:
         change = round(latest.close - previous.close, 4)
         change_pct = round(change / previous.close, 6)
     return {
@@ -486,6 +566,8 @@ def _foreign_index(db: Session, series: UsIndex, expected: date) -> dict[str, An
         "change_pct": change_pct,
         # Against the stored close before it (the source has no change column).
         "change_pct_method": "derived",
+        # change_reason and rejected_dates, only when there are any (#1888).
+        **rejected,
         "previous_trading_date": previous.trading_date.isoformat()
         if previous
         else None,
@@ -507,6 +589,8 @@ def foreign_indices(db: Session, as_of: str | None) -> list[dict[str, Any]]:
     Only closes on or before it are read (#1626): a past ``as_of`` gives that
     session (or the newest one before it) and its change from the close before,
     never a close stored for a later session.
+    A session whose row was left out (#1888) is named in ``rejected_dates``; when
+    it is the one before the close read, there is no change (``change_reason``).
     ``unavailable`` reasons: ``not_collected`` (no stored close) and
     ``fetch_failed`` (no stored close and the latest attempt failed).
     """

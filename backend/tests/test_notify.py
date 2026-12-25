@@ -1625,3 +1625,22 @@ def test_a_later_message_without_the_time_for_its_card_goes_as_text(
     log = _log(two_lists)
     assert "--- sent kind=hold mode=text reason=render_failed:no_time" in log
     assert len(two_lists.renders) == 1
+
+
+def test_the_days_a_source_got_wrong_are_named_on_their_rows():
+    """#1888: no change over two sessions, and two indexes at once stay readable."""
+
+    base = {**US[1], "change_pct": None, "rejected_dates": ["2026-12-24"]}
+    behind = {
+        **_us("SOX", 10000.0, 0.01, "2026-09-03", "stale"),
+        "rejected_dates": ["2026-12-23", "2026-12-24"],
+    }
+    lines = _text([US[0], base, US[2], behind]).splitlines()
+    assert "NASDAQ　25,136.27　—（09/04 收盤）（12/24 資料有誤）" in lines
+    assert (
+        "🔴 費半　10,000.00　+1.00%（09/03 收盤） 非最新（12/23、12/24 資料有誤）"
+        in lines
+    )
+    assert "🟢 S&amp;P 500　7,561.67　−0.40%（09/04 收盤）" in lines
+    lines = _text([US[0], base, US[2], US[3]]).splitlines()
+    assert "NASDAQ　25,136.27　—（12/24 資料有誤）" in lines
