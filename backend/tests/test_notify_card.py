@@ -287,6 +287,28 @@ def test_the_cards_height_follows_its_blocks():
         _view([_pick(1)]), [*US[:3], _us("SOX", 1.0, 0.01, "2026-09-03", "stale")]
     )
     assert p.card_height(behind) == p.card_height(done) + 4 * p.US_NOTE_H
+    # The days a source got wrong are a line of their own (#1888).
+    assert p.card_height(_card(_view([_pick(1)]), _wrong(1))) == (
+        p.card_height(done) + 5 * p.US_NOTE_H
+    )
+    same_day = [*US[:3], {**US[3], "rejected_dates": ["2026-09-03"]}]
+    assert p.card_height(_card(_view([_pick(1)]), same_day)) == (
+        p.card_height(done) + p.US_NOTE_H
+    )
+
+
+def _wrong(days):
+    """Four closes of two dates; SOX's last DAYS sessions had a wrong row (#1888)."""
+
+    dates = ["2026-08-31", "2026-09-01", "2026-09-02", "2026-09-03", "2026-09-04"]
+    sox = _us("SOX", 10000.0, 0.01, "2026-08-28", "stale")
+    return [*US[:3], {**sox, "rejected_dates": dates[-days:]}]
+
+
+def test_the_days_a_source_got_wrong_are_the_rows_last_line():
+    page = Page(notify_card.card_html(_card(indexes=_wrong(2))))
+    row = next(cells for cells in page.rows if cells[0] == "費半")
+    assert row[-2:] == ["（08/28 收盤） 非最新", "（09/03、09/04 資料有誤）"]
 
 
 # --- pages (#1178) ---------------------------------------------------------------------
@@ -870,6 +892,26 @@ def test_the_images_chromium_cuts_no_levels_or_sector_line(private_temp):
     for page in (whole, *paged):
         dom = _overflow_dom(page.html, page.height)
         assert 'data-overflow="0"' in dom, dom[:500]
+
+
+@pytest.mark.skipif(
+    BROWSER is None, reason="no Chromium (the image has it: docker job)"
+)
+@pytest.mark.parametrize("days", [1, 2, 5])
+def test_the_images_chromium_fits_the_days_a_source_got_wrong(private_temp, days):
+    """#1888: each note is one line high and inside its cell, in the image's fonts."""
+
+    card = _card(indexes=_wrong(days))
+    script = (
+        "<script>document.body.setAttribute('data-notes', "
+        "Array.from(document.querySelectorAll('.us .note')).map((e) => "
+        "e.scrollWidth <= e.clientWidth && e.getBoundingClientRect().height <= "
+        f"{notify_card.US_NOTE_H} ? 'ok' : 'cut').join(' '));</script>"
+    )
+    html = notify_card.card_html(card).replace("</body>", script + "</body>")
+    dom = _overflow_dom(html, notify_card.card_height(card))
+    assert 'data-overflow="0"' in dom, dom[:500]
+    assert 'data-notes="ok ok ok ok ok"' in dom, dom[:500]
 
 
 def _overflow_dom(html: str, height: int) -> str:

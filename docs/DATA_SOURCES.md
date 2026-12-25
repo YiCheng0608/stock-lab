@@ -684,7 +684,7 @@ S&P 500、NASDAQ 綜合指數、道瓊工業指數與費城半導體指數的日
   - 來源那天有列，所以不算休市日，不進 `closed_dates`。已存的值不被有誤的列蓋掉；來源改正後，下一次收集（回看 10 天內）就補上，並重算那天起的指標。
   - 預期交易日（D 前一個平日）那列被退、也沒有已存的值時，該檔 `status` 是 `row_rejected`，`data_quality` 記 `partial`、缺 `close`；同一天後面的時段會再抓。
   - `data_quality` 一天一列：同一天後來的抓取失敗時，沿用前一次的 `requested`、`rejected_rows` 與 `last_row_date`。
-  - **哪天算被退**由讀取端判斷（`app.market_overview.us_rejected`）：那天沒有已存的收盤，而且涵蓋那天的最新一份 `data_quality` 仍列著它。來源補上正確的列，或整列撤掉（當成休市），就自動解除；抓取失敗的紀錄沒有涵蓋範圍，不影響判斷。
+  - **哪天算被退**由讀取端判斷（`app.market_overview.us_rejected`）：那天沒有已存的收盤，而且涵蓋那天的最新一份 `data_quality` 仍列著它。來源補上正確的列，或整列撤掉（當成休市），就自動解除。抓取失敗的紀錄沒有涵蓋範圍，往前找最近一份有涵蓋的。例外：同一天先成功（來源那次已撤掉有誤的列）、之後又抓取失敗時，那天的紀錄被失敗蓋掉，會退回前一天那份、暫時仍算被退，下一次抓取成功就恢復。
 - **成交量**：指數本身不交易，指數的量是資料商把成分股的量加總後發布的值，不同指數之間不能比較（決定 [6729139244](https://github.com/YiCheng0608/stock-lab/issues/568#issuecomment-6729139244)）。FinMind 的 0 是「沒有發布」，不是量為 0：
   - 整段回應的量都是 0：該檔存 null，`data_quality` 的 `missing_fields_json` 記 `volume`、`checks_json.volume=not_published`。SOX 目前就是這樣（實測 799 列全是 0），K 線的量欄與成交量均線因此不顯示。
   - 單日為 0、其他日有量：那一天存 null，並記 warning（`us index bars stored no volume for …`）。

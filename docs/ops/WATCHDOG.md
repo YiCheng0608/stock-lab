@@ -31,7 +31,7 @@
   - `us_no_log`：最新的 `logs/us-*.log` 超過 4 天沒有更新。週六到下週二最長隔 3 天，再多留 1 天。
   - `us_failed`：所有 `us-*.log`（不讀 `.log.gz`）裡最後 2 個 `end` 列的 exit 都不是 0（`partial` 是 2、`failed` 是 1）。job 被擋下（`skipped`）與 `already_complete` 都是 0，不算失敗。
   - 每台北日各最多一則；還沒有任何 `us-*.log` 時不判定。
-  - 處置：查該日誌與 `/api/ingestion-runs?q=us_index_collect&include_metadata=true` 的 `series.<代號>.error`。FinMind 回 402（超過每小時上限）時等下一個時段；修好後用 `docker compose -p <P> exec scheduler python -m worker.cli job us --trigger manual --min-free-memory-gb 2` 補跑。
+  - 處置：查該日誌與 `/api/ingestion-runs?q=us_index_collect&include_metadata=true` 的 `series.<代號>.error`。`status` 是 `row_rejected` 的那檔沒有 `error`：看 `rejected_rows`（哪一天、原因、來源的價格）與 `warnings`，那是來源那列有誤，不是抓取失敗，不用一直補跑；之後的時段與隔天會自動重抓，來源改正就補上，其他日子照常收（[只退一列](../DATA_SOURCES.md#美股指數)）。FinMind 回 402（超過每小時上限）時等下一個時段；修好後用 `docker compose -p <P> exec scheduler python -m worker.cli job us --trigger manual --min-free-memory-gb 2` 補跑。
 - `notify`（每日 Telegram 通知，[#728](https://github.com/YiCheng0608/stock-lab/issues/728)；週一至週五 08:45，見 [scheduler 容器的排程（serve）](SCHEDULING.md#scheduler-容器的排程serve)）：
   - `notify_missing`：週一至週五台北 09:10 以後，當天的 `logs/notify-YYYYMMDD.log` 不存在（留言寫 scheduler 可能沒在跑），或 `start` 列比 `end` 列多（有一次執行開始了沒結束；同一天的執行都追加在同一個檔，所以不是只看有沒有 `end` 列，#760 review [6890045056](https://github.com/YiCheng0608/stock-lab/pull/762#issuecomment-6890045056)；留言寫卡住或被 serve 的保險時間結束，請查 `docker logs` 的 `serve killed job=notify`；#728 review 第 6 點）。休市日 job 照樣寫 `skipped reason=non_trading_day` 與 `end` 列，所以看門狗不必查行事曆。
   - `notify_failed`：當天最後一個不是 `skipped` 的 `--- result` 列是 `status=failed`（重試後仍失敗、401 等不重試的錯誤、`chat_not_private` 等），留言附那一列（token 已遮掉）。之後手動補送成功（`status=sent`）就不再判定。
