@@ -14,7 +14,7 @@ build    writes topic_index.json from the registration tables, the 狀態紀錄 
 check    a new topic against the index: 0 new or allowed, 1 a repeat, 3 looks like one and
          a person must read it, 64 too little to judge. Never passes in silence.
 next     what research-loop does next; prints only, opens and registers nothing.
-         0 a row or the five places, 10 a product Issue goes first, 11 two research Issues
+         0 a row or the places to look, 10 a product Issue goes first, 11 two research Issues
          are open, 12 two rounds in a row without evidence.
 week     the Issues of #1314 closed in each ISO week (台北): hours open and the result.
 
@@ -70,6 +70,7 @@ PLACES = (
     "前瞻觀察的對象（forward_watch.py 的 WATCHES）",
     "文獻異象清單對照（#1580、#1581、#1637 的 catalog.csv）",
     "從沒列過的資料（開下一批資料評估）",
+    "從績效缺口找外部文獻（先看 SKILL.md 的預算、停搜條件與多久可以再搜）",
 )
 
 _LINK = re.compile(r"\[((?:[^\[\]]|\[[^\]]*\])*)\]\([^)\s]*\)")
@@ -1235,7 +1236,7 @@ def next_step(doc: dict, entries: list[dict]) -> tuple[int, list[str]]:
     if first:
         lines.append(f"下一項：{_row(first)}")
     else:
-        lines.append(f"#{LIST_ISSUE} 沒有「候選」的列，依序從這五處找，加列後再取：")
+        lines.append(f"#{LIST_ISSUE} 沒有「候選」的列，依序從這幾處找，加列後再取：")
         lines += [f"  {n}. {p}" for n, p in enumerate(PLACES, 1)]
     lines.append("開單前先跑 check。指數條件不重開（#567、#1821）；不產生參數變形")
     return NEW, lines
