@@ -139,12 +139,13 @@
 | 三 | 60 日前瞻門檻能不能被歷史驗證取代（[#1897](https://github.com/YiCheng0608/stock-lab/issues/1897)） | [#1695](https://github.com/YiCheng0608/stock-lab/issues/1695) 的四個決策條件 | 已完成：不能取代，沒有乾淨的歷史樣本，建議保留 60 日（[結果](spec/evidence.md#60-日前瞻門檻)、[提案 8060960592](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-8060960592)）；要換由使用者決定 | 已完成 |
 | 四 | 流動門檻以外、買得到也賣得掉的機會（[#1314](https://github.com/YiCheng0608/stock-lab/issues/1314) 第 137 項） | 漏選歸因（[#1874](https://github.com/YiCheng0608/stock-lab/issues/1874)） | 不做：[#1896](https://github.com/YiCheng0608/stock-lab/issues/1896) 的鄰近帶，門檻外減門檻內每筆，短線池 −0.03／−0.07、候選池 +0.13／−0.22 個百分點，不到事先寫死的兩段都 ≥ +0.34；不代表門檻外沒有機會（[決定 8059766451](https://github.com/YiCheng0608/stock-lab/issues/1314#issuecomment-8059766451)） | 不做 |
 
-四項也都有結論之後，再收兩項（#1 [決定 8073312329](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-8073312329)，2026-12-26）。只列不判，不登記假設：
+四項也都有結論之後，再收三項（#1 [決定 8073312329](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-8073312329)，2026-12-26）。只列不判，不登記假設：
 
 | 順位 | 項目 | 已有的 | 只補 | 開始條件 |
 | --- | --- | --- | --- | --- |
 | 一 | 現行名次的拆解：前 5 名贏同池的部分來自哪個來源或 5 日報酬（[#1905](https://github.com/YiCheng0608/stock-lab/issues/1905)） | 篩池、排序、成交、成本四塊（[#1896](https://github.com/YiCheng0608/stock-lab/issues/1896)）、持有期網格（[#1697](https://github.com/YiCheng0608/stock-lab/issues/1697)） | 逐一拿掉一項的配對差；同一批短線名單並列持有 5、10、20 日 | 進行中 |
-| 二 | 模型與交易方式各做一次有預算的找題（[#1906](https://github.com/YiCheng0608/stock-lab/issues/1906)） | 文獻搜尋（[#1895](https://github.com/YiCheng0608/stock-lab/issues/1895)）、模型評估（[#1290](https://github.com/YiCheng0608/stock-lab/issues/1290)） | 先盤點做過的，沒有還沒做過的類別就停；允許零入選 | 進行中 |
+| 二 | 模型與交易方式各做一次有預算的找題（[#1906](https://github.com/YiCheng0608/stock-lab/issues/1906)） | 文獻搜尋（[#1895](https://github.com/YiCheng0608/stock-lab/issues/1895)）、模型評估（[#1290](https://github.com/YiCheng0608/stock-lab/issues/1290)） | 已完成：兩個方向都停搜，0 個候選；何時可以再搜見 [research-loop](../.claude/skills/research-loop/SKILL.md) 第 6 處 | 已完成 |
+| 三 | 現行名單的買賣時點（[#1909](https://github.com/YiCheng0608/stock-lab/issues/1909)，由 #1906 的盤點帶出，[決定 8073927681](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-8073927681)） | 持有期網格（[#1697](https://github.com/YiCheng0608/stock-lab/issues/1697)）、只換進場（[#1842](https://github.com/YiCheng0608/stock-lab/issues/1842)） | 隔天開盤買對隔天收盤買、第 K 根收盤賣對下一根開盤賣，同一批股票的每筆配對差 | 進行中 |
 
 - **先不做：每天從實際推薦、漏選與排錯產生假說**。同一版 AI 名單滿 60 個已到期的名單日再開「AI 名單的判錯清單」，每月一次；從它來的假說只能用之後的紀錄或還沒用過的歷史驗證。
 
