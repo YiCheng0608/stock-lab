@@ -27,6 +27,7 @@ entry = importlib.util.module_from_spec(_entry_spec)
 sys.modules["_timing_entry"] = entry
 _entry_spec.loader.exec_module(entry)
 
+DEFINITIONS_SHA256 = "57d5fd44bae8c3ca6647a9fb9b6abb6def7c205557f49e0b361af2d3b4c3db85"
 T, BUY, SELL = entry.T, entry.BUY, entry.SELL
 K = 5
 QUIET = (100, 102, 98, 100)
@@ -233,6 +234,18 @@ def test_the_conclusions(explore, used, expected):
     assert tool.conclude(explore, used) == expected
 
 
+def test_a_small_difference_still_says_its_direction():
+    apart, used = block(0.002, 0.001), block(0.001, 0.009)
+    assert tool.conclude(apart, used) == "small" and tool.direction_told(apart, used)
+    for explore, later in (
+        (block(0.001, 0.002), used),  # the interval holds 0
+        (apart, block(-0.001, 0.009)),
+        (block(0.002, 0.001, trimmed=-0.0001), used),
+    ):
+        assert tool.conclude(explore, later) == "small"
+        assert not tool.direction_told(explore, later)
+
+
 def test_the_shared_interval_and_the_largest_days():
     rng = random.Random(3)
     values = [rng.gauss(0, 0.01) for _ in range(400)]
@@ -276,8 +289,7 @@ def test_nothing_runs_before_the_decision(folders, tmp_path, monkeypatch, capsys
     assert not (tmp_path / "x").exists()
 
 
-def test_two_runs_are_the_same_bytes(folders, tmp_path, monkeypatch):
-    monkeypatch.setattr(tool, "DECISION", "approved")
+def test_two_runs_are_the_same_bytes(folders, tmp_path):
     first, second = tmp_path / "a", tmp_path / "b"
     for out in (first, second):
         assert base.command(tool, run_args(folders, out)) == 0
@@ -290,13 +302,25 @@ def test_two_runs_are_the_same_bytes(folders, tmp_path, monkeypatch):
     for name in files:
         assert (first / name).read_bytes() == (second / name).read_bytes(), name
     cell = json.loads((first / "cells" / "used-short_pool.json").read_text("utf-8"))
-    assert cell["baseline_check"] == "same" and set(cell["methods"]) == set(
-        tool.METHODS
-    )
+    assert cell["baseline_check"] == "same"
+    assert set(cell["methods"]) == set(tool.METHODS)
+    # The report, on this cell standing in for all four.
+    cells = {
+        (s, p): {**cell, "segment": s, "pool": p, "hold": tool.HOLDS[p]}
+        for s in tool.SEGMENTS
+        for p in tool.HOLDS
+    }
+    found = tool.verdicts(cells)
+    assert [(v["method"], v["judged"]) for v in found[:3]] == [
+        ("a", True), ("b", True), ("c", False),
+    ]  # fmt: skip
+    text = tool.markdown(list(cells.values()), found, cell["source"])
+    assert "方向分不分得出" in text and tool.DECISION in text
+    # Imagined fills are never the headline (決定 8074761375).
+    assert "如果收盤買得到" not in text.split("## 逐筆拆帳")[0]
 
 
-def test_a_different_baseline_stops_the_run(folders, tmp_path, monkeypatch, capsys):
-    monkeypatch.setattr(tool, "DECISION", "approved")
+def test_a_different_baseline_stops_the_run(folders, tmp_path, capsys):
     _, grid, _ = folders
     path_ = grid / "run" / "tables.json"
     tables = json.loads(path_.read_text("utf-8"))
@@ -308,3 +332,7 @@ def test_a_different_baseline_stops_the_run(folders, tmp_path, monkeypatch, caps
     assert base.command(tool, run_args(folders, tmp_path / "x")) == 3
     assert "expectancy" in capsys.readouterr().out
     assert not (tmp_path / "x" / "cells").exists()
+
+
+def test_the_definitions_are_pinned():
+    assert tool.definitions_sha256() == DEFINITIONS_SHA256

@@ -57,8 +57,8 @@ VERSION = 1
 DESIGN = "1909"
 TOOL = "trade_timing"
 _ISSUE = "https://github.com/YiCheng0608/stock-lab/issues/1909#issuecomment-"
-PROPOSAL = ""
-DECISION = ""
+PROPOSAL = _ISSUE + "8074738889"
+DECISION = _ISSUE + "8074761375"
 LABEL = ec.LABEL
 HOLDS, SEGMENTS, TOP = ec.HOLDS, ec.SEGMENTS, ec.TOP
 
@@ -335,17 +335,29 @@ def small(block: Mapping[str, Any]) -> bool:
     )
 
 
+def steady(explore: Mapping[str, Any], used: Mapping[str, Any]) -> bool:
+    """The same sign in the used segment and without the largest days."""
+
+    mean = explore["main"]["mean"]
+    return mean * used["main"]["mean"] > 0 and mean * explore["trimmed"] > 0
+
+
+def direction_told(explore: Mapping[str, Any], used: Mapping[str, Any]) -> bool:
+    """Shown beside every conclusion: "small" comes before "direction", so a
+    difference both small and told apart from 0 would not say so."""
+
+    return apart(explore) and steady(explore, used)
+
+
 def conclude(explore: Mapping[str, Any], used: Mapping[str, Any]) -> str:
     """The four conclusions, first match from the top.  The used segment
     never decides alone; it can only veto."""
 
-    mean = explore["main"]["mean"]
-    steady = mean * used["main"]["mean"] > 0 and mean * explore["trimmed"] > 0
-    if large(explore) and steady:
+    if large(explore) and steady(explore, used):
         return "large"
     if small(explore) and not large(used):
         return "small"
-    if apart(explore) and steady:
+    if direction_told(explore, used):
         return "direction"
     return "unclear"
 
@@ -566,7 +578,7 @@ def timing_cell(
 def definitions() -> dict[str, Any]:
     own = [
         Prices, buy_leg, sale_leg, net_return, Trade, trade_of, due_names, interval,
-        trimmed_mean, series_block, apart, large, small, conclude, positions_of,
+        trimmed_mean, series_block, apart, large, small, steady, direction_told, conclude, positions_of,
         trades_block, daily, missed_block, method_block, same_as_engine, timing_cell,
     ]  # fmt: skip
     imported = [
@@ -749,6 +761,9 @@ def verdicts(cells: Mapping[tuple[str, str], Mapping[str, Any]]) -> list[dict]:
                     "method": method,
                     "judged": method in JUDGED,
                     **{k: conclude(explore[k], used[k]) for k in KINDS},
+                    "direction_told": {
+                        k: direction_told(explore[k], used[k]) for k in KINDS
+                    },
                     "explore_mean": explore["absolute"]["main"]["mean"],
                     "used_mean": used["absolute"]["main"]["mean"],
                 }
@@ -771,11 +786,13 @@ def _head(cell: Mapping[str, Any]) -> list[str]:
 
 def verdict_table(found: Sequence[Mapping[str, Any]]) -> list[str]:
     return hp.table(
-        ["池", "K", "時點", "結論（絕對的差）", "減同池（只描述）", "探索段每筆差", "已用段每筆差"],
+        ["池", "K", "時點", "結論（絕對的差）", "方向分不分得出", "減同池（只描述）", "探索段每筆差", "已用段每筆差"],
         [
             [hp.POOLS[v["pool"]], v["hold"],
              SHORT[v["method"]] + ("" if v["judged"] else "（只描述）"),
-             RESULTS[v["absolute"]], RESULTS[v["less_pool"]],
+             RESULTS[v["absolute"]],
+             "分得出" if v["direction_told"]["absolute"] else "分不出",
+             RESULTS[v["less_pool"]],
              _points(v["explore_mean"]), _points(v["used_mean"])]
             for v in found
         ],
