@@ -289,8 +289,10 @@ def zone_use(
 
 
 def back(day: date, sessions: int) -> date:
-    """``sessions`` weekdays before ``day``.  A Saturday make-up session is not
-    counted, so the real cut is never later than this."""
+    """``sessions`` weekdays before ``day``: an estimate, with no calendar read.
+    December has no weekday holiday in ``FOLDS``; a Saturday make-up session is
+    not counted, which only puts the cut a session early.  A run would count
+    the database's own sessions."""
 
     while sessions:
         day -= timedelta(days=1)
@@ -315,7 +317,7 @@ def folds(
             if (row["first"] is None or date.fromisoformat(row["first"]) <= last)
             and date.fromisoformat(row["last"]) >= first
         }
-        where = next(n for n in overlapping(first, last))
+        where = overlapping(first, last)[0]
         seen = [r for r in others if r["use"].get(where) in ("judged", "listed")]
         rows.append(
             {
