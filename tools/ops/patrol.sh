@@ -42,7 +42,8 @@
 #
 # Nothing to open (#1892): while the coordinator's "沒有可開的項目" comment recorded with
 # --no-topic holds (slots.py no_topic_state: the research inputs on origin/master are as
-# they were, by the local git, and the comment is under 7 days old), the research line has
+# they were, by the local git, #1314's body was not edited after the comment, from the same
+# GraphQL answer, and the comment is under 7 days old), the research line has
 # "；已查過，下次每日提醒：<comment>" after it, the exit stays 13, and the verdict file's
 # no_topic makes the monitor remind once a day instead of hourly.
 #
@@ -430,7 +431,7 @@ verdict_fields="$(mktemp 2>/dev/null)" || verdict_fields=""
 # Whether the recorded "nothing to open" still holds (#1892): the JSON for the verdict, then
 # the note for the research line when it does. Failed: not valid, the hourly reminders.
 no_topic_doc="" no_topic_note=""
-if no_topic_out="$("$python" -X utf8 "$script_dir/slots.py" no-topic-state "$logs" "$now" "$repo_root")"; then
+if no_topic_out="$(printf '%s' "$out" | "$python" -X utf8 "$script_dir/slots.py" no-topic-state "$logs" "$now" "$repo_root")"; then
   no_topic_doc="${no_topic_out%%$'\n'*}"
   [ "$no_topic_doc" = "$no_topic_out" ] || no_topic_note="；${no_topic_out#*$'\n'}"
 fi

@@ -171,11 +171,13 @@ SLOT_VERDICT = "slots-verdict.json"
 VERDICT_TTL = 86400
 # A 13 whose search for topics found nothing to open and still holds (#1892, the verdict's
 # no_topic, judged by patrol.sh only): one reminder per Taipei day, from this hour on. The
-# reminder is what makes the coordinator patrol, so a verdict can be over a day old when
-# the next one is due (33 hours at most): it is stale after two days, not one.
+# reminder is what makes the coordinator patrol, so the judged at can be over a day old when
+# the next one is due, and older when GitHub was not read then. A 13 with a record, valid
+# or not any more, is therefore stale only after 8 days: a day more than a record holds
+# (slots.NO_TOPIC_TTL).
 RESEARCH_EXIT = 13
 DAILY_REMINDER_HOUR = 9
-NO_TOPIC_VERDICT_TTL = 2 * VERDICT_TTL
+NO_TOPIC_VERDICT_TTL = 8 * 86400
 # disk_guard.py's report (#1760); an alert older than a day is not news.
 DISK_REPORT = "disk-guard.json"
 DISK_TTL = 86400
@@ -653,7 +655,8 @@ def slot_reminders(
     A 13 with a valid no_topic (#1892) reminds once per Taipei day (the key has the
     date), from DAILY_REMINDER_HOUR on, and not on a day that has a reminder of 13 in
     SEEN (the ids recorded so far), hourly ones included. A verdict without no_topic
-    (an older patrol.sh) reminds hourly."""
+    (an older patrol.sh) reminds hourly. With a record (its url), valid or not, the
+    verdict is stale after NO_TOPIC_VERDICT_TTL instead."""
     if not isinstance(verdict, dict):
         return [], ""
     slots_exit, exit_code = verdict.get("slots_exit"), verdict.get("exit")
@@ -666,12 +669,13 @@ def slot_reminders(
     ):
         return [], ""
     no_topic = verdict.get("no_topic")
-    daily = (
+    recorded = (
         slots_exit == RESEARCH_EXIT
         and isinstance(no_topic, dict)
-        and no_topic.get("valid") is True
+        and isinstance(no_topic.get("url"), str)
     )
-    if now - at > (NO_TOPIC_VERDICT_TTL if daily else VERDICT_TTL):
+    daily = recorded and no_topic.get("valid") is True
+    if now - at > (NO_TOPIC_VERDICT_TTL if recorded else VERDICT_TTL):
         return [], "slots_verdict=stale"
     since = epoch(state.get("slot_set_since"))
     if since is not None and at < since and (count is None or count >= SLOTS):
@@ -693,7 +697,7 @@ def slot_reminders(
         summary += "、可派 " + "、".join(f"#{n}" for n in picks if isinstance(n, int))
     summary += f"（patrol {_taipei_hm(at)} 判定 exit {slots_exit}）"
     if daily:
-        summary += f"；已查過沒有可開的項目，每天提醒一次：{no_topic.get('url')}"
+        summary += f"；已查過沒有可開的項目，每天提醒一次：{no_topic['url']}"
     return [
         make_event(
             key,

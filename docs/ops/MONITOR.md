@@ -46,13 +46,13 @@
     - 當天已經有 13 的提醒（含每小時的）就不再記，下一則是隔天 09:00。
     - 有效與否只由 patrol 判定（[已查過沒有可開的項目](COORDINATOR_REFERENCE.md#並行名額的判定)），monitor 只讀判定檔，不讀 git、不打 gh。沒有這個欄位（舊版 patrol 寫的）或不是 `true`，照舊每小時。
     - 失效後的下一輪就恢復每小時。exit 11 的提醒、`slots` 事件與留言的時點、分級都不變。
-    - 每天一則時，兩次 patrol 可以隔超過 24 小時（最長 33 小時），所以這時判定滿 48 小時（`NO_TOPIC_VERDICT_TTL`）才算過期。
+    - 有紀錄時（`no_topic.url` 有值，不論有效或已失效），判定滿 8 天（`NO_TOPIC_VERDICT_TTL`，比紀錄的 7 天多 1 天）才算過期。每天一則時兩次 patrol 可以隔超過 24 小時，那次又沒讀到 GitHub 的話 `at` 不會更新，照 24 小時算提醒會自己停掉。
   - **提醒的內文**：例如「名額空 2 個、研究單 0 張（patrol 08:30 判定 exit 13）」，11 另列可派的單，已查過的另附那則留言的連結。
   - **不提醒的情況**：
     - daily 時段放行前：放行或時段過後第一輪記那個小時的一則。
     - 判定的 `slots_exit` 變成 0。GitHub、看板或研究單張數沒讀到時，patrol 不蓋掉上一次的判定（只加 `unread_at`），所以「未查完」不會停掉提醒（PR #1590 review 7685559250）。
     - 判定檔讀不懂（寫到一半、不是 JSON），當作沒有判定。
-    - 已判定的 `at` 超過 24 小時（`VERDICT_TTL`，之後只有未查完也一樣；已查過而有效時是 48 小時）：在 `monitor.log` 的 poll 列記 `slots_verdict=stale`。
+    - 已判定的 `at` 超過 24 小時（`VERDICT_TTL`，之後只有未查完也一樣；13 而且有「已查過」的紀錄時是 8 天，不論紀錄有效或失效）：在 `monitor.log` 的 poll 列記 `slots_verdict=stale`。
   - 判定在 [`event_queue.py`](../../tools/ops/event_queue.py) 的 `slot_events`／`slot_reminders`。
 - **磁碟不足**（[#1760](https://github.com/YiCheng0608/stock-lab/issues/1760)）：常駐的 monitor（不含 `--once`、`--record-only`）每 10 分鐘在背景跑 `disk_guard.sh tick`，不擋輪詢；低於門檻或每日時間到了才清，有清才在 `monitor.log` 記一列 `disk_guard`。每輪另讀 `logs/disk-guard.json`，清完仍低於門檻時記一則立即事件 `disk_low`，附 Docker 內前 5 大占用；去重鍵是那次清理的時間，一直不足時 12 小時才有下一則。規則見 [LOCAL「磁碟不足自動清理」](LOCAL.md#磁碟不足自動清理)，判定在 `event_queue.py` 的 `disk_events`。
 - **流程健檢**（[#1762](https://github.com/YiCheng0608/stock-lab/issues/1762)）：每天用程式對照固定上限，每週用模型查原因。

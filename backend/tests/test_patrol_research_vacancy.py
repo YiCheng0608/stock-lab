@@ -305,10 +305,39 @@ def test_no_topic_wants_a_comment_link(vacant: Harness, url: str) -> None:
     assert result.returncode == 64 and vacant.calls("gh") == []
 
 
+def _listed(edited: str | None) -> dict:
+    """_answer(0) with the research list's body last edited at EDITED."""
+    answer = _answer(0)
+    answer["data"]["repository"]["researchList"] = {"lastEditedAt": edited}
+    return answer
+
+
+def test_no_topic_without_the_git_inputs_writes_nothing(vacant: Harness) -> None:
+    vacant.answer("gh_comments", _topic_comment())
+    vacant.write("refs.txt", "origin/master:docs/DATA_SOURCES.md not-a-blob\n")
+    result = _patrol(vacant, "--no-topic", TOPICS_URL)
+    assert result.returncode == 2, result.stdout + result.stderr
+    assert "沒有記下" in result.stderr and not _record(vacant).exists()
+
+
+def test_the_list_edited_after_the_comment_ends_the_search(vacant: Harness) -> None:
+    """The comment is of 11:50 (#1892 decision 8057583976); GitHub not read keeps it."""
+    vacant.answer("gh_comments", _topic_comment())
+    assert _patrol(vacant, "--no-topic", TOPICS_URL).returncode == 0
+    for edited, valid in (("11:40", True), ("11:55", False)):
+        vacant.answer("gh_questions", _listed(f"2026-10-25T{edited}:00Z"))
+        result = _patrol(vacant)
+        assert result.returncode == 13, result.stdout + result.stderr
+        assert ("已查過" in result.stdout.strip().splitlines()[-1]) is valid
+        assert _patrol(vacant, "--max-gh", "0").returncode == 0
+        doc = _verdict(vacant)
+        assert (doc["slots_exit"], doc["no_topic"]["valid"]) == (13, valid)
+
+
 def test_patrol_says_the_search_holds_until_an_input_changes(vacant: Harness) -> None:
     vacant.answer("gh_comments", _topic_comment())
     assert _patrol(vacant, "--no-topic", TOPICS_URL).returncode == 0
-    vacant.answer("gh_questions", _answer(0))
+    vacant.answer("gh_questions", _listed(None))
     result = _patrol(vacant)
     assert result.returncode == 13, result.stdout + result.stderr
     plain = LINE.format(n=0) + "（patrol exit 13）"
@@ -318,7 +347,7 @@ def test_patrol_says_the_search_holds_until_an_input_changes(vacant: Harness) ->
     )
     doc = _verdict(vacant)
     assert doc["exit"] == doc["slots_exit"] == 13
-    assert doc["no_topic"] == {"valid": True, "url": TOPICS_URL, "reason": None}
+    assert (doc["no_topic"]["valid"], doc["no_topic"]["url"]) == (True, TOPICS_URL)
     assert len(vacant.calls("gh")) == 2  # --no-topic's and this patrol's
 
     vacant.write("refs.txt", f"origin/master:docs/spec/evidence.md {'e' * 40}\n")

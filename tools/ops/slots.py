@@ -69,7 +69,8 @@ body for governance_check, #807).
                              comment does not qualify, 2 when git cannot read the inputs
                              or the file cannot be written; nothing is written then.
   no-topic-state LOGS NOW REPO
-                             whether that record still holds (no_topic_state): the JSON for
+                             whether that record still holds (no_topic_state); stdin is the
+                             answer of `query`, or nothing. Prints the JSON for
                              verdict on the first line, and when it holds the note for the
                              research line on the second. Always exit 0.
 """
@@ -147,6 +148,8 @@ QUERY = (
     f"{GOVERNANCE_FIELDS} "
     # The open research-loop Issues, counted only (#1582): the same call, no other gh.
     f'research:issues(states:OPEN,labels:["{RESEARCH_LABEL}"]){{totalCount}} '
+    # When the research list's body was last edited (#1892); a comment does not change it.
+    f"researchList:issue(number:{RESEARCH_LIST_ISSUE}){{lastEditedAt}} "
     f"issues(states:OPEN,first:{PAGE}){{totalCount nodes{{{_THREAD}}}}}"
     f"pullRequests(states:OPEN,first:{PAGE}){{totalCount nodes{{{_THREAD} url "
     "headRefName headRefOid "
@@ -804,13 +807,32 @@ def record_no_topic(logs: str, now: int, repo: str, url: str, comment) -> str:
     return ""
 
 
-def no_topic_state(logs: str, now: int, repo: str) -> dict:
-    """Whether the recorded "nothing to open" still holds: {"valid", "url", "reason"}.
-    It does while every research input is as it was and the comment is younger than
-    NO_TOPIC_TTL; anything that cannot be read is not valid (the hourly reminders)."""
+def list_edited(logs: str, answer) -> dict:
+    """{"list_edited_at": when the research list's body was last edited, None for never}
+    from QUERY's ANSWER; not read there, what the last verdict in LOGS had; {} when no
+    patrol has read it yet."""
+    issue = get(answer, "data.repository.researchList")
+    if isinstance(issue, dict) and "lastEditedAt" in issue:
+        return {"list_edited_at": issue["lastEditedAt"]}
+    try:
+        last = get(json.loads(_read(os.path.join(logs, VERDICT)) or "null"), "no_topic")
+    except (OSError, ValueError):
+        return {}
+    if isinstance(last, dict) and "list_edited_at" in last:
+        return {"list_edited_at": last["list_edited_at"]}
+    return {}
+
+
+def no_topic_state(logs: str, now: int, repo: str, answer=None) -> dict:
+    """Whether the recorded "nothing to open" still holds: {"valid", "url", "reason"}
+    and list_edited's list_edited_at. It does while every research input is as it was, the
+    research list was not edited after the comment and the comment is younger than
+    NO_TOPIC_TTL; anything that cannot be read is not valid (the hourly reminders), but
+    GitHub not read this time keeps the last list_edited_at."""
+    edited = list_edited(logs, answer)
 
     def no(reason: str, url=None) -> dict:
-        return {"valid": False, "url": url, "reason": reason}
+        return {"valid": False, "url": url, "reason": reason, **edited}
 
     try:
         doc = json.loads(_read(os.path.join(logs, NO_TOPIC)) or "null")
@@ -824,6 +846,11 @@ def no_topic_state(logs: str, now: int, repo: str) -> dict:
         return no("紀錄讀不懂")
     if now - at >= NO_TOPIC_TTL:
         return no(f"已滿 {NO_TOPIC_TTL // 86400} 天", url)
+    if not edited:
+        return no(f"還沒讀到 #{RESEARCH_LIST_ISSUE} 本文的編輯時間", url)
+    edited_at = edited["list_edited_at"]
+    if edited_at is not None and (epoch(edited_at) is None or epoch(edited_at) > at):
+        return no(f"#{RESEARCH_LIST_ISSUE} 本文在留言之後改過", url)
     inputs = research_inputs(repo)
     if inputs is None:
         return no("git 讀不到研究輸入", url)
@@ -832,7 +859,7 @@ def no_topic_state(logs: str, now: int, repo: str) -> dict:
         before = before if isinstance(before, dict) else {}
         changed = [p for p in inputs if before.get(p) != inputs[p]]
         return no("研究輸入變了：" + "、".join(changed), url)
-    return {"valid": True, "url": url, "reason": None}
+    return {"valid": True, "url": url, "reason": None, **edited}
 
 
 def verdict_doc(
@@ -910,7 +937,7 @@ def _main_no_topic(argv: list[str]) -> int:
         return 64
     logs, now, repo = argv[1], int(argv[2]), argv[3]
     if argv[0] == "no-topic-state":
-        state = no_topic_state(logs, now, repo)
+        state = no_topic_state(logs, now, repo, _json(sys.stdin.read()))
         print(json.dumps(state))
         if state["valid"]:
             print(f"已查過，下次每日提醒：{state['url']}")
