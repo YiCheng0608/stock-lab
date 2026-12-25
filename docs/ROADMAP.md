@@ -130,6 +130,17 @@
 | P0 四 | 研究題目的去重與失敗紀錄（[#1876](https://github.com/YiCheng0608/stock-lab/issues/1876)） | [research-loop](../.claude/skills/research-loop/SKILL.md) 的找題順序與讓位規則 | 已完成：做過、沒過、不登記的索引（`tools/research/topic_index.py`），題目重複時檢查會失敗 | 已完成 |
 | P1 | 市況與族群輪動（[#1314](https://github.com/YiCheng0608/stock-lab/issues/1314) 第 133 項） | 分行情欄（[#1604](https://github.com/YiCheng0608/stock-lab/issues/1604)）、族群命中率（[#1833](https://github.com/YiCheng0608/stock-lab/issues/1833)） | 不做：[#1874](https://github.com/YiCheng0608/stock-lab/issues/1874) 的產業那一塊每一格平均都是賺的，不是虧損來源（[結果](spec/backtest_data.md#失敗與漏選歸因的結論)） | 不做 |
 
+上面五項都有結論之後，再收四項（#1 [決定 8058380788](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-8058380788)、[更正 8058472256](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-8058472256)，2026-12-25）。只評估，不登記假設：
+
+| 順位 | 項目 | 已有的 | 只補 | 開始條件 |
+| --- | --- | --- | --- | --- |
+| 一 | 從績效缺口找外部文獻（[#1895](https://github.com/YiCheng0608/stock-lab/issues/1895)） | [research-loop](../.claude/skills/research-loop/SKILL.md) 的五處找題、文獻異象清單對照（[#1580](https://github.com/YiCheng0608/stock-lab/issues/1580)、[#1581](https://github.com/YiCheng0608/stock-lab/issues/1581)） | 寫死預算與停搜條件，實際搜一輪，留檢索式與原文連結 | 進行中 |
+| 二 | 短線名單和簡單動能的差距，是樣本不夠還是策略弱（[#1896](https://github.com/YiCheng0608/stock-lab/issues/1896)） | 四方比較（[#1875](https://github.com/YiCheng0608/stock-lab/issues/1875)）、檢定力（[#1827](https://github.com/YiCheng0608/stock-lab/issues/1827)） | 把差距拆成篩池、排序、成交、成本，算配對區間與最小可偵測差距；另量流動門檻內外的鄰近帶 | 進行中 |
+| 三 | 60 日前瞻門檻能不能被歷史驗證取代（[#1897](https://github.com/YiCheng0608/stock-lab/issues/1897)） | [#1695](https://github.com/YiCheng0608/stock-lab/issues/1695) 的四個決策條件 | 樣本使用帳、門檻的誤放與誤擋、歷史替代不了什麼；只交提案，要換由使用者決定 | 前兩項任一張結案 |
+| 四 | 流動門檻以外、買得到也賣得掉的機會（[#1314](https://github.com/YiCheng0608/stock-lab/issues/1314) 第 137 項） | 漏選歸因（[#1874](https://github.com/YiCheng0608/stock-lab/issues/1874)） | 同一個排序、含落敗的股票、參與率容量與滑價壓力 | [#1896](https://github.com/YiCheng0608/stock-lab/issues/1896) 的鄰近帶兩段每筆都 ≥ +0.34 個百分點 |
+
+兩批都守的規則：
+
 - **用現有歷史資料驗收，不等新行情**：60／120 日窗、持有 5／10／20 日，用當時已知的資料重播，控制窗的重疊與偷看未來；資料有缺口先回補歷史，補不到才列為限制。
 - **比較對象**：同資金、同成交條件、同成本與滑價下，比現行名單、簡單動能、同池等權與加權指數。
 - **先寫死再看數字**：定義、續做與淘汰的條件都在讀報酬前核准。滾動窗與時間切分只是描述，樣本外的來源照上一節。
