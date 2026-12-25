@@ -3370,6 +3370,8 @@ MSYS_NO_PATHCONV=1 docker run -d --name t<issue>-gen --network none --memory 1g 
 
 **`rank_ablation`（#1905）的實測**（2026-12-26，head `43cb72e4`，研究 DB 日線到 2026-11-13，研究 volume `:ro`，容器 `--memory 4g --memory-swap 4g --oom-score-adj 1000`，`--jobs 3`，探索段＋已用段、兩個池、K＝5／10／20）：約 14.5 分鐘（載入 167 秒、重建名次 389 秒、12 格 281 秒），程序記憶體合計峰值約 2.15 GB（每 20 秒取樣，不含檔案快取）。第 2 次約 14.7 分鐘。`--ranks` 不分程序 1,297 秒，峰值 1.36 GB。
 
+**`trade_timing`（#1909）的實測**（2026-12-26，head `909a3713`，研究 DB 日線到 2026-11-13，研究 volume `:ro`，容器 `--memory 4g --memory-swap 4g --oom-score-adj 1000`，探索段＋已用段、兩個池）：306 秒（載入 170 秒、四格合計 135 秒），峰值 1.40 GB。第 2 次 301 秒，峰值相同。
+
 **`loss_attribution`（#1874）的實測**（2026-12-25，head `549abb4f`，研究 DB 日線到 2026-11-13，研究 volume `:ro`，容器 `--memory 4g --memory-swap 4g --oom-score-adj 1000`，探索段＋已用段、兩個池、K＝5／10／20）：2,382 秒（載入 193 秒、12 格合計 2,188 秒，探索段每格約 4 分鐘、已用段約 2 分鐘），峰值 1.51 GB。第 2 次 2,355 秒，峰值相同。
 
 **`group_hit_rate`（#1833）與 `perf_panel`（#1609）的實測**（2026-12-24，正式 DB 副本 6.1 GB、日線到 2026-12-23，不讀研究 DB，容器 `--memory 4g`，同一個容器依序跑，PR #1847）：`group_hit_rate` 40 秒、峰值 0.20 GB；`perf_panel` 28 秒、峰值 0.21 GB。名單日越多越久。
