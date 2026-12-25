@@ -101,5 +101,7 @@
 "剩餘動能": ["剩餘動能", "連續資訊的動能"],
 "關聯公司領先": ["關聯公司", "技術相近公司", "關係企業的報酬", "共同分析師", "shared analyst", "momentum spillover"],
 "崩跌風險": ["崩跌", "崩盤", "左尾", "尾部風險", "crash risk", "crash probability", "left tail", "left-tail", "tail risk"],
-"部位大小": ["部位大小", "波動加權", "反波動", "volatility-managed", "volatility scaled", "volatility-scaled", "position sizing"]
+"部位大小": ["部位大小", "波動加權", "反波動", "volatility-managed", "volatility scaled", "volatility-scaled", "position sizing"],
+"機器學習": ["機器學習", "隨機森林", "梯度提升", "machine learning", "random forest", "gradient boosting"],
+"買賣時點": ["買賣時點", "隔天收盤買", "集合競價", "closing auction", "execution timing"]
 }
