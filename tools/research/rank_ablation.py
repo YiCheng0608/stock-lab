@@ -896,7 +896,8 @@ def overlap_table(overlaps) -> list[str]:
     rows = [
         [hp.SEGMENTS[s], hp.POOLS[pool], NAMES[drop], ec._pct(b["overlap"], 1),
          ec._pct(b["days_changed"], 1), ec._pct(b["days_order_changed"], 1),
-         ec._pct(b["share_of_top"], 1), ec._pct(b["share_of_pool"], 1)]
+         *("—" if drop == MOVE else ec._pct(b[key], 1)
+           for key in ("share_of_top", "share_of_pool"))]
         for s in SEGMENTS
         for pool in MAIN
         for drop, b in overlaps[s][pool]["ablations"].items()
