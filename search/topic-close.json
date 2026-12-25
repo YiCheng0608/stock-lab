@@ -1,0 +1,1 @@
+{"title": "隔天收盤才買，不在開盤買", "kind": "假設", "mechanism": "名單與持有不變，買進從隔天開盤改成隔天收盤的集合競價，避開開盤被追高的價格", "data": "日線", "params": "5／20", "keywords": ["收盤集合競價", "closing auction", "execution timing"], "literature": []}

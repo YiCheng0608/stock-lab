@@ -1,0 +1,1 @@
+{"title": "以非線性模型組合特徵", "kind": "假設", "mechanism": "用梯度提升樹或隨機森林學特徵之間的交互作用，預測之後報酬在母體內的名次，分數大者先", "data": "日線、籌碼、月營收、季報", "params": "20／20", "keywords": ["機器學習", "梯度提升", "隨機森林", "machine learning"], "literature": ["Gu, Kelly & Xiu (2020)"]}

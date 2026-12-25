@@ -1,0 +1,9 @@
+疑似：AV1［沒有通過（探索段）］以模型組合特徵：名次等權（不在原本的四個方向裡）：19 個特徵各自在當日母體內轉名次、映到 [−1, 1]、依登記的方向調正負，等權平均成…
+  原單 #1296、#1310；docs/spec/evidence.md 第 35 輪；同一篇文獻：Gu 2020
+疑似：AV2［沒有通過（探索段）］以模型組合特徵：依名次的 ridge（不在原本的四個方向裡）：同 AV1 的 19 個名次值，以每年重訓的 ridge 迴歸（擴張視窗、p…
+  原單 #1296、#1310；docs/spec/evidence.md 第 35 輪；同一篇文獻：Gu 2020
+疑似：文件提過 keywords（看過不同就在 not_same 寫 id「文件」）
+  「機器學習」2 處：docs/spec/evidence.md:2251、docs/spec/evidence.md:8883
+  「machine learning」3 處：docs/spec/evidence.md:8860、docs/spec/evidence.md:8868、docs/spec/evidence.md:8883
+結果：疑似 3 筆，請人看原單；不同的逐筆寫進 not_same
+exit 3
