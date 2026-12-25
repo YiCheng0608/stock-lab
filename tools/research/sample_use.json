@@ -1,0 +1,55 @@
+{
+  "note": "docs/spec/evidence.md「樣本使用帳」的人工部分。登記的假設不寫在這裡，由 explore_ledger.json 與登記表算。quote 要逐字在 source 裡，否則 sample_use.py 以 1 結束；runs 是紀錄寫得出的次數，null 是不明。",
+  "starts": [
+    {"round": 2, "start": "2014-12-01 起第 20 個交易日", "source": "tools/research/trade_research.py", "quote": "START = (\"session\", date(2014, 12, 1), 20)"},
+    {"round": 4, "start": "2014-12-01 起第 20 個交易日", "source": "tools/research/round4_research.py", "quote": "tr.START"},
+    {"round": 58, "start": "2014-12-05", "source": "docs/spec/evidence.md", "quote": "名單日 1,242 個（2014-12-05～2019-12-30），K＝5 的報酬日 2014-12-08～2019-12-31"},
+    {"round": 59, "start": "2014-12-26", "source": "docs/spec/evidence.md", "quote": "探索段：名單日 1,227 個（2014-12-26～2019-12-30）"},
+    {"round": 60, "start": "2014-12-05", "source": "docs/spec/evidence.md", "quote": "探索段：名單日 1,242 個（2014-12-05～2019-12-30）"}
+  ],
+  "own_segments": [
+    {"round": 40, "exploration": ["2021-12-01", "2024-09-27"], "validation": ["2024-09-30", "2026-11-13"], "source": "docs/spec/evidence.md", "quote": "探索段整段落在原本的驗證段裡"}
+  ],
+  "reads": [
+    {"name": "H1 歷史樣本外", "tools": ["portfolio_research"], "issue": 867, "use": {"pre": "judged", "explore": "judged", "validation": "judged"}, "runs": 1, "source": "docs/spec/evidence.md", "quote": "有淨值的交易日 2012-05-09～2024-09-27，共 3,037 日"},
+    {"name": "X2（H2）通過後的已用段", "tools": ["explore_research"], "issue": 864, "use": {"used": "listed"}, "runs": 1, "source": "docs/spec/evidence.md", "quote": "判定是「通過」的假設，再另外讀到 2026-11-13，算已用段（獨立模擬，只列出、不判定）"},
+    {"name": "組合 C1 的歷史段", "tools": ["forward_watch"], "issue": 1316, "use": {"explore": "listed", "validation": "listed"}, "runs": 1, "source": "docs/spec/evidence.md", "quote": "歷史段（探索段、驗證段）只在 #1316 列出一次"},
+    {"name": "減資假跳動對母體與 6 個名單的影響", "tools": [], "issue": 1340, "use": {"explore": "listed", "validation": "listed"}, "runs": null, "source": "docs/spec/evidence.md", "quote": "驗證段 +0.0032%／日，年化 +0.80%"},
+    {"name": "判定檢定力的校準（隨機名單）", "tools": [], "issue": 1827, "use": {"pre": "listed", "explore": "listed"}, "runs": null, "source": "docs/spec/evidence.md", "quote": "| 期間 | 2014-12-27～2019-12-31，1,227 日 | 2013-07-01～2019-12-31，1,600 日 |"},
+    {"name": "逐筆與每月換股的校準（隨機名單）", "tools": ["combined_judge"], "issue": 1839, "use": {"pre": "listed", "explore": "listed"}, "runs": null, "source": "docs/spec/evidence.md", "quote": "逐筆是 1,227 日，每月換股是 1,600 日"},
+    {"name": "純量化基線", "tools": ["backtest_baseline"], "issue": 1604, "use": {"pre": "input", "explore": "listed", "validation": "input", "used": "listed"}, "zones": {"short": ["explore", "used"], "swing": ["explore", "used"]}, "runs": 1, "source": "docs/spec/backtest_data.md", "quote": "特徵的回看（240 個交易日）與行情的 MA60 會讀到前一段的日線，只當輸入，不算報酬"},
+    {"name": "持有期網格", "tools": ["hold_grid"], "issue": 1697, "use": {"pre": "input", "explore": "listed", "validation": "input", "used": "listed"}, "zones": {"short": ["explore", "used"], "swing": ["explore", "used"]}, "runs": 1, "source": "docs/spec/backtest_data.md", "quote": "探索段名單日 2014-12-05～2019-12-30（1,242 天），已用段 2024-09-30～2026-11-12（513 天），驗證段沒有跑"},
+    {"name": "持有期配對比較（讀網格的輸出）", "tools": ["hold_paired"], "issue": 1832, "use": {"explore": "listed", "used": "listed"}, "zones": {"short": ["explore", "used"], "swing": ["explore", "used"]}, "runs": null, "source": "docs/spec/backtest_data.md", "quote": "只讀[持有期網格](#持有期網格)存下的輸出，沒有重跑回測"},
+    {"name": "只換進場", "tools": ["entry_compare"], "issue": 1842, "use": {"pre": "input", "explore": "listed", "validation": "input", "used": "listed"}, "zones": {"short": ["explore", "used"], "swing": ["explore", "used"]}, "runs": 2, "source": "docs/spec/backtest_data.md", "quote": "同一份名單、同一天賣，只換進場：隔天開盤直接買，或掛限價等三天"},
+    {"name": "失敗與漏選歸因", "tools": ["loss_attribution"], "issue": 1874, "use": {"explore": "listed", "used": "listed"}, "zones": {"short": ["explore", "used"], "swing": ["explore", "used"]}, "runs": 2, "source": "docs/spec/backtest_data.md", "quote": "同一份重建名單，買進後賠錢的錢賠在哪裡，同期最強的股票又為什麼沒買到"},
+    {"name": "簡單動能四方比較", "tools": ["momentum_baseline"], "issue": 1875, "use": {"pre": "input", "explore": "listed", "validation": "input", "used": "listed"}, "zones": {"short": ["explore", "used"], "swing": ["explore", "used"]}, "runs": 2, "source": "docs/spec/backtest_data.md", "quote": "已用段最前面約 240 天的動能會讀到驗證段的收盤價，只當排名的輸入，不算那段的損益"},
+    {"name": "動能差距", "tools": ["momentum_gap"], "issue": 1896, "use": {"pre": "input", "explore": "listed", "validation": "input", "used": "listed"}, "zones": {"short": ["explore", "used"], "swing": ["explore", "used"]}, "runs": 2, "source": "docs/spec/backtest_data.md", "quote": "名單、動能、成交與成本都照[四方比較的定義](#四方比較的定義)"},
+    {"name": "第五十八輪的對照：短線池前 5 名（S0）", "tools": ["round58_research"], "issue": 1606, "use": {"explore": "listed"}, "zones": {"short": ["explore"]}, "runs": 1, "source": "docs/spec/evidence.md", "quote": "S0 本身對加權指數 t −4.31（K＝5），基線的判讀歸"},
+    {"name": "第五十九輪的對照：候選池前 5 名，K＝20", "tools": ["round59_research"], "issue": 1607, "use": {"explore": "listed", "validation": "listed"}, "zones": {"swing": ["explore", "validation"]}, "runs": 1, "source": "docs/spec/evidence.md", "quote": "| #1604 前 5 名（只列出） | 驗證 | 4.09 | 0.89 | 4.15 | 2.15 |"},
+    {"name": "第六十輪的對照：短線池前 5 名，K＝5", "tools": ["round60_research"], "issue": 1703, "use": {"explore": "listed"}, "zones": {"short": ["explore"]}, "runs": 1, "source": "docs/spec/evidence.md", "quote": "| 短線池前 5 名（網格那一格） | 探索 | −14.83 | −4.31 | 0.41 | 0.19 |"},
+    {"name": "第六十輪的對照：候選池前 5 名，K＝10", "tools": ["round60_research"], "issue": 1703, "use": {"explore": "listed", "validation": "listed"}, "zones": {"swing": ["explore", "validation"]}, "runs": 1, "source": "docs/spec/evidence.md", "quote": "| 候選池前 5 名（網格那一格） | 驗證 | −1.12 | −0.22 | 3.35 | 1.37 |"},
+    {"name": "特徵證據", "tools": ["feature_evidence", "evidence_lib"], "issue": 619, "use": {"used": "judged", "reserve": "judged"}, "runs": null, "source": "docs/spec/evidence.md", "quote": "重算（正式 DB 唯讀副本、`--end 2026-11-30`"},
+    {"name": "指數條件研究", "tools": ["backtest_research", "index_condition_report"], "issue": 567, "use": {"used": "judged"}, "runs": null, "source": "docs/spec/evidence.md", "quote": "探索段 2024-09-30～2025-12-31，驗證段 2026-01-01 起，與 #567 相同"},
+    {"name": "出場規則研究", "tools": ["exit_research"], "issue": 673, "use": {"used": "judged"}, "runs": null, "source": "docs/spec/evidence.md", "quote": "上跑 `backtest_research.py --start 2024-09-30 --end <副本最新交易日> --slim`"},
+    {"name": "組合層級回測", "tools": ["portfolio_research"], "issue": 682, "use": {"used": "judged"}, "runs": null, "source": "docs/spec/evidence.md", "quote": "訊號：[出場規則研究](#出場規則研究)那次研究回測 run 的可行動訊號"},
+    {"name": "評分改版研究（108 組）", "tools": ["portfolio_research"], "issue": 689, "use": {"used": "judged"}, "runs": null, "source": "docs/spec/evidence.md", "quote": "3 個排序 × 2 個母體 × 9 組 × 2 個基準＝108 組"},
+    {"name": "隔夜美股條件研究", "tools": ["backtest_research", "index_condition_report"], "issue": 855, "use": {"used": "judged", "reserve": "judged"}, "runs": 1, "source": "docs/spec/evidence.md", "quote": "回測範圍 2024-09-30～2026-11-19，共 518 個交易日"},
+    {"name": "新聞 AI 的方向", "tools": ["news_direction"], "issue": 1871, "use": {"used": "listed", "reserve": "listed"}, "runs": null, "source": "docs/spec/evidence.md", "quote": "判讀 2026-10-17～12-24，主看 3,420 件"},
+    {"name": "同池比較（凍結前）", "tools": ["same_pool_compare"], "issue": 1608, "use": {"reserve": "listed"}, "zones": {"short": ["reserve"], "swing": ["reserve"]}, "runs": 2, "source": "docs/spec/evidence.md", "quote": "短線 2026-12-04～12-17 共 10 個，持有 2026-11-27～12-17 共 15 個"},
+    {"name": "三區預覽（只看檔數與重疊）", "tools": ["three_zone_preview"], "issue": 1707, "use": {"used": "input", "reserve": "input"}, "zones": {"short": ["reserve"], "trend": ["reserve"], "swing": ["reserve"]}, "runs": 1, "source": "docs/spec/backtest_data.md", "quote": "**只看檔數與重疊，不算報酬。** 在正式 DB 唯讀副本上實跑一次"},
+    {"name": "前瞻監測：H1、X4、H2、F2", "tools": ["forward_watch", "monthly_review"], "issue": 699, "use": {"reserve": "listed"}, "runs": null, "source": "docs/spec/evidence.md", "quote": "2026-11-14 以後的前瞻照常每月跑、只當紀錄"},
+    {"name": "績效面板", "tools": ["perf_panel"], "issue": 1609, "use": {"reserve": "listed"}, "zones": {"short": ["reserve"], "swing": ["reserve"]}, "runs": null, "source": "docs/spec/perf_panel.md", "quote": "從第一個存下的池起（不早於保留段 2026-11-14）"}
+  ],
+  "unrecorded": {
+    "candidate_pool_score": "對答案只有上線後的池，跑過幾次沒有紀錄在讀過的文件裡",
+    "candidate_scorecard": "上線後實際列出的候選，每月重跑，次數沒有紀錄在讀過的文件裡",
+    "group_hit_rate": "上線後的族群榜，次數沒有紀錄在讀過的文件裡",
+    "premarket_errors": "早盤判讀的對答案，次數沒有紀錄在讀過的文件裡",
+    "regime_report": "#546 的報表，讀的範圍沒有寫在讀過的文件裡"
+  },
+  "zones": {
+    "short": {"name": "短線", "definition": "短線池照名次前 5，K＝5（S0）", "hypothesis": null},
+    "trend": {"name": "趨勢", "definition": "CC3，K＝10", "hypothesis": "CC3"},
+    "swing": {"name": "波段", "definition": "候選池照名次前 5，K＝20", "hypothesis": null}
+  }
+}
