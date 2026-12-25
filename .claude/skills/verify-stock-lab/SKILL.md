@@ -113,7 +113,7 @@ export PYTHONPATH="$WT/backend<分隔字元><發佈 checkout 的 venv 套件目�
 
    `copy.json` 的 `source` 不是 `/data/stock.db`，或 `source_latest_trading_date` 不是最近一個已收完的交易日，就不是這個 volume 的現況，不繼續。
 
-   失敗（exit 非 0）→ 五個導覽全部無法判定，原因寫 stderr，先照[收尾](#收尾)刪掉已建的 image 與 volume（`$V/ports` 到第 2 節才建，還沒有這個檔就跳過開頭讀它的 `set -a; . "$V/ports"; set +a;`，從 `dc down` 開始），再到[證據](#4-證據)。
+   失敗（exit 非 0）→ 五個導覽全部無法判定，原因寫 stderr，先照[收尾](#收尾)刪掉已建的 image 與 volume（`$V/ports` 到第 2 節才建，還沒有這個檔就跳過開頭讀它的 `set -a; . "$V/ports"; set +a;`，從 `docker compose … down` 開始），再到[證據](#4-證據)。
 5. **副本 revision**：`copy.json` 的 `alembic_version` 必須等於 `backend/app/migration_revisions.py` 的 `REVISIONS` 最後一項，不相等 API 會拒絕啟動。本分支新增了 migration 時可以只對副本跑 `init-db`（`STOCK_DATA_DIR="$V" STOCK_DB_PATH="$V/stock.db" STOCK_RAW_DIR="$V/raw" "$PY" -B -m worker.cli init-db`，2 GB 副本約 36 分鐘，三個 `STOCK_*` 必須都指向 `$V`），否則全部無法判定。容器：改對 volume 跑 `dc run --rm --no-deps scheduler python -B -m worker.cli init-db`（compose 把三個 `STOCK_*` 固定在 `/data`；用 scheduler 是因為它的記憶體上限 2 GB；0017→0020 在 2.4 GB 副本上約 3 分鐘，#339）。
 6. **私人資料**：`db_facts.py` 對那一份副本跑，輸出存 `$OUT/facts.json`。容器：
 
@@ -157,6 +157,16 @@ dc run --rm --no-deps -v "$(git rev-parse --git-common-dir):/repo.git:ro" -v "$V
 ### 3. 人工檢查與判讀
 
 1. **人工檢查**（features 類型 `人工`）：樣本已由 `page_checks.py` 依寫死的規則抽好，在 `manual/<編號>.json`（規則寫在檔內 `rule` 與該條「怎麼判」）；不另挑、不增減樣本。判讀交給獨立 session：另開一個 Claude session，只給它 `$OUT` 路徑、features 檔與這一節，請它逐筆照「怎麼判」記 `通過`／`失敗`／`無法判定` 與一句證據（失敗寫樣本 id 與原句）；跑 `page_checks.py` 的 session 不自己判。樣本 0 筆或檔內有 `error` 時該條記無法判定。
+
+   用 `claude -p` 開時（`$V/judge.md` 是上面那段請求，寫明 `$OUT` 的完整路徑），判讀全文直接存成 `manual/judgement.md`：
+
+   ```bash
+   JUDGE="$(uuidgen | tr 'A-Z' 'a-z')"; echo "判讀 session：$JUDGE"
+   STOCK_TURN_HOOK=off claude -p --session-id "$JUDGE" --model opus --tools "Read,Glob,Grep" --strict-mcp-config \
+     < "$V/judge.md" > "$OUT/manual/judgement.md"
+   ```
+
+   `STOCK_TURN_HOOK=off` 不能省：任務 worktree 的 Stop hook（`turn_hook.cjs`）會擋下沒有留言的回合，讓判讀 session 多回一句，而 `claude -p` 的標準輸出只有最後一句，判讀全文就不見了（#1886）。漏了設時全文還在該 session 的 transcript（`~/.claude/projects/*/<session id>.jsonl`，最長的那則 assistant 文字），取回即可，不必重判。
 2. `page_checks.py` 判失敗或無法判定的每一條，選一個[原因類別](features/README.md#原因類別)（文件漂移、工具缺口、產品缺陷）。「無法判定（上游 X）」的原因類別跟上游 X 相同。不改檢查讓它通過：判成文件漂移或工具缺口的照實記下，另開 PR 修。
 3. 每個導覽的三態（CI 與人工檢查一起算）：任一條失敗 → 失敗；沒有失敗但有無法判定 → 無法判定；否則通過。
 
@@ -255,7 +265,7 @@ dc run --rm --no-deps -v "$(git rev-parse --git-common-dir):/repo.git:ro" -v "$V
 
 只關本 skill 啟動的程序、只刪本 skill 的暫存。
 
-**容器**：`set -a; . "$V/ports"; set +a; dc down --volumes --rmi all > "$V/logs/down.log" 2>&1` 刪掉 `$P` 的容器、網路、volume（含副本）與 image，再 `docker ps -a -q --filter "label=com.docker.compose.project=$P"` 與 `docker volume ls -q --filter "label=com.docker.compose.project=$P"` 確認兩個都沒有輸出；接著刪 `$V/ports`、`$V/gitfile`（各用一行 `rm -f` 寫完整路徑；副本只在那個 volume 裡，主機沒有 `stock.db` 要刪），再照下面第 3、4 步。
+**容器**：`set -a; . "$V/ports"; set +a; docker compose -p task-<n>-verify down --volumes --rmi all > "$V/logs/down.log" 2>&1`（`<n>` 換成單號，project 名稱直接寫字面值：`agent_guard` 要看得出刪的是測試 project 的 volume，寫成 `-p "$P"` 會被擋，#1886）刪掉 `$P` 的容器、網路、volume（含副本）與 image，再 `docker ps -a -q --filter "label=com.docker.compose.project=$P"` 與 `docker volume ls -q --filter "label=com.docker.compose.project=$P"` 確認兩個都沒有輸出；接著刪 `$V/ports`、`$V/gitfile`（各用一行 `rm -f` 寫完整路徑；副本只在那個 volume 裡，主機沒有 `stock.db` 要刪），再照下面第 3、4 步。
 
 **本機**：
 

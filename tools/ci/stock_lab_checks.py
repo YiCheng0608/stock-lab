@@ -12,7 +12,9 @@ it and asks it what only stock-lab has:
   screenshot_paths(paths)    the paths that need a screenshot (rule c), and
   SCREENSHOT_SCOPE           what the rule c message calls them
   repository_errors()        the repository mode's own checks: no Windows execution layer;
-                             the research DB on a :ro mount is read with read_db.py (#1865)
+                             the research DB on a :ro mount is read with read_db.py (#1865),
+                             and so by every tool of tools/research (#1881);
+                             the index of research topics is what its sources give (#1876)
 
 Moved out of checks.py unchanged (#1514): what each rule passes and refuses is what it was.
 Only the standard library: the changes and pr jobs have no setup-python.
@@ -21,6 +23,7 @@ Only the standard library: the changes and pr jobs have no setup-python.
 from __future__ import annotations
 
 import ast
+import importlib.util
 import io
 import re
 import tokenize
@@ -315,10 +318,34 @@ RESEARCH_READ_ONLY = re.compile(
 READ_ONLY_URI = re.compile(r"[?&](?:mode=ro|immutable=1)\b")
 FENCE = re.compile(r"\s*(?:>\s*)*(```+|~~~+)")
 # Files whose commands people copy or run. Not read: evidence.md, whose commands are the record
-# of runs already made, and the unit tests, which hold the bad examples.
+# of runs already made, the unit tests, which hold the bad examples, and the entry itself.
 RESEARCH_READ_FILES = re.compile(r"(?:docs/|tools/|\.claude/|[^/]+\.md$).*", re.DOTALL)
 RESEARCH_READ_SUFFIXES = (".md", ".sh", ".py", ".cjs")
-RESEARCH_READ_SKIPPED = re.compile(r"docs/spec/evidence\.md|(?:.*/)?test_[^/]*\.py")
+RESEARCH_READ_SKIPPED = re.compile(
+    r"docs/spec/evidence\.md|(?:.*/)?test_[^/]*\.py|tools/research/read_db\.py"
+)
+# A research tool gets the path by --db and the mount is in the command that starts it, so the
+# URI alone is the mistake there (#1881, after #1875). The tools that had one before the rule,
+# with how many and why it stays. The list only gets shorter (a unittest holds it): another one
+# in them fails, and one taken away is taken off here.
+RESEARCH_TOOLS = re.compile(r"tools/research/.*\.py", re.DOTALL)
+RESEARCH_OWN_URIS = {
+    # orm_session: its source is in the frozen definitions_sha256 of three_zone_preview; it
+    # goes when that tool gets a new version for another reason (docs/ops/RESEARCH_DB.md)
+    "tools/research/backtest_baseline.py": 1,
+    # the backfill checks its own database, on the writable mount it writes
+    "tools/research/history_backfill.py": 1,
+    # build --research-db: a table built once; it fails with an error, never a wrong table
+    "tools/research/industry_members.py": 1,
+    # these three read a copy of the production DB
+    "tools/research/news_full_name_aliases.py": 1,
+    "tools/research/news_relation_diff.py": 2,
+    "tools/research/news_two_char_hits.py": 1,
+    # held: the production DB's copy, and the research DB on the writable mount it repairs
+    "tools/research/restore_instruments.py": 1,
+    # ATTACH of a copy of the production DB, by a connection that writes another file
+    "tools/research/synthetic_history.py": 1,
+}
 
 
 def fenced_blocks(text: str) -> list[list[tuple[int, str]]]:
@@ -383,7 +410,74 @@ def research_read_errors(
     return errors
 
 
+def research_tool_errors(
+    names: list[str] | None = None,
+    root: Path = ROOT,
+    known: dict[str, int] = RESEARCH_OWN_URIS,
+) -> list[str]:
+    """A tool of tools/research that opens a database by a mode=ro or immutable=1 URI itself,
+    beyond the ``known`` ones (#1881).
+
+    Not seen: a URI put together from parts the pattern does not match one by one.
+    """
+    if names is None:
+        listed = git(
+            "ls-files",
+            "-z",
+            "--cached",
+            "--others",
+            "--exclude-standard",
+            "--",
+            "tools/research",
+            cwd=root,
+        )
+        names = sorted({n.decode("utf-8") for n in listed.split(b"\0") if n})
+    errors = []
+    for name in names:
+        if (
+            not RESEARCH_TOOLS.fullmatch(name)
+            or RESEARCH_READ_SKIPPED.fullmatch(name)
+            or not (root / name).is_file()
+        ):
+            continue
+        lines = (root / name).read_text(encoding="utf-8").splitlines()
+        found = [n for n, line in enumerate(lines, 1) if READ_ONLY_URI.search(line)]
+        allowed = known.get(name, 0)
+        if len(found) > allowed:
+            errors.append(
+                f"{name}:{','.join(map(str, found))}: {len(found)} mode=ro or immutable=1 "
+                f"URI(s), {allowed} known; on the :ro research volume that fails when no "
+                "-shm is next to the DB. Use evidence_lib.connect_read_only or "
+                "read_db.connect (docs/ops/RESEARCH_DB.md, #1881)"
+            )
+        elif len(found) < allowed:
+            errors.append(
+                f"{name}: {len(found)} mode=ro or immutable=1 URI(s), {allowed} known: "
+                "lower its number in RESEARCH_OWN_URIS (tools/ci/stock_lab_checks.py, #1881)"
+            )
+    return errors
+
+
+def topic_index_errors(root: Path = ROOT) -> list[str]:
+    """tools/research/topic_index.json against evidence.md, DATA_SOURCES.md and its other
+    sources (#1876): a round or a refused topic the index lacks would be opened again."""
+    tool = root / "tools/research/topic_index.py"
+    if not tool.is_file():
+        if not (root / "docs/spec/evidence.md").is_file():
+            return []  # a repository with no research (the small ones of test_checks.py)
+        return ["tools/research/topic_index.py is gone, docs/spec/evidence.md is not"]
+    spec = importlib.util.spec_from_file_location("topic_index", tool)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.index_errors(root)
+
+
 def repository_errors() -> list[str]:
-    """The repository mode's project checks: no Windows execution layer, and the research DB
-    read through its one entry."""
-    return windows_runtime_errors() + research_read_errors()
+    """The repository mode's project checks: no Windows execution layer, the research DB
+    read through its one entry, and the index of research topics up to date."""
+    return (
+        windows_runtime_errors()
+        + research_read_errors()
+        + research_tool_errors()
+        + topic_index_errors()
+    )

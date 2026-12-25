@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import sqlite3
 import sys
 from datetime import date
 from pathlib import Path
@@ -92,6 +93,31 @@ def test_the_periods_are_put_back_when_the_build_fails(small, tmp_path):
         tool.build(tmp_path, first="2014-12", last="2015-01")
     assert im.CODE_PERIODS is before
     assert not (tmp_path / tool.TABLE_NAME).exists()
+
+
+def test_the_research_db_is_read_on_a_read_only_mount(small, tmp_path):
+    """No -shm next to it: the module's own ``mode=ro`` cannot open it (#1881)."""
+
+    out, folder = tmp_path / "out", tmp_path / "volume"
+    out.mkdir()
+    folder.mkdir()
+    db = folder / "stock.db"
+    con = sqlite3.connect(db)
+    con.execute("pragma journal_mode=wal")
+    con.execute(
+        "create table raw_payloads (id, endpoint, data_as_of, payload_path, sha256)"
+    )
+    con.close()  # the last connection takes the -wal and -shm along
+    run_fetch(out, base.FakeSource(base.answers()))
+    folder.chmod(0o555)
+    try:
+        with pytest.raises(sqlite3.OperationalError):
+            im.completeness([["2014-12-31", im.TWSE, *[""] * 7]], db)
+        result = tool.build(out, db, first="2014-12", last="2015-01")
+    finally:
+        folder.chmod(0o755)
+    assert result["no_stored_answer"] == 4  # two days, two exchanges
+    assert im.sqlite3 is sqlite3
 
 
 def test_the_first_refusal_stops_the_fetch(small, tmp_path):

@@ -39,7 +39,13 @@ MSYS_NO_PATHCONV=1 docker run "${RO[@]}" "$IMG" python -B tools/research/read_db
 - 會寫的程式正常結束、又是最後一個關閉的連線時，SQLite 會收掉 `-wal`、`-shm`，之後在 `:ro` 掛載上直接以 `mode=ro` 開會報 `unable to open database file`。入口用 `copy_db.py` 的 `open_read_only`（[#486](https://github.com/YiCheng0608/stock-lab/issues/486)）：開不了、旁邊又什麼檔都沒有時，主檔就是完整的 DB，才以 `immutable=1` 讀。
 - 開不了而旁邊有 `-wal`、`-shm` 或 `-journal` 時不讀，exit 1，stderr 寫原因與下一步：確認沒有寫入者後，同一個命令拿掉 `:ro` 再跑（連線仍是唯讀）。不要手動刪或建這些檔，也不要自己加 `immutable=1`：會漏掉 `-wal` 裡的列，而且不報錯。
 - 以 `immutable=1` 讀的途中有程式開了 DB（旁邊多了檔，或主檔的修改時間、大小變了）也 exit 1，那次的輸出不能用，重跑。
-- 文件與工具再寫回「`:ro` 掛研究 volume、又自己以 `mode=ro`／`immutable=1` 開」由 CI 擋（[GUARDRAILS](../GUARDRAILS.md#規則與強制手段)）。
+- `tools/research` 的工具以 `evidence_lib.connect_read_only`（或 `regime_report.connect_read_only`）開 DB，兩者都呼叫 `read_db.connect`，規則同上（[#1881](https://github.com/YiCheng0608/stock-lab/issues/1881)）：沒有 `-shm` 也能讀，不必自己換連線。以 `immutable=1` 讀時，每次關閉連線、同一次執行再開同一個 DB、程式結束時還有沒關的連線，都核對 DB 有沒有被動過；動過就 exit 1，stderr 寫 `Do not use the output`，已經寫出的檔也不能用。最後一個連線關閉之後才動的不算。
+- 還沒走這條規則的是 `backtest_baseline.orm_session`（[決定](https://github.com/YiCheng0608/stock-lab/issues/1881#issuecomment-8044149522)）：`three_zone_preview` 凍結的 `definitions_sha256` 含它的原始碼，改了就要重新凍結。
+  - 會碰到的工具：`backtest_baseline`（`rebuild_range`，`hold_grid`、`entry_compare` 共用）、`same_pool_compare`、`perf_panel`、`round58_research`～`round60_research`、`three_zone_preview`、`forward_watch`。以 `:ro` 掛研究 volume、旁邊沒有 `-shm` 時，走到那一步會報 `unable to open database file` 並以非 0 結束。`backtest_baseline`、`hold_grid`、`entry_compare`、`round58_research` 等平常就是這樣跑的，起跑前先看旁邊有沒有 `-shm`；讀可寫的副本不會碰到。
+  - 怎麼繞：讀副本（[`copy_db.py`](LOCAL.md#取正式-db-的唯讀副本)）；或照 `momentum_baseline.reading` 的寫法，在執行期間把 `orm_session` 換成經 `read_db.connect` 開的連線（只換 `connect_read_only` 沒有用）。`three_zone_preview` 會核對這個函式的雜湊，只能讀副本。
+  - 什麼時候改：`three_zone_preview` 因為別的原因要換版本時，一併改 `orm_session`。
+- 其他自己開連線的既有工具與理由列在 `tools/ci/stock_lab_checks.py` 的 `RESEARCH_OWN_URIS`。其中 `industry_members.py build --research-db` 也是在 `:ro` 掛載上讀研究 DB，遇到同樣的錯誤時讀副本。
+- 文件與工具再寫回「`:ro` 掛研究 volume、又自己以 `mode=ro`／`immutable=1` 開」由 CI 擋；`tools/research` 的新工具自己以 `mode=ro`／`immutable=1` 開 DB 也一樣（[GUARDRAILS](../GUARDRAILS.md#規則與強制手段)）。
 - 改資料的 SQL（例如季營收的回退）也要用註冊了 `sl_json` 的連線跑（不加 `:ro`、不加 `mode=ro`，照研究庫單一寫入者規則）；`json_remove(sl_json(data_json), …)` 寫回的是一般 JSON 文字，讀取照樣正常，要再壓縮就照 CLI.md 逐表轉換。
 - 程式裡直接讀這 11 欄的 SQL 由 `backend/tests/test_json_sql_reads.py` 擋（[GUARDRAILS](../GUARDRAILS.md#規則與強制手段)）；文件裡的 SQL 不在掃描範圍，新寫的照本節。
 
@@ -3350,6 +3356,8 @@ MSYS_NO_PATHCONV=1 docker run -d --name t<issue>-gen --network none --memory 1g 
 **`round58_research`（#1606，BX1～BX4）的 `--coverage-only` 實測**（2026-12-18，head `1bffd324`，改名前叫 `short_pool_compare`，研究 DB 日線到 2026-11-13，研究 volume `:ro`，容器 `--memory 4g --memory-swap 4g --oom-score-adj 1000`，[#1606 回報 7833039247](https://github.com/YiCheng0608/stock-lab/issues/1606#issuecomment-7833039247)）：356.7 秒，峰值 0.80 GB；探索段名單日 1,242 個（2014-12-05～2019-12-30）。探索段的數字等跑完再補。
 
 **`entry_compare`（#1842）的實測**（2026-12-24，head `59bd4216`，研究 DB 日線到 2026-11-13，研究 volume `:ro`，容器 `--memory 4g --memory-swap 4g --oom-score-adj 1000`，探索段＋已用段、兩個池）：1,604 秒（載入 206 秒、重建名單 1,205 秒、四格合計 190 秒），峰值 1.36 GB。第 2 次 1,408 秒，峰值相同。
+
+**`momentum_baseline`（#1875）的實測**（2026-12-25，head `e65f65c3`，研究 DB 日線到 2026-11-13，研究 volume `:ro`，容器 `--memory 4g --memory-swap 4g --oom-score-adj 1000`，探索段＋已用段、兩個池、K＝5／10／20）：1,011 秒（載入 188 秒、動能名單 37 秒、12 格合計 785 秒），峰值 1.37 GB。第 2 次 1,010 秒，峰值相同。
 
 **`group_hit_rate`（#1833）與 `perf_panel`（#1609）的實測**（2026-12-24，正式 DB 副本 6.1 GB、日線到 2026-12-23，不讀研究 DB，容器 `--memory 4g`，同一個容器依序跑，PR #1847）：`group_hit_rate` 40 秒、峰值 0.20 GB；`perf_panel` 28 秒、峰值 0.21 GB。名單日越多越久。
 

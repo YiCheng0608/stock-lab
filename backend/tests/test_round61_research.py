@@ -422,6 +422,10 @@ NOT_JUDGED = {
         "_load_quarters": "no EPS", "_joined_periods": "no EPS",
     },
     "research_report": {"connect_read_only": "the connection"},
+    "read_db": dict.fromkeys(
+        ("connect", "open_db", "_stamp", "_side_files", "_changed", "_check",
+         "_ImmutableConnection"), "the connection",
+    ),
     "app/json_storage.py": dict.fromkeys(
         ("json_reader", "read_stage", "stage_path"), "the connection"
     ),

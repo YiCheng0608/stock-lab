@@ -29,10 +29,12 @@ import sqlite3
 import sys
 from contextlib import contextmanager
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Iterator
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import industry_members as im  # noqa: E402
+import read_db  # noqa: E402
 
 VERSION = 1
 FIRST, LAST = "2024-10", "2026-10"
@@ -77,6 +79,19 @@ def _periods() -> Iterator[None]:
         im.CODE_PERIODS = before
 
 
+@contextmanager
+def _reads(research_db: Path | None) -> Iterator[None]:
+    """``completeness`` opens the research DB by a URI of its own, which fails on
+    the :ro volume without a -shm: ``read_db.connect`` instead, while it runs."""
+
+    before = im.sqlite3
+    im.sqlite3 = SimpleNamespace(connect=lambda *_, **__: read_db.connect(research_db))
+    try:
+        yield
+    finally:
+        im.sqlite3 = before
+
+
 def build(
     out: Path,
     research_db: Path | None = None,
@@ -89,7 +104,8 @@ def build(
     with _periods():
         rows, provenance = im.build_rows(out, first, last)
     content = im.table_bytes(rows, first, last)
-    check = im.completeness(rows, research_db)
+    with _reads(research_db):
+        check = im.completeness(rows, research_db)
     if check["raw_missing"] and not allow_raw_missing:
         raise im.BuildError(
             f"{check['raw_missing']} days have a stored answer whose file is not "
@@ -142,7 +158,7 @@ def main(argv: list[str] | None = None) -> int:
         return im.FAILED_EXIT if summary["failed"] or summary["errors"] else 0
     try:
         result = build(args.out, args.research_db, args.allow_raw_missing)
-    except (ValueError, sqlite3.Error) as exc:
+    except (ValueError, sqlite3.Error, read_db.ReadError) as exc:
         print(f"build failed: {exc}", file=sys.stderr)
         return im.FAILED_EXIT
     print(json.dumps(result, ensure_ascii=False, indent=1))

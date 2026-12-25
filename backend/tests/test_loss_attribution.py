@@ -12,6 +12,7 @@ import json
 import math
 import random
 import shutil
+import sqlite3
 import sys
 from collections import Counter
 from datetime import date, timedelta
@@ -38,7 +39,7 @@ ms = _tool("mainstream_research")
 ec = _tool("entry_compare")
 tool = _tool("loss_attribution")
 
-DEFINITIONS_SHA256 = "76ba9fd7de7c2d00d50961ed073cc7865f3049897acd4f751d87441c5e9815d1"
+DEFINITIONS_SHA256 = "ab299b64edd6c30dba05ab65fedbc8af9f2a2a1b793b81fb381155f14224af57"
 COST = 0.9995 * (1 - 0.001425 - 0.003) / (1.0005 * 1.001425)
 DAY0 = base.DAY0
 
@@ -514,7 +515,9 @@ def evidence(copy_db, tmp_path_factory):
         )
     write_sums(root / "1697", ["run/grid.csv", "run/rolling.csv", "run/tables.json"])
     write_sums(root / "1842", ["run1/lists/explore.json", "run1/lists/used.json"])
-    members_file(root / "members.json", "2024-09-30", ["1101", "1102", "1103", "1104"])
+    four = ["1101", "1102", "1103", "1104"]
+    members_file(root / "members.json", "2024-09-30", four)
+    members_file(root / "later.json", "2024-10-31", four)
     return root
 
 
@@ -525,8 +528,12 @@ def arguments(evidence, copy_db, tmp_path, monkeypatch):
     members = evidence / "members.json"
     digest = hashlib.sha256(members.read_bytes()).hexdigest()
     monkeypatch.setattr(ms, "MEMBERS_SHA256", digest)
+    later = evidence / "later.json"
+    digest = hashlib.sha256(later.read_bytes()).hexdigest()
+    monkeypatch.setattr(tool, "MEMBERS_LATER_SHA256", digest)
     return [
         "--db", str(copy_db), "--min-free-gb", "0", "--members", str(members),
+        "--members-later", str(later),
         "--lists", str(evidence / "1842"), "--evidence", str(evidence / "1697"),
     ]  # fmt: skip
 
@@ -585,6 +592,30 @@ def test_the_command_keeps_cells_repeats_itself_and_writes_the_report(
     assert {"losses.csv", "misses.csv", "verdicts.json"} <= {
         p.name for p in first.iterdir()
     }
+
+
+def test_a_database_without_side_files_is_read_on_a_read_only_mount(
+    arguments, copy_db, tmp_path
+):
+    folder = tmp_path / "volume"
+    folder.mkdir()
+    db = folder / "stock.db"
+    shutil.copy(copy_db, db)
+    con = sqlite3.connect(db)
+    con.execute("pragma journal_mode=wal")
+    con.close()  # the last connection takes the -wal and -shm along
+    folder.chmod(0o555)
+    one = ["--segment", "used", "--pool", "short_pool", "--hold", "5"]
+    try:
+        with pytest.raises(sqlite3.OperationalError):
+            sqlite3.connect(f"file:{db}?mode=ro", uri=True).execute(
+                "select 1 from instruments"
+            )
+        args = [*arguments, "--db", str(db), "--out", str(tmp_path / "out"), *one]
+        assert command(tool, args) == 0
+    finally:
+        folder.chmod(0o755)
+    assert (tmp_path / "out" / "cells" / "used-short_pool-5.json").is_file()
 
 
 def test_a_baseline_unlike_1697_stops_the_cell(arguments, evidence, tmp_path):

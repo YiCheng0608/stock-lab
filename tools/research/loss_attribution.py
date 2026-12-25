@@ -10,10 +10,12 @@ was computed (``PROPOSAL``, ``DECISION``; docs/spec/backtest_data.md「失敗與
   equal #1697's, or nothing else of it is computed.
 - **Losses**: each trade's net return is split, from T's close, into TAIEX,
   the equal-weight market over TAIEX (the stocks with an industry on T, the
-  industries' own universe), the industry over that, the stock over its industry, the entry gap (T's close to D's open) and the costs.  A stock
-  without an industry is split no further than that market (``unknown``).  ``residual`` is 0
-  unless the sale was delayed: then it is the last close to the open it was
-  sold at.  A name's first buy only (``perf_panel.duplicate_flags``).
+  industries' own universe), the industry over that, the stock over its
+  industry, the entry gap (T's close to D's open) and the costs.  A stock
+  without an industry is split no further than that market (``unknown``).
+  ``residual`` is 0 unless the sale was delayed: then it is the last close to
+  the open it was sold at.  A name's first buy only
+  (``perf_panel.duplicate_flags``).
 - **Misses**: ``perf_panel.coverage_and_misses`` itself, on the ten best of
   each window; the ten worst and every ranked name go through the same
   ``perf_panel.miss_reason`` as controls.  What rose afterwards only explains,
@@ -24,8 +26,9 @@ was computed (``PROPOSAL``, ``DECISION``; docs/spec/backtest_data.md「失敗與
 
 One file per segment × pool × K under ``cells/``; a file already there is kept
 (``--force`` redoes the cells asked for).  The outputs carry no clock
-(``timings.json`` apart), so a rerun is byte-identical.  Read only
-(``mode=ro`` + ``query_only``) and refused as ``backtest_baseline``.
+(``timings.json`` apart), so a rerun is byte-identical.  Read only, every
+connection by ``read_db.connect`` (through ``evidence_lib.connect_read_only``),
+and refused as ``backtest_baseline``.
 """
 
 from __future__ import annotations
@@ -74,9 +77,11 @@ TOP = bb.TOP
 MIN_PEERS = pp.MIN_GROUP_MEMBERS  # other members with a return, the stock left out
 MIN_SAMPLES = hp.MIN_WINDOWS
 TOLERANCE = 1e-9
-# industry_members_later's table; None until it is made: then T after 2024-09
-# takes #779's last snapshot and --members-later is refused.
-MEMBERS_LATER_SHA256: str | None = None
+# industry_members_later's table (docs/ops/RESEARCH_DB.md); with None, T after
+# 2024-09 would take #779's last snapshot and --members-later be refused.
+MEMBERS_LATER_SHA256: str | None = (
+    "c26a72ec4955587df657f56f57321810a9784750d80e9b7ec9ddee1e3a4aa1a2"
+)
 
 CAUSES = {
     "market": "大盤",

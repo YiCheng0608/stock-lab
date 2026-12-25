@@ -346,7 +346,7 @@ IC 為負也可以是證據（例如某個值越低、之後越好），用的�
 
 ## 新策略探索
 
-這一段回答：歷史回補（[#692](https://github.com/YiCheng0608/stock-lab/issues/692)）之後，怎麼在長歷史上找有優勢的策略而不自己騙自己（[#697](https://github.com/YiCheng0608/stock-lab/issues/697)，規則在統籌決定 [6873866312](https://github.com/YiCheng0608/stock-lab/issues/697#issuecomment-6873866312) 時固定，看回補資料前不改；依據使用者決定 [6872448519](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-6872448519) 第 3 項；進產品的順序與中間結果由使用者決定 [6880114734](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-6880114734) 改版，[#721](https://github.com/YiCheng0608/stock-lab/issues/721)，同樣在看回補資料前寫死）。不再修補現行兩條進場規則；每個假設先登記、寫死，再依序過探索與驗證，通過就可以提案進產品。只產報告，不改產品。
+這一段回答：歷史回補（[#692](https://github.com/YiCheng0608/stock-lab/issues/692)）之後，怎麼在長歷史上找有優勢的策略而不自己騙自己（[#697](https://github.com/YiCheng0608/stock-lab/issues/697)，規則在統籌決定 [6873866312](https://github.com/YiCheng0608/stock-lab/issues/697#issuecomment-6873866312) 時固定，看回補資料前不改；依據使用者決定 [6872448519](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-6872448519) 第 3 項；進產品的順序與中間結果由使用者決定 [6880114734](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-6880114734) 改版，[#721](https://github.com/YiCheng0608/stock-lab/issues/721)，同樣在看回補資料前寫死）。做過、沒過與不登記的題目另有機器讀的[索引](../../tools/research/topic_index.json)。不再修補現行兩條進場規則；每個假設先登記、寫死，再依序過探索與驗證，通過就可以提案進產品。只產報告，不改產品。
 
 **標準**：扣成本後期望值為正，且探索、驗證兩段都贏過母體（門檻有兩版，看登記時間與做法，見[判定](#判定)）；勝率只列出。歷史上通過（探索段＋只跑一次的驗證段）就可以提案進產品，由使用者決定；前瞻不再是門檻，是進產品之後的持續監測，判到明顯輸給母體就提案下架（[前瞻監測與下架](#前瞻監測與下架)）。驗證段贏母體但不顯著的記「前瞻觀察」，只當紀錄，不算通過、不進產品（使用者決定放上頁面的例外見[流程](#流程)第 7 步）。沒有通過的假設記「這個假設沒有通過」，不放寬標準、不回頭調參數。
 
