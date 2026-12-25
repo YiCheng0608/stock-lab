@@ -79,6 +79,8 @@ def mon(tmp_path) -> Harness:
     h.answer("orca_terminal_wait", _ok({"wait": {"satisfied": True}}))
     h.answer("orca_terminal_send", _ok({"send": {}}))
     _coordinator(h, "2026-10-25T11:55:00Z")
+    # No commitment yet; without the file monitor.log has a commitments_failed line (#1894).
+    (h.data / "logs" / "commitments.jsonl").write_text("", "utf-8")
     return h
 
 
@@ -1116,9 +1118,8 @@ def _container(h: Harness) -> tuple:
     host = h.root / "host"
     queue = host / "logs"
     queue.mkdir(parents=True)
-    (h.data / "logs" / "coordinator-heartbeat.json").replace(
-        queue / "coordinator-heartbeat.json"
-    )
+    for name in ("coordinator-heartbeat.json", "commitments.jsonl"):
+        (h.data / "logs" / name).replace(queue / name)
     return host, queue
 
 
@@ -3618,6 +3619,230 @@ def test_a_verdict_without_a_valid_search_reminds_hourly(no_topic) -> None:
     for now, hour in ((NINE - 6 * HOUR, "03"), (NINE, "09"), (NINE + HOUR, "10")):
         ids, _ = _reminder(NINE - 7 * HOUR, now, no_topic=no_topic)
         assert ids == [f"slots_reminder:13:2026-10-26T{hour}"]
+
+
+# --- #1894: a commitment past due wakes the coordinator --------------------------------
+
+
+def _iso(at: int) -> str:
+    return datetime.fromtimestamp(at, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _add(cid: str, due: int | None, **fields) -> dict:
+    """The line commit.sh add writes."""
+    return {
+        "type": "add",
+        "id": cid,
+        "issue": 1746,
+        "due": None if due is None else _iso(due),
+        "text": f"{cid} 的內容",
+        "url": f"https://github.com/YiCheng0608/stock-lab/issues/1746#issuecomment-{cid[1:]}",
+        "at": _iso(NOW - DAY),
+        "session_id": "coord",
+        **fields,
+    }
+
+
+def _kept(cid: str) -> dict:
+    return {"type": "done", "id": cid, "at": _iso(NOW), "session_id": "s", "url": None}
+
+
+def _commit(logs, *lines) -> None:
+    """Write the commitments file: a dict as its JSON line, a string as it is."""
+    text = "".join(
+        line if isinstance(line, str) else json.dumps(line) + "\n" for line in lines
+    )
+    (logs / "commitments.jsonl").write_text(text, "utf-8")
+
+
+def _due(logs, *times: int) -> list[str]:
+    """record() at each of TIMES; the commitment_due ids of the queue, without the kind."""
+    eq = _eq()
+    for now in times:
+        eq.record(logs, now, None, None, None)
+    events = eq._lines(logs / "events.jsonl")
+    kind = "commitment_due"
+    return [e["id"].removeprefix(f"{kind}:") for e in events if e.get("kind") == kind]
+
+
+def test_a_commitment_past_due_is_an_event_once_and_again_each_day(tmp_path) -> None:
+    due = NOW + HOUR
+    _commit(tmp_path, _add("c7", due), _add("c8", None), _add("c9", due + 30 * DAY))
+    first, second, third = (f"c7:{_iso(due)}:{n}" for n in (1, 2, 3))
+    assert _due(tmp_path, NOW, due - 1) == []
+    assert _due(tmp_path, due) == [first]
+    assert _due(tmp_path, due + 60, due + 5 * HOUR, due + DAY - 1) == [first]
+    assert _due(tmp_path, due + DAY, due + DAY + 60) == [first, second]
+    # Down for days: the reminder of now, not one for each day missed.
+    assert _due(tmp_path, due + 5 * DAY + 60) == [first, second, f"c7:{_iso(due)}:6"]
+    assert third not in _due(tmp_path, due + 5 * DAY + 120)
+    events = [e for e in _eq()._lines(tmp_path / "events.jsonl")]
+    assert [e["tier"] for e in events] == ["now"] * 3
+    assert events[0]["ref"] == "#1746" and events[0]["at"] == _iso(due)
+    assert events[0]["url"].endswith("#issuecomment-7")
+    assert events[0]["summary"] == "承諾 c7 到期（台北 2026-10-25 21:00）：c7 的內容"
+    assert "已過 1 天仍未兌現" in events[1]["summary"]
+
+
+def test_marking_the_event_done_does_not_keep_the_commitment(tmp_path) -> None:
+    """--done of the event is not commit.sh done: the next day's reminder comes."""
+    _commit(tmp_path, _add("c7", NOW))
+    (first,) = _due(tmp_path, NOW)
+    _eq().done(tmp_path, NOW + 60, "coord", ["1"])
+    assert _due(tmp_path, NOW + HOUR) == [first]
+    assert _due(tmp_path, NOW + DAY) == [first, f"c7:{_iso(NOW)}:2"]
+
+
+def test_a_commitment_kept_or_replaced_has_no_event(tmp_path) -> None:
+    lines = [_add("c1", NOW), _add("c2", NOW), _kept("c1")]
+    lines.append(_add("c3", NOW + HOUR, replaces=["c2"]))
+    _commit(tmp_path, *lines)
+    assert _due(tmp_path, NOW, NOW + 60) == []
+    # Kept after its first event: no second one.
+    third = f"c3:{_iso(NOW + HOUR)}:1"
+    assert _due(tmp_path, NOW + HOUR) == [third]
+    _commit(tmp_path, *lines, _kept("c3"))
+    assert _due(tmp_path, NOW + HOUR + DAY) == [third]
+
+
+def test_a_commitment_moved_after_its_event_has_a_new_one(tmp_path) -> None:
+    """Replaced by a new id, or its due edited by hand: the old key stops neither."""
+    old = _add("c1", NOW)
+    ids = _due_after(tmp_path, [old], NOW)
+    ids += _due_after(tmp_path, [old, _add("c2", NOW + 60, replaces=["c1"])], NOW + 60)
+    ids += _due_after(tmp_path, [_add("c1", NOW + 120)], NOW + 120)
+    assert ids == [
+        f"c1:{_iso(NOW)}:1",
+        f"c2:{_iso(NOW + 60)}:1",
+        f"c1:{_iso(NOW + 120)}:1",
+    ]
+
+
+def _due_after(logs, lines: list, now: int) -> list[str]:
+    """The ids a poll at NOW adds with the file as LINES."""
+    before = _due(logs)
+    _commit(logs, *lines)
+    return _due(logs, now)[len(before) :]
+
+
+def test_commitments_due_together_are_an_event_each_and_one_wake(mon: Harness) -> None:
+    _monitor(mon)
+    calls, sends = _gh_per_poll(mon), len(_sends(mon))
+    logs = mon.data / "logs"
+    _commit(logs, _add("c2", NOW + 60), _add("c1", NOW + 30))
+    _monitor(mon, at=NOW + 60)
+    ids = [e["id"].split(":")[1] for e in _records(mon, "event")]
+    assert ids[-2:] == ["c1", "c2"]
+    assert len(_sends(mon)) == sends + 1
+    assert _gh_per_poll(mon) == 2 * calls  # AC-4: none of its own
+    _monitor(mon, at=NOW + 120)
+    assert len(_sends(mon)) == sends + 1
+
+
+def test_the_container_monitor_reads_the_commitments_beside_the_queue(
+    mon: Harness,
+) -> None:
+    """commit.sh writes them in the host directory mounted as --queue-dir, not in the
+    volume of the job logs."""
+    _, queue = _container(mon)
+    _commit(queue, _add("c7", NOW))
+    _commit(mon.data / "logs", _add("c8", NOW))
+    _monitor(mon, "--queue-dir", queue.as_posix())
+    assert _due(queue) == [f"c7:{_iso(NOW)}:1"]
+
+
+def test_a_commitment_due_in_the_daily_window_waits_for_it(mon: Harness) -> None:
+    """NOW is 20:00. Due 21:45: nothing while the evening is held; the first poll after
+    the daily succeeded (21:58) records it, and 23:31 does not again."""
+    due = NOW + HOUR + 45 * 60
+    logs = mon.data / "logs"
+    _commit(logs, _add("c7", due))
+    _daily_log(mon)
+    _monitor(mon, at=due)
+    assert _due(logs) == []
+    _daily_log(mon, ("21:30", "21:57", "success"))
+    _monitor(mon, at=due + 13 * 60)
+    _monitor(mon, at=NOW + 3 * HOUR + 31 * 60)
+    assert _due(logs) == [f"c7:{_iso(due)}:1"]
+
+
+def test_a_daily_that_opens_nothing_holds_it_to_the_end_of_the_window(
+    mon: Harness,
+) -> None:
+    """The second day's reminder came due in the window: that one is recorded at 23:30."""
+    due = NOW + 2 * HOUR - DAY
+    logs = mon.data / "logs"
+    _commit(logs, _add("c7", due))
+    mon.write("docker_down", "")
+    _monitor(mon, at=NOW + HOUR + 30 * 60)
+    _monitor(mon, at=NOW + 3 * HOUR + 30 * 60 - 1)
+    assert _due(logs) == []
+    _monitor(mon, at=NOW + 3 * HOUR + 30 * 60)
+    assert _due(logs) == [f"c7:{_iso(due)}:2"]
+
+
+def _others(h: Harness) -> list[str]:
+    return [i for i in _ids(h) if not i.startswith("commitment_due:")]
+
+
+@pytest.mark.parametrize(
+    ("lines", "due", "logged"),
+    [
+        (None, [], "沒有承諾檔"),
+        ([_add("c1", NOW), "不是 JSON\n", _add("c2", NOW)], ["c1", "c2"], "第 2 列"),
+        ([_add("c1", NOW), '{"type": "add", "id": "c2", "du'], ["c1"], "第 2 列"),
+        ([_add("c1", NOW), {**_add("c2", NOW), "due": "明天"}], ["c1"], "第 2 列"),
+        # Read, with fields of another type, or text UTF-8 cannot hold (a lone surrogate).
+        (
+            [
+                _add("c1", NOW, issue=None, url=5, after=7),
+                _add("c2", NOW, text="\ud800"),
+            ],
+            ["c1", "c2"],
+            None,
+        ),
+        ([{**_add("c1", NOW), "due": "2026-1-5T1:2:3Z"}], ["c1"], None),
+        ([], [], None),
+    ],
+)
+def test_a_commitments_file_not_read_costs_its_own_events_alone(
+    mon: Harness, lines, due, logged
+) -> None:
+    if lines is None:
+        (mon.data / "logs" / "commitments.jsonl").unlink()
+    else:
+        _commit(mon.data / "logs", *lines)
+    _monitor(mon)
+    _monitor(mon, at=NOW + 60)
+    assert [i.split(":")[0] for i in _due(mon.data / "logs")] == due
+    assert _others(mon)[:3] == ["pr:324", f"ci:324:{'c' * 12}:1:success", "comment:9"]
+    assert (mon.data / "logs" / "monitor-heartbeat.json").exists()
+    log = _log_lines(mon, "commitments_failed")
+    assert len(log) == (logged is not None)  # once, not every poll
+    assert logged is None or logged in log[0]
+
+
+def test_commitments_that_cannot_be_loaded_or_opened_stop_no_poll(mon: Harness) -> None:
+    path = mon.data / "logs" / "commitments.jsonl"
+    path.unlink()
+    path.mkdir()
+    _monitor(mon)
+    (mon.ops / "commitments.py").write_text("import no_such_module\n", "utf-8")
+    _monitor(mon, at=NOW + 60)
+    first, second = _log_lines(mon, "commitments_failed")
+    assert "IsADirectoryError" in first or "PermissionError" in first
+    assert "ModuleNotFoundError" in second
+    assert "pr:324" in _ids(mon)
+    path.rmdir()
+
+
+def test_a_file_read_again_is_an_event_on_the_next_poll(tmp_path) -> None:
+    """Half written in one poll, whole in the next: what was skipped is not lost."""
+    whole = json.dumps(_add("c1", NOW)) + "\n"
+    _commit(tmp_path, whole[:40])
+    assert _due(tmp_path, NOW) == []
+    _commit(tmp_path, whole)
+    assert _due(tmp_path, NOW + 60) == [f"c1:{_iso(NOW)}:1"]
 
 
 # --- what each call of a poll took (#1613) -------------------------------------------

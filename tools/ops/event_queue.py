@@ -62,6 +62,10 @@ docs/ops/MONITOR.md), each with a single writer:
                           below a limit after it, is a disk_low event (disk_events).
   process-health.jsonl    read only; process_health.py's daily checks (#1762): the last
                           line's alert is the day's process_health event (health_events).
+  commitments.jsonl       read only; commit.sh's commitments (commitments.py): each one
+                          past due and not kept is a commitment_due event, again every
+                          24 hours (commitment_events, #1894). Why it, or a line of it,
+                          was not read is commitments_problem in monitor-state.json.
   sessions/<id>.json      read only; written on the host by the turn hook of engineer
                           sessions (tools/ops/turn_hook.cjs, #595): state working,
                           stopped (with commented, last_message), failed (an API
@@ -120,6 +124,7 @@ from pathlib import Path
 
 from coordinator_json import (
     WORKFLOW,
+    _commitments,
     cancelled_run,
     coordinator_comment,
     folder_name,
@@ -184,6 +189,8 @@ DISK_TTL = 86400
 # process_health.py's daily checks (#1762), read the same way.
 HEALTH_HISTORY = "process-health.jsonl"
 HEALTH_TTL = 86400
+# A commitment past due and still not kept is an event again this often (#1894).
+COMMITMENT_AGAIN = 86400
 REMIND_EXITS = (11, RESEARCH_EXIT)
 DAILY_START, DAILY_END = (
     int(t[:2]) * 60 + int(t[3:]) for t in WORKFLOW["daily_window"]
@@ -740,6 +747,70 @@ def health_events(rows: list[dict], now: float) -> list[dict]:
             id_, "process_health", "流程健檢", summary, "", last["at"], tier=BATCH
         )
     ]
+
+
+def _text(value, width: int) -> str:
+    """VALUE on one line, "" when it is not text. A lone surrogate (a hand-edited \\ud800)
+    is replaced: it cannot be written as UTF-8, and would fail the whole poll."""
+    if not isinstance(value, str):
+        return ""
+    return one_line(value.encode("utf-8", "replace").decode("utf-8"), width)
+
+
+def commitment_events(
+    logs: Path, now: float, held: bool = False
+) -> tuple[list[dict], str]:
+    """The commitment_due events (#1894) of commit.sh's file, and why it, or some of its
+    lines, could not be read ("" when all was; monitor.sh logs it once per reason).
+
+    What is open is commitments.Book's answer, as `commit.sh list` prints it: not marked
+    done, not replaced. The n-th reminder is due (n - 1) * COMMITMENT_AGAIN after the due.
+    The key has the id, the due and n, so a commitment moved to another due (a new id, or
+    a hand edit) is never taken for one already queued. A monitor that was down records
+    the n of now alone. No event for:
+      - no due: nothing to be late for; patrol lists it once its --after holds;
+      - a due to come;
+      - HELD by the daily window (daily_hold): the first poll after it has the same n, or
+        the next one when that came due meanwhile;
+      - a line that cannot be read: its due is not known; logged, and listed by patrol.
+    Two open adds of one id and one due (a hand edit) share an event; patrol lists both."""
+    try:
+        rule = _commitments()
+        if not (logs / rule.FILE).exists():
+            return [], f"沒有承諾檔 {rule.FILE}"
+        records, bad = rule.read(str(logs))
+        late = [
+            (at, c)
+            for c in rule.Book(records).open
+            if c.get("due") is not None and (at := rule._epoch(c["due"])) <= now
+        ]
+        out = [
+            _commitment_due(c, at, now)
+            for at, c in sorted(late, key=lambda item: item[0])
+        ]
+    except SOURCE_ERRORS as error:  # the poll's other events are recorded as ever
+        return [], _reason(error)
+    problem = ""
+    if bad:
+        more = f" 等 {len(bad)} 列" if len(bad) > 5 else ""
+        problem = f"第 {'、'.join(map(str, bad[:5]))} 列{more}讀不懂，略過"
+    return [] if held else out, problem
+
+
+def _commitment_due(c: dict, at: float, now: float) -> dict:
+    """The event of commitment C, due AT, at NOW (commitment_events)."""
+    n = int((now - at) // COMMITMENT_AGAIN) + 1
+    cid, issue = _text(c["id"], 40), c.get("issue")
+    again = f"，已過 {n - 1} 天仍未兌現" if n > 1 else ""
+    return make_event(
+        f"commitment_due:{cid}:{c['due']}:{n}",
+        "commitment_due",
+        f"#{issue}" if isinstance(issue, int) else "#?",
+        f"承諾 {cid} 到期（台北 {_taipei(at)}{again}）：{_text(c['text'], 120)}",
+        _text(c.get("url"), 300),
+        at=c["due"],
+        tier=NOW,
+    )
 
 
 def _taipei_hm(at: float) -> str:
@@ -1365,6 +1436,10 @@ def record(
     found += reminders
     found += disk_events(_read_json(logs / DISK_REPORT), now)
     found += health_events(_lines(logs / HEALTH_HISTORY), now)
+    due, commitments_problem = commitment_events(logs, now, held)
+    found += due
+    problem_before = q.state.get("commitments_problem")
+    state["commitments_problem"] = commitments_problem
     sessions, skipped = session_events(logs, now, task_branches(worktrees), gone_set)
     found += sessions
     menu_events, menus = engineer_menu_events(
@@ -1414,6 +1489,9 @@ def record(
     for name, reason in source_errors.items():
         if errors_before.get(name) != reason:
             print(f"source_failed {name} {reason}")
+    # monitor.sh logs it (commitments_failed), once per reason (#1894).
+    if commitments_problem and commitments_problem != problem_before:
+        print(f"commitments_failed {commitments_problem}")
     # monitor.sh puts them on its calls line (#1613).
     for name, seconds, result in calls:
         print(f"call {name} {seconds:.2f} {result}")

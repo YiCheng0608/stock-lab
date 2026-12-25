@@ -196,7 +196,9 @@ patrol 寫心跳檔、讀自己的計數檔與換手標記，不讀排程日誌�
 
 ## monitor 與看門狗的留言
 
-- **monitor 的留言**：佇列有事件等了 60 分鐘、這段期間統籌心跳都沒更新時，monitor 在 #1 留言「待使用者：請開統籌」（同一心跳只留一則），不自己開 session（#1 [6245309556](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-6245309556)、[6320448594](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-6320448594)）。monitor 停擺超過 10 分鐘由看門狗在 #1 留言（[排程看門狗](WATCHDOG.md)）。統籌兌現定時承諾（例如 G7 每日核對）可以排一次性的定時工作提醒自己，不算輪詢；承諾本身照下面「統籌承諾」寫進承諾檔。
+- **monitor 的留言**：佇列有事件等了 60 分鐘、這段期間統籌心跳都沒更新時，monitor 在 #1 留言「待使用者：請開統籌」（同一心跳只留一則），不自己開 session（#1 [6245309556](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-6245309556)、[6320448594](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-6320448594)）。monitor 停擺超過 10 分鐘由看門狗在 #1 留言（[排程看門狗](WATCHDOG.md)）。
+
+**承諾到期**（[#1894](https://github.com/YiCheng0608/stock-lab/issues/1894)）：承諾檔裡的承諾到期時，monitor 記 `commitment_due` 事件叫醒統籌，之後每 24 小時沒兌現再叫一次，換手或重開都不受影響，不必再排一次性的定時工作。收到時照承諾做，做完 `commit.sh done`；要延後就用 `--replaces` 改期。只標記事件 `--done` 不算兌現。沒寫進承諾檔的不會提醒，寫法見下面[承諾的欄位與檢查](#承諾的欄位與檢查)。規則見 [MONITOR「承諾到期」](MONITOR.md#統籌事件-monitor)。
 
 **流程健檢**（#1762）：佇列有 `process_health` 事件時照它列的處理，超過上限的找原因，讀不到的先修到讀得到。事件寫「每週檢查到期」就跑 `bash tools/ops/process_health.sh weekly`，約幾分鐘；沒跑完的話，隔天的事件會再提。印出的「現在就能做」的單當天排進去。它開的單是模型的結論，動工前先核對引的那兩處。上限與規則見 [MONITOR「流程健檢」](MONITOR.md#統籌事件-monitor)。
 
