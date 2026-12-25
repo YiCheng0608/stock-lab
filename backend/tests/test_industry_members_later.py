@@ -95,7 +95,7 @@ def test_the_periods_are_put_back_when_the_build_fails(small, tmp_path):
     assert not (tmp_path / tool.TABLE_NAME).exists()
 
 
-def test_the_research_db_is_read_on_a_read_only_mount(small, tmp_path):
+def test_the_research_db_is_read_on_a_read_only_mount(small, tmp_path, read_only_dir):
     """No -shm next to it: the module's own ``mode=ro`` cannot open it (#1881)."""
 
     out, folder = tmp_path / "out", tmp_path / "volume"
@@ -109,13 +109,10 @@ def test_the_research_db_is_read_on_a_read_only_mount(small, tmp_path):
     )
     con.close()  # the last connection takes the -wal and -shm along
     run_fetch(out, base.FakeSource(base.answers()))
-    folder.chmod(0o555)
-    try:
-        with pytest.raises(sqlite3.OperationalError):
-            im.completeness([["2014-12-31", im.TWSE, *[""] * 7]], db)
-        result = tool.build(out, db, first="2014-12", last="2015-01")
-    finally:
-        folder.chmod(0o755)
+    read_only_dir(folder)
+    with pytest.raises(sqlite3.OperationalError):
+        im.completeness([["2014-12-31", im.TWSE, *[""] * 7]], db)
+    result = tool.build(out, db, first="2014-12", last="2015-01")
     assert result["no_stored_answer"] == 4  # two days, two exchanges
     assert im.sqlite3 is sqlite3
 

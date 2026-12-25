@@ -552,7 +552,7 @@ python tools/research/loss_attribution.py --db <研究 DB> --out <目錄> --list
 - 名單讀 `evidence/1842` 的 `run1/lists/`，先核對 `SHA256SUMS`，不重建。研究 DB 的最新交易日要和做名單時相同。
 - 兩份成員表的 sha256 都寫死在工具裡，不同就拒絕。
 - 每段 × 池 × K 一個檔（`cells/`），另有逐筆的 `trades/` 與 `misses/`。已有的照留，`--force` 只重算指定的格；12 格都有才寫 `summary.md`、`verdicts.json`、`losses.csv`、`misses.csv`、`windows.csv`。
-- **先核對基準**：每格要和 `evidence/1697` 的同一格完全相同，不同就以 exit 3 停下。
+- **先核對基準**：每格要和 `evidence/1697` 的同一格完全相同，不同就以 exit 3 停下。停下後不加 `--force` 重跑，會繼續算其他格，但仍是 exit 3、不出報告。
 - 輸出不含時間（耗時在 `timings.json`），重跑逐位元相同。
 
 ### 失敗與漏選歸因的定義
@@ -613,7 +613,7 @@ python tools/research/loss_attribution.py --db <研究 DB> --out <目錄> --list
 - 命令：`python -B tools/research/loss_attribution.py --db /research/stock.db --out /out --lists /evidence/1842 --evidence /evidence/1697 --members-later /research/research/industry_members/industry_members_later_v1.json`（image `stock-lab-backend:v1.2.149`、研究 volume 唯讀、`--network none --memory 4g`）。
 - `tool_commit` `549abb4faf9a7b4443c5f39b7035a5f2ac225dc4`；`definitions_sha256` `ab299b64edd6c30dba05ab65fedbc8af9f2a2a1b793b81fb381155f14224af57`（和看數字之前的 `76ba9fd7…` 只差釘上 2024-10 之後成員表的 sha256）。
 - 研究 DB 最新交易日 2026-11-13，alembic `0086_finmind_institutional`；驗證段沒有輸出。
-- **回補**：2024-10～2026-10 的[官方產業成員表](../ops/RESEARCH_DB.md#2024-10-以後的成員表1874)補齊，已用段每個名單日都用當時的分類。產業未知最多占 0.39% 的筆數。
+- **回補**：2024-10～2026-10 的[官方產業成員表](../ops/RESEARCH_DB.md#2024-10-以後的成員表1874)補齊，已用段每個名單日都有 T 以前最近一個月底的成員表；上市的分類仍是回填，上櫃是當時的。產業未知最多占 0.39% 的筆數。
 - 輸出與 `SHA256SUMS` 在 `stock-lab-data/evidence/1874/`（`run1/`、`run2/`），不進 Git；耗時見[研究工具的耗時](../ops/RESEARCH_DB.md#研究工具的耗時與記憶體)。
 
 全部筆數的平均（前 5 名，百分點；各塊加上產業未知與殘差等於淨報酬，這兩塊每格都約在 ±0.03 以內）：

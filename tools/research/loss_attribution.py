@@ -867,8 +867,9 @@ def run(
     force: bool = False,
     progress: Callable[[str], None] = lambda text: None,
 ) -> list[str]:
-    """The missing cells, then the report once all twelve exist.  The cells
-    whose baseline is not #1697's come back (the caller stops on them)."""
+    """The missing cells, then the report once all twelve exist.  A cell whose
+    baseline is not #1697's stops the run; every stored one that differs comes
+    back, those of an earlier run too (the caller exits 3 on them)."""
 
     started, timings = time.monotonic(), {}
     out.mkdir(parents=True, exist_ok=True)
@@ -900,13 +901,15 @@ def run(
         ],
     }
     market = statuses = members = regimes_at = None
-    different = []
+    stopped = False
     for segment in segments:
         days = days_of[segment][0]
         for pool in pools:
             for hold in holds:
                 name = f"{segment}-{pool}-{hold}"
                 path = out / "cells" / f"{name}.json"
+                if stopped:
+                    continue
                 if path.exists() and not force:
                     ec._same_source(path, ec.read_json(path), source)
                     progress(f"{path.name}: kept")
@@ -944,9 +947,12 @@ def run(
                 # Last: the cell's file says the step is finished.
                 ec.write_json(path, {"source": source, "segment": segment, **cell})
                 timings[name] = time.monotonic() - tick
-                if cell["baseline_check"] == "different":
-                    different.append(name)
-                    break
+                stopped = cell["baseline_check"] == "different"
+    different = [
+        path.stem
+        for path in sorted((out / "cells").glob("*.json"))
+        if ec.read_json(path)["baseline_check"] == "different"
+    ]
     report(out, source)
     peak = lib._load("backtest_research").peak_memory_gb()
     ec.write_json(

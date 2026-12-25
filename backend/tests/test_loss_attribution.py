@@ -177,6 +177,59 @@ def test_every_trade_adds_up_to_its_net_return(traded):
     assert got["losses"] == sum(t.net < 0 for t in kept) == sum(got["worst"].values())
 
 
+def test_every_block_is_the_index_and_closes_worked_by_hand(traded):
+    """The sum alone holds whatever index or industry goes in: they cancel."""
+
+    market, _ended, quote, positions, trades = traded
+    days, index = market.panel.sessions, market.panel.index_close
+    industry = {**dict.fromkeys(range(1, 6), 1), **dict.fromkeys(range(6, 11), 2)}
+    checked = Counter()
+
+    def close(name, s):
+        q = quote(name, s)
+        return q.close if q is not None and q.tradable else None
+
+    for p, trade in zip(positions, trades, strict=True):
+        if trade is None or trade.blocks["industry"] == 0:
+            continue
+        t, delayed = p.bought - 1, p.how == "delayed"
+        end = p.sold - 1 if delayed else p.sold
+        returns = {}
+        for name in range(1, 12):  # 11 is alone in its industry, 12 in none
+            first, final = close(name, t), close(name, end)
+            if name in market.panel.listed[days[t]] and first and final:
+                returns[name] = final / first - 1
+        peers = [
+            r for name, r in returns.items()
+            if industry.get(name) == industry[p.instrument_id]
+            and name != p.instrument_id
+        ]  # fmt: skip
+        start = close(p.instrument_id, t)
+        bought = quote(p.instrument_id, p.bought).open
+        sale = quote(p.instrument_id, p.sold)
+        sold_at = sale.open if delayed else sale.close
+        last = next(c for s in range(end, t, -1) if (c := close(p.instrument_id, s)))
+        taiex = index[days[end]] / index[days[t]] - 1
+        equal = sum(returns.values()) / len(returns)
+        peer = sum(peers) / len(peers)
+        gross = sold_at / bought - 1
+        assert trade.blocks == pytest.approx(
+            {
+                "market": taiex,
+                "weighting": equal - taiex,
+                "industry": peer - equal,
+                "stock": last / start - 1 - peer,
+                "gap": gross - (sold_at / start - 1),
+                "cost": trade.net - gross,
+                "unknown": 0,
+                "residual": (sold_at - last) / start,
+            },
+            abs=1e-12,
+        )
+        checked[p.how] += 1
+    assert checked["close"] > 50 and checked["delayed"] >= 1
+
+
 def test_the_industry_leaves_the_stock_out_and_the_market_needs_an_industry(traded):
     market, ended, _quote, _positions, _trades = traded
     t, end = 25, 30
@@ -434,6 +487,11 @@ def test_the_rule_needs_every_condition():
     assert breaks(("misses", "best", "shares", "cut_by_rank"), 0.19, **miss)
     assert breaks(("misses", "best_less_worst", "cut_by_rank"), 0.049, **miss)
     assert breaks(("misses", "best_less_worst", "cut_by_rank"), None, **miss)
+    for key in (("used", "short_pool", 20), ("explore", "short_pool", 10)):
+        assert breaks(("misses", "best_less_worst", "cut_by_rank"), 0.0, key, **miss)
+    windows = ("windows", "60", "positive_difference", "cut_by_rank")
+    assert breaks(windows, 11, explore, **miss)
+    assert not breaks(windows, 0, **miss)
 
 
 def test_the_rest_of_the_pool_says_which_study_the_stock_block_asks_for():
@@ -446,6 +504,21 @@ def test_the_rest_of_the_pool_says_which_study_the_stock_block_asks_for():
     assert following(0.0, 0.0) == tool.STOCK_NEXT["both"]
     assert following(-0.01, -0.0034) == tool.STOCK_NEXT["neither"]
     assert following(0.0, -0.01) == tool.STOCK_NEXT["mixed"]
+
+
+def test_a_stock_block_worse_in_one_segment_only_opens_nothing():
+    cells = passing_cells()
+    for cell in cells.values():  # the stock block alone meets the rule
+        for name in tool.CAUSES:
+            if name != "stock":
+                cell["top5"]["means"][name] = 0.0
+    assert tool.judge(cells)["open"]["losses"]["cause"] == "stock"
+    for pool in tool.POOLS:
+        main = cells["used", pool, tool.MAIN[pool]]
+        main["rest_of_pool"]["means"]["stock"] = -0.01
+    got = tool.judge(cells)
+    assert got["short_pool"]["losses"]["stock"]["met"]
+    assert got["open"]["losses"] is None
 
 
 def test_at_most_one_study_opens_on_each_side():
@@ -595,7 +668,7 @@ def test_the_command_keeps_cells_repeats_itself_and_writes_the_report(
 
 
 def test_a_database_without_side_files_is_read_on_a_read_only_mount(
-    arguments, copy_db, tmp_path
+    arguments, copy_db, tmp_path, read_only_dir
 ):
     folder = tmp_path / "volume"
     folder.mkdir()
@@ -604,17 +677,14 @@ def test_a_database_without_side_files_is_read_on_a_read_only_mount(
     con = sqlite3.connect(db)
     con.execute("pragma journal_mode=wal")
     con.close()  # the last connection takes the -wal and -shm along
-    folder.chmod(0o555)
+    read_only_dir(folder)
+    with pytest.raises(sqlite3.OperationalError):
+        sqlite3.connect(f"file:{db}?mode=ro", uri=True).execute(
+            "select 1 from instruments"
+        )
     one = ["--segment", "used", "--pool", "short_pool", "--hold", "5"]
-    try:
-        with pytest.raises(sqlite3.OperationalError):
-            sqlite3.connect(f"file:{db}?mode=ro", uri=True).execute(
-                "select 1 from instruments"
-            )
-        args = [*arguments, "--db", str(db), "--out", str(tmp_path / "out"), *one]
-        assert command(tool, args) == 0
-    finally:
-        folder.chmod(0o755)
+    args = [*arguments, "--db", str(db), "--out", str(tmp_path / "out"), *one]
+    assert command(tool, args) == 0
     assert (tmp_path / "out" / "cells" / "used-short_pool-5.json").is_file()
 
 
@@ -635,6 +705,16 @@ def test_a_baseline_unlike_1697_stops_the_cell(arguments, evidence, tmp_path):
     assert stored["baseline_check"] == "different"
     assert "top5" not in stored and "misses" not in stored
     assert not (out / "trades").exists()
+    # Kept without --force, it still stops the caller and there is no report.
+    assert command(tool, [*args, "--pool", "short_pool", "--hold", "10"]) == 3
+    assert command(tool, args) == 3
+    assert len(list((out / "cells").iterdir())) == 6
+    assert not (out / "summary.md").exists()
+    # Asked for again, it stops the run: no other pool or segment is computed.
+    again = tmp_path / "again"
+    args = [*arguments, "--evidence", str(folder), "--out", str(again)]
+    assert command(tool, [*args, "--hold", "10"]) == 3
+    assert [p.name for p in (again / "cells").iterdir()] == ["used-short_pool-10.json"]
 
 
 def test_changed_lists_are_not_read(evidence, tmp_path):
