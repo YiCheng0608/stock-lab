@@ -58,8 +58,8 @@ VERSION = 1
 DESIGN = "1905"
 TOOL = "rank_ablation"
 _ISSUE = "https://github.com/YiCheng0608/stock-lab/issues/1905#issuecomment-"
-PROPOSAL = _ISSUE + "TBD"
-DECISION = _ISSUE + "TBD"
+PROPOSAL = _ISSUE + "8073824969"
+DECISION = _ISSUE + "8073919854"
 LABEL = mb.LABEL
 HOLDS, SEGMENTS, MAIN, TOP = mb.HOLDS, mb.SEGMENTS, mb.MAIN, mb.TOP
 MOVE = "return_5d"
@@ -273,7 +273,7 @@ def interval(
 ) -> dict[str, Any]:
     """``momentum_gap.interval`` at 95 %, and the same error at 95 % over
     ``family`` conclusions together (Bonferroni): ``joint_*``, the one a
-    difference is told by, and the days it would need at ``bound``."""
+    conclusion reads, and the days it would need at ``bound``."""
 
     out = mg.interval(values, length, bound)
     if "error" not in out:
@@ -309,13 +309,24 @@ def large(both: Mapping[str, Any], bound: float) -> bool:
     )
 
 
+def small(both: Mapping[str, Any], bound: float) -> bool:
+    """The family's interval inside the bounds with both block lengths.  Not
+    #1896's 95 %: with 11 conclusions a wrong 「可以排除」 would then come up
+    to 24 % of the time (``DECISION``)."""
+
+    return all(
+        "joint_low" in one and -bound < one["joint_low"] and one["joint_high"] < bound
+        for one in both.values()
+    )
+
+
 def conclude(explore: Mapping[str, Any], used: Mapping[str, Any], bound: float) -> str:
     """First match from the top; the used segment alone never decides."""
 
     mean = explore["main"]["mean"]
     if large(explore, bound) and mean * used["main"]["mean"] > 0:
         return "carries" if mean > 0 else "drags"
-    if mg.small(explore, bound) and not large(used, bound):
+    if small(explore, bound) and not large(used, bound):
         return "small"
     return "unclear"
 
@@ -562,6 +573,9 @@ def batch_of(
         for p in everyone.positions:
             by_date.setdefault(p.bought, []).append(valued(p, ignored))
         against = {s: statistics.fmean(v) for s, v in by_date.items()}
+        # The engine's costs are one factor of every trade (``mb.trade`` checks it).
+        gross = statistics.fmean((1 + v) / mb.cost_factor() - 1 for v in returns)
+        net = statistics.fmean(returns)
         first_only = [
             value for value, keep in zip(returns, apart(keys, longest)) if keep
         ]
@@ -595,6 +609,11 @@ def batch_of(
             "valued_at_the_end": counts["valued_at_the_end"],
             "independent": len(kept) // hold,
             "every": bb.trade_block(returns),
+            "per_session": {
+                "gross": gross / hold,
+                "cost": (gross - net) / hold,
+                "net": net / hold,
+            },
             "apart": bb.trade_block(first_only),
             "less_pool": intervals(less_pool, longest, bound, 1),
             "less_taiex": intervals(less_taiex, longest, bound, 1),
@@ -616,16 +635,27 @@ def batch_of(
     by_day: dict[str, list[list[float]]] = {}
     for day, _, *values in rows:
         by_day.setdefault(day, []).append(values)
-    base = min(HOLDS)
+    base, factor = min(HOLDS), mb.cost_factor()
     paired = {}
     for at, hold in enumerate(HOLDS):
-        if hold != base:
-            # Per session held: the money turns over faster in the shorter hold.
-            gaps = [
-                statistics.fmean(v[at] / hold - v[0] / base for v in values)
-                for values in by_day.values()
-            ]
-            paired[str(hold)] = intervals(gaps, longest, mg.MEANINGFUL / base, 1)
+        if hold == base:
+            continue
+        # Per session held.  A longer hold pays its round trip less often: that
+        # part is no better choice of stocks, so it is kept apart.
+        gaps: dict[str, list[float]] = {"gross": [], "cost": [], "net": []}
+        for values in by_day.values():
+            net = statistics.fmean(v[at] / hold - v[0] / base for v in values)
+            gross = statistics.fmean(
+                ((1 + v[at]) / factor - 1) / hold - ((1 + v[0]) / factor - 1) / base
+                for v in values
+            )
+            gaps["gross"].append(gross)
+            gaps["cost"].append(net - gross)
+            gaps["net"].append(net)
+        paired[str(hold)] = {
+            name: intervals(found, longest, mg.MEANINGFUL / base, 1)
+            for name, found in gaps.items()
+        }
     return {
         "pool": pool,
         "list_dates": len(kept),
@@ -643,7 +673,7 @@ def batch_of(
 def definitions() -> dict[str, Any]:
     own = [
         strength, neutral, reorder, ablations, draws, rows_of, rebuilt_ranks,
-        overlap_block, interval, intervals, large, conclude, judged, mean_series,
+        overlap_block, interval, intervals, large, small, conclude, judged, mean_series,
         against_1875, cell_of, valued, apart, index_return, batch_of, verdicts,
     ]  # fmt: skip
     return {
@@ -954,10 +984,11 @@ def batch_tables(batches) -> dict[str, list[str]]:
         for hold, b in batch["holds"].items():
             head = [hp.SEGMENTS[segment], f"{hold}{'（主看）' if hold == '5' else ''}"]
             e, a, p = b["every"], b["apart"], b["portfolio"]
-            k = int(hold)
+            k, c = int(hold), b["per_session"]
+            split = (c["gross"], -c["cost"], c["net"])
             trades.append(
                 [*head, e["trades"], ec._pct(e["expectancy"]),
-                 _daily(e["expectancy"] / k), ec._pct(e["win_rate"], 1),
+                 *(_daily(s) for s in split), ec._pct(e["win_rate"], 1),
                  ec._pct(e["tail_p05"]), ec._pct(e["tail_mean"]), a["trades"],
                  ec._pct(a["expectancy"]), _daily(a["expectancy"] / k),
                  ec._pct(a["win_rate"], 1), ec._pct(a["tail_p05"]),
@@ -978,15 +1009,19 @@ def batch_tables(batches) -> dict[str, list[str]]:
                  b["gone_before_buy"], b["bought"], b["delayed"],
                  b["sold_after_the_last_bar"], b["valued_at_the_end"]]
             )  # fmt: skip
-        for hold, both in batch["per_session_less_5"].items():
-            gaps.append(
-                [hp.SEGMENTS[segment], f"{hold} − 5", both["main"]["days"],
-                 _daily(both["main"]["mean"]), _range(both["main"]),
-                 _range(both["wide"]), _plain(both["main"].get("detectable"))]
-            )  # fmt: skip
+        parts = {"gross": "扣成本前的差", "cost": "成本的差", "net": "扣成本後的差"}
+        for hold, found in batch["per_session_less_5"].items():
+            for name, label in parts.items():
+                main, wide = found[name]["main"], found[name]["wide"]
+                gaps.append(
+                    [hp.SEGMENTS[segment], f"{hold} − 5", label, main["days"],
+                     _daily(main["mean"]), _range(main), _range(wide),
+                     _plain(main.get("detectable"))]
+                )  # fmt: skip
     return {
         "同一批：每筆淨報酬": hp.table(
-            ["段", "K", "筆數", "每筆淨報酬", "÷ K（每日，百分點）", "勝率", "尾損 p05",
+            ["段", "K", "筆數", "每筆淨報酬", "每持有一日：扣成本前", "成本",
+             "扣成本後", "勝率", "尾損 p05",
              "最差 5% 平均", "不重疊筆數", "每筆淨報酬（不重疊）", "÷ K（不重疊）",
              "勝率（不重疊）", "尾損 p05（不重疊）", "獨立樣本"],
             trades,
@@ -997,8 +1032,9 @@ def batch_tables(batches) -> dict[str, list[str]]:
              "組合最大回撤"],
             dates,
         ),
-        "同一批：每持有一日的淨報酬差（百分點）": hp.table(
-            ["段", "K", "名單日", "平均", "95% 區間", "95% 區間（60 日區塊）", "最小可偵測差距"],
+        "同一批：每持有一日的報酬差（百分點）": hp.table(
+            ["段", "K", "哪一部分", "名單日", "平均", "95% 區間（40 日區塊）",
+             "95% 區間（60 日區塊）", "最小可偵測差距"],
             gaps,
         ),
         "同一批：排除幾筆": hp.table(

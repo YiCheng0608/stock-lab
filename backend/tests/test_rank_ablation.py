@@ -25,10 +25,10 @@ gap = importlib.util.module_from_spec(_spec)
 sys.modules["_ablation_base"] = gap
 _spec.loader.exec_module(gap)
 base, copy_db, allowed, inputs = gap.base, gap.copy_db, gap.allowed, gap.inputs
-gap_args = gap.gap_args
 mb, bb, pr, mg = gap.mb, gap.bb, gap.pr, gap.tool
 tool = base._tool("rank_ablation")
 
+DEFINITIONS_SHA256 = "865af99b4d1e3128b88f4f8b7b59db3489598bddef3a3c34ff1072ecc3b416b7"
 DAY = base.DAY
 TIERS = {"short_pool": sp.SHORT_SOURCE_TIERS, "candidate_pool": cp.SOURCE_TIERS}
 
@@ -187,8 +187,12 @@ def test_the_conclusions():
     assert tool.conclude(both(1.5, 0.9, 1.6), flat, 1.0) == "unclear"
     assert tool.conclude(both(1.5, 0.9, 1.4), both(-0.1, 5, 9), 1.0) == "unclear"
     assert tool.conclude(both(0.9, 0.3, 0.5), flat, 1.0) == "unclear"
-    assert tool.conclude(both(0.3, 0.5, 0.9), flat, 1.0) == "small"
-    assert tool.conclude(both(0.3, 0.5, 0.9), both(2, 1, 1.5), 1.0) == "unclear"
+    assert tool.conclude(both(0.3, 0.5, 0.6), flat, 1.0) == "small"
+    # Inside the bounds alone, not over the family (決定 8073919854).
+    assert tool.conclude(both(0.3, 0.5, 0.7), flat, 1.0) == "unclear"
+    # The used segment's veto is the family's too.
+    assert tool.conclude(both(0.3, 0.5, 0.6), both(2, 1, 1.5), 1.0) == "unclear"
+    assert tool.conclude(both(0.3, 0.5, 0.6), both(2, 1, 2.5), 1.0) == "small"
 
 
 # --- the same batch ------------------------------------------------------------------------------
@@ -226,6 +230,27 @@ def test_the_three_holds_share_every_buy():
     assert five["apart"]["trades"] < five["every"]["trades"]
     assert (five["not_due"], twenty["not_due"]) == (0, 10)
     assert (five["left_out_for_the_batch"], twenty["left_out_for_the_batch"]) == (10, 0)
+    # Before costs, from the engine without them; the parts add up.
+    picks = {s + 1: bb.selected_ids(days[s].short) for s in range(50)}
+    means = {}
+    for hold, block in ((5, five), (10, ten), (20, twenty)):
+        with mb.costless():
+            done = pr.simulate(picks, quote, 1, end, hold, 5)
+            means[hold] = statistics.fmean(
+                tool.valued(p, Counter()) for p in done.positions
+            )
+        parts = block["per_session"]
+        assert parts["gross"] == pytest.approx(means[hold] / hold)
+        assert parts["gross"] - parts["cost"] == pytest.approx(parts["net"])
+        assert parts["cost"] == pytest.approx(0.00685 / hold, rel=0.1)
+    for found in got["per_session_less_5"].values():
+        gross, cost, net = (
+            found[name]["main"]["mean"] for name in ("gross", "cost", "net")
+        )
+        assert gross + cost == pytest.approx(net) and cost > 0
+        assert (
+            found["net"]["main"]["block"] == 40 and found["net"]["wide"]["block"] == 60
+        )
     # One trade by hand: T+1's open to the K-th close, a round trip off.
     by_day = {d: k for k, d in enumerate(panel.sessions)}
     checked = 0
@@ -258,31 +283,53 @@ def test_a_name_is_counted_again_only_after_the_longest_hold():
 # --- the command on #1604's fixture -----------------------------------------------------------------
 
 
+HELD = ("5", "10")
+CELLS = [f"used-short_pool-K{hold}" for hold in HELD]
+
+
 @pytest.fixture
-def ablation_args(gap_args, tmp_path):
-    """#1697, #1842, #1875 and #1896's own outputs on the fixture."""
+def ablation_args(inputs, tmp_path):
+    """#1697, #1842, #1875 and #1896's own outputs on the fixture, two cells."""
 
-    args, _ = gap_args
-    out = tmp_path / "1896"
-    assert base.command(mg, [*args, "--out", str(out / "run1")]) == 0
-    base.sums(out, ["run1/daily/used-short_pool-K5.csv"])
-    mine = list(args)
-    mine[mine.index("--evidence") + 1] = str(tmp_path)
-    return mine
+    held = [*(part for hold in HELD for part in ("--hold", hold))]
+    lists = inputs[inputs.index("--lists") + 1]
+    shared = [*inputs, "--pool", "short_pool", *held]
+    for module, issue, files in (
+        (mb, "1875", ["run1/momentum/used.json", *(f"run1/cells/{c}.json" for c in CELLS)]),
+        (mg, "1896", [f"run1/daily/{c}.csv" for c in CELLS]),
+    ):  # fmt: skip
+        out = tmp_path / issue
+        assert base.command(module, [*shared, "--out", str(out / "run1")]) == 0
+        base.sums(out, files)
+        shared[shared.index("--evidence") + 1] = str(tmp_path / "1875")
+    shared[shared.index("--evidence") + 1] = str(tmp_path)
+    assert lists == str(tmp_path / "1842")
+    return shared
 
 
-def test_a_cell_is_the_earlier_ones_then_the_same_twice(ablation_args, tmp_path):
+def test_one_process_or_three_write_the_same_bytes(
+    ablation_args, tmp_path, monkeypatch
+):
+    monkeypatch.setattr(tool, "CHUNK", 3)
+    forked, real = [], tool.multiprocessing.get_context
+
+    def recorded(method):
+        forked.append(method)
+        return real(method)
+
+    monkeypatch.setattr(tool.multiprocessing, "get_context", recorded)
     outs = [tmp_path / "a", tmp_path / "b"]
-    for out, jobs in zip(outs, ("1", "3")):  # the processes change nothing
+    for out, jobs in zip(outs, ("1", "3")):
         args = [*ablation_args, "--jobs", jobs, "--out", str(out)]
         assert base.command(tool, args) == 0
+        assert len(forked) == (0 if jobs == "1" else 2)  # the ranks, the cells
     written = sorted(
         p.relative_to(outs[0]) for p in outs[0].rglob("*")
         if p.is_file() and p.name != "timings.json" and "raw" not in p.parts
     )  # fmt: skip
     assert {str(p) for p in written} == {
-        "overlap.json", "ranks/used.json", "cells/used-short_pool-K5.json",
-        "daily/used-short_pool-K5.csv", "batch/used.json", "batch/used.csv",
+        "overlap.json", "ranks/used.json", "batch/used.json", "batch/used.csv",
+        *(f"cells/{c}.json" for c in CELLS), *(f"daily/{c}.csv" for c in CELLS),
     }  # fmt: skip
     for name in written:
         assert (outs[0] / name).read_bytes() == (outs[1] / name).read_bytes()
@@ -307,7 +354,7 @@ def test_a_baseline_unlike_the_earlier_ones_stops_the_run(
         cells = lines[-1].split(",")
         cells[lines[0].split(",").index("list_net")] = "0.5"
         text = "\n".join([*lines[:-1], ",".join(cells)]) + "\n"
-        names = [name]
+        names = [f"run1/daily/{c}.csv" for c in CELLS]
     elif which == "1842":
         name = "run1/lists/used.json"
         stored = json.loads((folder / name).read_text("utf-8"))
@@ -320,7 +367,8 @@ def test_a_baseline_unlike_the_earlier_ones_stops_the_run(
         name = "run1/cells/used-short_pool-K5.json"
         stored = json.loads((folder / name).read_text("utf-8"))
         stored["methods"]["pool"]["net"]["return"] += 1e-12
-        text, names = json.dumps(stored), [name]
+        text = json.dumps(stored)
+        names = [f"run1/cells/{c}.json" for c in CELLS]
     else:
         name = "run/tables.json"
         stored = json.loads((folder / name).read_text("utf-8"))
@@ -395,6 +443,10 @@ def test_the_processes_keep_the_order_and_their_errors():
     assert list(tool.spread(work, 9, 3)) == [at * at for at in range(9)]
     with pytest.raises(tool.AblationError, match="the ninth"):
         list(tool.spread(work, 10, 3))
+
+
+def test_the_definitions_are_the_ones_fixed_before_the_run():
+    assert tool.definitions_sha256() == DEFINITIONS_SHA256
 
 
 def test_no_option_for_the_unread_segments():
