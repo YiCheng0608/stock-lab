@@ -218,7 +218,7 @@
 
 **分頁內的說明文字**（#729 起依 [PRODUCT_SPEC §1「頁面只放要看的資料」](PRODUCT_SPEC.md#1-產品目標與第一版範圍)）：單位寫在表頭，表頭寫不下的單位說明收進卡內「說明」`<details>`（例：籌碼表上方的單位說明）；口徑與規則解釋不放頁面（財務表的口徑說明、策略總表的固定說明句 #729 拿掉）。研究截止日期的說明句另單處理。資料日期、來源與 badge 不收。
 
-個股詳情以「走勢／籌碼／財務／新聞與公告／進出場／資料來源」分頁，預設為「走勢」。頁首最近收盤取 bars API 日線最後一根有完整 K 線的列；直接前一列也是同來源的交易日才算漲跌，否則顯示「漲跌待核實」；bars API 的 `latest_change`（只有日線，同一天的 `adjacent_change`）是 `no_previous_close` 或 `first_trading_day` 時，不拿更早的列算漲跌，寫「前一交易日無收盤」「掛牌首日」（下段）；沒有可信收盤時顯示「待核實」，不改稱零或負面訊號。研究截止日期不影響頁首收盤與 K 線。
+個股詳情以「走勢／籌碼／財務／新聞與公告／進出場／資料來源」分頁，預設為「走勢」。頁首最近收盤取 bars API 日線最後一根有完整 K 線的列；直接前一列也是同來源的交易日才算漲跌，否則顯示「漲跌待核實」；bars API 的 `latest_change`（只有日線，同一天的 `adjacent_change`）是 `no_previous_close` 或 `first_trading_day` 時，不拿更早的列算漲跌，寫「前一交易日無收盤」「掛牌首日」（下段）；美股指數的前一個交易日因來源有誤被退時也是 `no_previous_close`（[#1888](https://github.com/YiCheng0608/stock-lab/issues/1888)）；沒有可信收盤時顯示「待核實」，不改稱零或負面訊號。研究截止日期不影響頁首收盤與 K 線。
 
 每日候選與族群成員的 `market.change_status`（`app.market_change.adjacent_change`）、個股頁首讀的 bars API `latest_change.change_status`、行動摘要的 `price_change_status`（行動頁與今日頁行動卡）是同一套狀態，同一檔同一天在各頁寫同樣的字（[#475](https://github.com/YiCheng0608/stock-lab/issues/475)）：`known` 才顯示漲跌。前一個已驗證交易日這檔沒有成交收盤時，依 `app.market_change.no_close_status` 分兩種，都不拿更早的收盤補算（交易所的參考價不一定是最後一筆成交價）：主檔的上市日（`listing_date`）晚於前一個已驗證交易日是 `first_trading_day`，寫「掛牌首日」；否則該來源那天有其他標的的日線、只有這檔沒有（無成交或停牌，來源沒給收盤，collector 不存沒有收盤的列；畫面不指明是哪一種）是 `no_previous_close`，寫「前一交易日無收盤」（[#465](https://github.com/YiCheng0608/stock-lab/issues/465)）。整個來源那天都沒有日線（資料未抓）、前一列是另一個來源，仍是 `unverified`，寫「漲跌待核實」。上市日缺值的新上市股照 `no_previous_close` 寫；同一檔從上櫃轉上市時，主檔的新列以轉市日為上市日，轉市第一天也寫「掛牌首日」。
 
@@ -357,8 +357,8 @@ reason code 的日常文案由 `backend/app/presentation.py`（`REASON_LABELS`�
 - **隔夜美股**（[#681](https://github.com/YiCheng0608/stock-lab/issues/681)，標題列之下、清單之上一行；有候選、零候選、尚無清單都顯示，載入中與載入失敗不顯示；讀 `overnight_us`，[美股指數 API 契約](DATA_SOURCES.md#美股指數-api-契約)）：一行「隔夜美股 {開頭語} 資料 {YYYY/MM/DD} S&P 500 {±漲跌幅%} · NASDAQ {…} · 道瓊 {…} · 費半 {…}」。
   - 開頭語：四檔都沒有前一晚（沒有一檔 `freshness` 是 `latest`／`us_market_closed`，含四檔都沒有收盤）寫「美股尚未更新」；有新的而全是 `us_market_closed` 寫「美股休市」；其他不寫。
   - 資料日：有收盤的幾檔同一天時寫一次「資料 YYYY/MM/DD」（美股的美東日期，與導覽列的台股日期不同，所以一定寫）；日期不同時不寫這段，改在每檔後面接「（YYYY/MM/DD）」。
-  - 每檔：簡稱「S&P 500」「NASDAQ」「道瓊」「費半」接漲跌幅（`change_pct`×100，兩位小數，正數帶 `+`，紅漲綠跌，持平 `0.00%` 不上色）；`change_pct` 為 null 寫「—」，沒有收盤寫「未取得」；不是「美股尚未更新」時，`stale` 的那檔再接「非最新」。四檔都沒有收盤時只寫「隔夜美股 美股尚未更新」。
-  - 費半對應（`overnight_us_links`，對應表見 [DATA_SOURCES](DATA_SOURCES.md#美股指數-api-契約)）：候選屬半導體相關族群時，列的第一行在名稱之後、「{上市／上櫃} · {族群短寫}」之前寫「費半 {±漲跌幅%}」（同上格式與顏色；不是前一晚的值時再接「非最新」；放在族群前，是因為第一行放不下時從行尾以省略號截掉，截的是族群而不是費半）；費半沒有收盤或沒有對應時不寫。只是背景資訊，不影響分數、排序與名單。
+  - 每檔：簡稱「S&P 500」「NASDAQ」「道瓊」「費半」接漲跌幅（`change_pct`×100，兩位小數，正數帶 `+`，紅漲綠跌，持平 `0.00%` 不上色）；`change_pct` 為 null 寫「—」，沒有收盤寫「未取得」；不是「美股尚未更新」時，`stale` 的那檔再接「非最新」。有 `rejected_dates`（來源那天的列有誤、沒有收，[#1888](https://github.com/YiCheng0608/stock-lab/issues/1888)）的那檔最後接「（{MM/DD} 資料有誤）」，多天以「、」分隔，例如「NASDAQ —（12/24 資料有誤）」「NASDAQ +0.53% 非最新（12/24 資料有誤）」；08:45 通知與早盤資金流向同一寫法。四檔都沒有收盤時只寫「隔夜美股 美股尚未更新」。
+  - 費半對應（`overnight_us_links`，對應表見 [DATA_SOURCES](DATA_SOURCES.md#美股指數-api-契約)）：候選屬半導體相關族群時，列的第一行在名稱之後、「{上市／上櫃} · {族群短寫}」之前寫「費半 {±漲跌幅%}」（同上格式與顏色；不是前一晚的值時再接「非最新」，有被退的日子時再接「（{MM/DD} 資料有誤）」；放在族群前，是因為第一行放不下時從行尾以省略號截掉，截的是族群而不是費半）；費半沒有收盤或沒有對應時不寫。只是背景資訊，不影響分數、排序與名單。
 - **開盤前檢查**（[#755](https://github.com/YiCheng0608/stock-lab/issues/755)，「隔夜美股」的下一行；只在有名單時顯示，零候選與尚無清單不顯示；讀 `preopen_check` 與每個 item 的 `preopen_news`，[排程](ops/SCHEDULING.md#scheduler-容器的排程serve)）：
   - **隔夜新聞的定義**：名單產生之後才收到的新聞，也就是 daily 讀新聞時還沒收進來的（`collected_at` 晚於名單的 `candidate_runs.computed_at`），發布在名單日 00:00 到檢查時點之間，對應用個股頁的規則關聯；同一檔裡轉載的同一則（同 `/api/news` 的去重）只算一次。不是「21:30 以後發布的新聞」：20:00 那輪 news 之後發布的新聞在 daily 讀的時候也還沒收進來（#755 決定 [6888598143](https://github.com/YiCheng0608/stock-lab/issues/755#issuecomment-6888598143)）。右側明細的標題下一行照寫這句定義「名單產生之後才收到的新聞」。
   - **一行**：檢查過（`status=checked`）寫「開盤前檢查 {YYYY/MM/DD HH:mm} · 隔夜新聞 {有隔夜新聞的檔數} 檔」（`checked_at` 的台北時間）；還沒檢查、或名單在檢查之後重算（`not_checked`）寫「開盤前檢查 尚未檢查（每個交易日 08:20）」，不拿前一天或舊名單的結果代替。

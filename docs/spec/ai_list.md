@@ -83,7 +83,8 @@ AI 名單：每個交易日 D 08:21（台北），從候選池挑出今日名單
   - `tw_date`、`tw_change_pct`：台股在 T 當天的漲跌幅（%），就是該檔 `price.change_pct_1d`。它**已還原**除權息與減資（`tw_change_basis=list_date_raw`），和 `change_pct` 的口徑（`change_basis=raw_close`）不同，提示詞也寫明。
   - 另有 `symbol`、`close_usd`（美元）、`expected_us_date`（D 的前一個平日）、`source`。成交量是暫時值，不給。
   - **沒有資料是 `status`，不是 0**：`missing`（T 以後沒有任何一天，還沒到或美股休市，不分）、`no_base`（沒有 T 以前的收盤）、`not_by_cutoff`（用到的列在截止點 D 08:15 之後被改寫）。`first_seen_at` 晚於截止點的列當作沒有。
-- `input_gaps`：拿掉「個股 ADR 未收集」那條，改列真的缺的 `{item: "adr", reason, symbols, text}`：上面三種 `status`，以及 `expected_missing`（有資料，但最新一天早於 `expected_us_date`）。都有就一條也不加。
+  - **來源那天的列有誤被退**（[#1888](https://github.com/YiCheng0608/stock-lab/issues/1888)，[只退一列](../DATA_SOURCES.md#台股-adr-日線)；`us_adr_bars.rejected_days` 只讀截止點以前擷取的回應）：不拿更早的一天代替，日期寫在 `rejected_us_dates`。基準那天被退是 `status=base_rejected`；T 以後只有被退的日子是 `status=latest_rejected`；T 以後另有收盤時照給 `change_pct`，被退那天（在 `us_date` 之前的）算進 `us_sessions`。用到的收盤是保留的舊值時，還原收盤可能和另一天不是同一次回應的口徑，不給 `adjusted_change_pct`，寫 `adjusted_change_status=not_comparable`。提示詞與版本不變，由 `input_gaps` 的文字說明。
+- `input_gaps`：拿掉「個股 ADR 未收集」那條，改列真的缺的 `{item: "adr", reason, symbols, text}`：上面各種 `status`，以及 `expected_missing`（有資料，但最新一天早於 `expected_us_date`）、`expected_rejected`（同樣只到較早的一天，因為 `expected_us_date` 那列被退）。都有就一條也不加。
 
 ## 量化加 AI 複核（quant_review）
 
