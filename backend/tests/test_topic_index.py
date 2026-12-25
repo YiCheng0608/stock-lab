@@ -131,6 +131,39 @@ def test_the_conditions_the_rounds_state_are_in_the_notes():
     assert {"U4", "AB3", "AU2", "AK1", "AW1", "BA3"} <= set(noted)
 
 
+@pytest.mark.parametrize(
+    ("text", "concept"),
+    [
+        ("Decoding Momentum Spillover Effects", "關聯公司領先"),
+        ("intraday returns of peers", "隔夜與日間"),
+        ("ex-ante crash risk", "崩跌風險"),
+        ("左尾風險小者先", "崩跌風險"),
+        ("volatility-managed portfolios", "部位大小"),
+    ],
+)
+def test_the_words_of_the_gap_literature_are_read(text, concept):
+    assert concept in ti.concepts(text, LEXICON)
+
+
+def test_peers_intraday_returns_point_to_the_linked_firms_already_run():
+    """#1895: the intraday part of the peers' return reads as the mechanism of CE1."""
+    done = ti.entry(
+        id="CE1",
+        kind=ti.HYPOTHESIS,
+        mechanism="公司間的資訊擴散：技術相近公司的報酬領先",
+        state="沒有通過（探索段）",
+    )
+    topic = {
+        "title": "關聯公司的盤中報酬",
+        "kind": "假設",
+        "mechanism": "momentum spillover：關聯公司上個月盤中報酬高者先",
+        "data": "日線、專利",
+        "keywords": ["momentum spillover", "關聯公司"],
+    }
+    code, lines = judge(topic, [done])
+    assert code == ti.SUSPECT and "CE1" in "\n".join(lines)
+
+
 def test_a_reason_clears_a_suspect_but_never_a_repeat(entries):
     study = CASES["1875 診斷"]["topic"]
     assert judge(explained(study, entries), entries)[0] == ti.NEW
@@ -409,11 +442,12 @@ def next_step(name, entries=BARREN):
     return code, "\n".join(lines)
 
 
-def test_no_candidate_prints_the_five_places_in_order_and_the_stop():
+def test_no_candidate_prints_the_places_in_order_and_the_stop():
     code, text = next_step("exhausted")
     assert code == 0 and "停手提示：第 97、98 輪" in text
     at = [text.index(place) for place in ti.PLACES]
-    assert at == sorted(at) and len(at) == 5
+    assert at == sorted(at) and len(at) == 6
+    assert "6. 從績效缺口找外部文獻" in text and "停搜條件" in text
 
 
 def test_a_product_issue_goes_first():
