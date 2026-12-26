@@ -16,6 +16,7 @@
   "governance_body_limit": 14336,
   "event_sources": ["stock_lab_events"],
   "outbound_checks": ["quote_guard"],
+  "close_notify_to": "bot:GPT-assistant",
   "guard_rules": "stock_lab_guard",
   "ci_rules": "stock_lab_checks",
   "disk_guard": {
