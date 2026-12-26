@@ -62,6 +62,7 @@ TOOL = "simple_baselines"
 _ISSUE = "https://github.com/YiCheng0608/stock-lab/issues/1917#issuecomment-"
 PROPOSAL = _ISSUE + "8092534586"
 DECISION = _ISSUE + "8092613208"
+NO_CASH = _ISSUE + "8093012059"
 LABEL = mb.LABEL
 HOLDS, SEGMENTS, MAIN, TOP = mb.HOLDS, mb.SEGMENTS, mb.MAIN, mb.TOP
 REVERSAL = 5  # sessions
@@ -402,6 +403,25 @@ def cell_of(
 # --- the same buys, three holds ----------------------------------------------------------------
 
 
+def batch_return(position, quote: Callable, counts: Counter) -> float:
+    """``rank_ablation.valued``; a buy of an account whose cash was all locked
+    in (its last names could not be sold) has no units, so its return is that
+    of one unit of cash at the same prices and costs, and is counted."""
+
+    if position.cost > 0:
+        return ra.valued(position, counts)
+    counts["no_cash"] += 1
+    name = position.instrument_id
+    if position.sold is None:
+        counts["valued_at_the_end"] += 1
+        price = position.mark
+    else:
+        q = quote(name, position.sold)
+        price = q.open if position.how == "delayed" else q.close
+    units = pr.buy_units(1.0, quote(name, position.bought).open)
+    return pr.sale_proceeds(units, price) - 1.0
+
+
 def batch_of(
     market,
     lists: Mapping[str, Sequence[bb.Day]],
@@ -434,7 +454,7 @@ def batch_of(
     for hold in HOLDS:
         by_date: dict[int, list[float]] = {}
         for p in simulated("pool", hold).positions:
-            by_date.setdefault(p.bought, []).append(ra.valued(p, Counter()))
+            by_date.setdefault(p.bought, []).append(batch_return(p, quote, Counter()))
         against[hold] = {s: statistics.fmean(v) for s, v in by_date.items()}
     methods, rows = {}, []
     for name in TOPS:
@@ -447,7 +467,7 @@ def batch_of(
             if keys != buys:
                 raise BaselineError(f"{name} K={hold}: not the same buys")
             counts: Counter = Counter(done.counts)
-            returns = [ra.valued(p, counts) for p in done.positions]
+            returns = [batch_return(p, quote, counts) for p in done.positions]
             mine: dict[int, list[float]] = {}
             for key, value in zip(keys, returns):
                 table.setdefault(key, {})[hold] = value
@@ -467,6 +487,7 @@ def batch_of(
                 "gone_before_buy": gone,
                 "delayed": sum(p.how == "delayed" for p in done.positions),
                 "valued_at_the_end": counts["valued_at_the_end"],
+                "no_cash": counts["no_cash"],
                 "independent": len(kept) // hold,
                 "every": bb.trade_block(returns),
                 "apart": bb.trade_block(
@@ -535,7 +556,7 @@ def against_1905(rows: Sequence[Sequence[Any]], path: Path) -> None:
 def definitions() -> dict[str, Any]:
     own = [
         reversal_5, low_vol, value_of, rules_day, rules_lists, listed_at, cell_of,
-        batch_of,
+        batch_return, batch_of,
     ]  # fmt: skip
     imported = [
         r5.vol_60, ra.interval, ra.intervals, ra.large, ra.small, ra.conclude,
@@ -898,7 +919,7 @@ def batch_tables(batches) -> dict[str, list[str]]:
                     [*head, batch["list_dates"], b["not_due"],
                      b["left_out_for_the_batch"], b["due"], b["limit_up"],
                      b["not_tradable"], b["gone_before_buy"], b["bought"],
-                     b["delayed"], b["valued_at_the_end"]]
+                     b["delayed"], b["valued_at_the_end"], b["no_cash"]]
                 )  # fmt: skip
     return {
         "同一批買進，持有 5／10／20 日（只描述）": hp.table(
@@ -911,10 +932,25 @@ def batch_tables(batches) -> dict[str, list[str]]:
         "同一批：排除幾筆": hp.table(
             ["段", "池", "對象", "K", "共同名單日", "自己還沒到期",
              "為了同一批而不用", "應買", "鎖漲停", "停牌或沒有日線", "已下市", "買進",
-             "延後賣", "段末以最後收盤計價"],
+             "延後賣", "段末以最後收盤計價", "子帳戶沒有現金"],
             left,
-        ),
+        )
+        + ["", *(no_cash_lines(batches) or ["- 沒有子帳戶沒有現金的買進。"])],
     }  # fmt: skip
+
+
+def no_cash_lines(batches) -> list[str]:
+    """Where a buy of the batch had no cash behind it (``NO_CASH``)."""
+
+    return [
+        f"- 子帳戶沒有現金：{hp.SEGMENTS[segment]}、{hp.POOLS[pool]}、{LABELS[name]}、"
+        f"K＝{hold} 有 {b['no_cash']} 筆。引擎裡這幾筆實際買不到（前一批全部賣不掉、"
+        f"現金還沒回來），照同樣的買價、賣價與成本算每筆報酬（[決定]({NO_CASH})）。"
+        for (segment, pool), batch in batches.items()
+        for name, found in batch["methods"].items()
+        for hold, b in found["holds"].items()
+        if b["no_cash"]
+    ]
 
 
 def write_report(out: Path, cells, batches, found, source) -> None:

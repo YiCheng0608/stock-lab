@@ -29,7 +29,7 @@ series, market_of = base.series, base.market_of
 bb, pr, mb, mg, ra = ablation.bb, ablation.pr, ablation.mb, ablation.mg, ablation.tool
 tool = base._tool("simple_baselines")
 
-DEFINITIONS_SHA256 = "6ff9b8e2147dff47e841ca77f7f4ca5a08cf47ba8fbbb39cce0d1f6a2cf66946"
+DEFINITIONS_SHA256 = "ee17d968f4af2af83ce9c02cf6cb1a0b4b52cdc5724048ec1c2a121f408a401b"
 T = 80
 DAY = base.DAY
 
@@ -207,6 +207,61 @@ def test_every_method_s_batch_is_1905_s_on_its_own_buys():
     assert less["mean"] == pytest.approx(statistics.fmean(gaps))
 
 
+def test_a_buy_without_cash_has_the_return_of_its_prices():
+    market, rng = base.walk()
+    end = len(market.panel.sessions) - 1
+    quote = bb.exit_quote(market, {})
+    picks = {s: rng.sample(range(1, 10), 5) for s in range(1, 51)}
+    checked = Counter()
+    for hold in tool.HOLDS:
+        for p in pr.simulate(picks, quote, 1, end, hold, 5).positions:
+            counts, plain = Counter(), Counter()
+            expected = ra.valued(p, plain)
+            assert tool.batch_return(p, quote, counts) == expected
+            p.cost, p.units = 0.0, 0.0
+            p.proceeds = None if p.sold is None else 0.0
+            assert tool.batch_return(p, quote, counts) == pytest.approx(expected)
+            assert counts["no_cash"] == 1
+            checked[p.how] += 1
+    assert checked["close"] and checked["delayed"]
+
+
+def test_an_account_locked_in_keeps_the_batch():
+    """Every name of the first buy locked limit-down past the next buy."""
+
+    n, last = 60, 59
+    down = {}
+    for k in range(5):  # sessions 20, 21: due (K = 20) and the day after
+        down[20 + k] = 100 * 0.9 ** (k + 1)
+    items = []
+    for name in range(1, 11):
+        closes = [100.0] * n
+        if name <= 5:
+            for s in range(20, n):
+                closes[s] = down.get(s, 80.0)
+        items.append(series(name, closes, opens=list(closes)))
+    market = market_of(items)
+    panel = market.panel
+    panel.index_close.update({d: 1000.0 for d in panel.sessions})
+    first = [bb.Pick(k, k, ()) for k in range(1, 6)]
+    later = [bb.Pick(k, k, ()) for k in range(6, 11)]
+    days = [
+        bb.Day(panel.sessions[s], first if s == 0 else later, [], {}, "")
+        for s in range(last)
+    ]
+    lists = {name: days for name in tool.TOPS}
+    got, rows = tool.batch_of(
+        market, lists, {}, last, "short_pool", bb.exit_quote(market, {})
+    )
+    holds = got["methods"]["reversal"]["holds"]
+    assert [holds[k]["no_cash"] for k in ("5", "10", "20")] == [0, 0, 5]
+    assert holds["5"]["bought"] == holds["20"]["bought"] == 5 * got["list_dates"]
+    flat = mb.cost_factor() - 1
+    day = panel.sessions[20].isoformat()
+    values = [r[5] for r in rows if r[0] == day and r[1] == "reversal"]
+    assert values == pytest.approx([flat] * 5)
+
+
 # --- the command on #1604's fixture --------------------------------------------------------
 
 
@@ -326,6 +381,10 @@ def test_the_report_of_every_cell(simple_args, tmp_path):
         "「60 日低波動」的結論只適用於這個前 5 名",
     ):
         assert note in text
+    assert "沒有子帳戶沒有現金的買進" in text
+    batch["methods"]["momentum"]["holds"]["20"]["no_cash"] = 5
+    (line,) = tool.no_cash_lines({("used", "short_pool"): batch})
+    assert "已用段、短線池、簡單動能、K＝20 有 5 筆" in line and "實際買不到" in line
     rows = json.loads((out / "verdict.json").read_text("utf-8"))["pairs"]
     assert [r["result"] for r in rows] == ["small", "carries"]
 
