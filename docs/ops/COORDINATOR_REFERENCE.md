@@ -201,7 +201,7 @@ patrol 寫心跳檔、讀自己的計數檔與換手標記，不讀排程日誌�
 
 [`close_notify.py`](../../tools/ops/close_notify.py)（#1918）讓每次結案只通知一次。對象是 [`workflow.json`](WORKFLOW_CONFIG.md#鍵) 的 `close_notify_to`，沒設就整個不動作。
 
-- **記下要送**：`close_task.sh` 最後一步對帶 `research-loop` label、已關閉的單，在 `<資料目錄>/logs/close-notify.jsonl` 記一筆待送。exit 0 與 exit 4（只有看板沒設成）都記，結案沒做完就不記。去重鍵是單號加關單時間，重開再關算新的一筆。`steps` 有 `close_notify_failed` 時結案照樣完成，照 stderr 印的 `add` 命令補記。
+- **記下要送**：`close_task.sh` 最後一步對帶 `research-loop` label、已關閉的單，在 `<資料目錄>/logs/close-notify.jsonl` 記一筆待送。exit 0 與 exit 4（只有看板沒設成）都記，結案沒做完就不記。去重鍵是單號加關單時間，重開再關算新的一筆，但要再跑 `close_task.sh` 或 `close_notify.py add <單號>` 才會記下。`steps` 有 `close_notify_failed` 時結案照樣完成，照 stderr 印的 `add` 命令補記。
 - **送出**：四欄缺一、空白、重複，或「結案單：」沒寫到那張單號，都不送。已送過的再跑只印 `messageId`。
 - **巡邏**：`patrol.sh` 在承諾後面列還沒送的，附命令；都送了就不印。紀錄在資料目錄，換手後新統籌看到同一批。
 

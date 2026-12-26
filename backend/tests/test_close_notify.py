@@ -40,7 +40,8 @@ SENT_BODY = CONTENT + "\n不用回覆；有問題請另外提問。\n"
 
 # <fake>/mode: ok (default); refuse: an error and no receipt; lost: the message is taken,
 # then no answer; pending, pending-once: the receipt stays pending (until the next send);
-# deaf: no answer and nothing taken. <fake>/show_mode: ok, fails, text, not-ok.
+# deaf: no answer and nothing taken. <fake>/show_mode: ok, fails, text, not-ok,
+# no-id (a receipt without the message), absent-once (absent, then as ok).
 # Receipts are one directory per request id, so two sends at once make one message.
 FAKE_ORCA = r"""#!%s
 import json, os, sys, time
@@ -65,11 +66,14 @@ if args[1] == "request-show":
         reply({"ok": False, "error": {"code": "runtime_unavailable"}}, 1)
     if mode == "text":
         print("not json"); sys.exit(0)
+    if mode == "absent-once":
+        (fake / "show_mode").write_text("ok")
+        reply({"ok": True, "result": {"requestId": uid, "state": "absent"}})
     receipt = fake / "receipts" / uid
     state = text(f"receipts/{uid}/state", "completed") if receipt.is_dir() else "absent"
     state = state.replace("pending-once", "pending")
     result = {"requestId": uid, "state": state, "interpretation": "..."}
-    if state == "completed":
+    if state == "completed" and mode != "no-id":
         result["receipt"] = {"message": {"id": text(f"receipts/{uid}/id")}}
     reply({"ok": mode != "not-ok", "result": result})
 assert args[1] == "send"
@@ -384,13 +388,44 @@ def test_another_coordinator_sending_again_makes_no_second_message(box: Box) -> 
     assert box.send(CLOSE_NOTIFY_TIMEOUT="1.5").returncode == 4
     box.set("terminal", "term_new")
     box.set("mode", "ok")
-    # The race left: the first look says absent, the send then finds the receipt.
-    receipts = box.fake / "receipts"
-    (uid,) = [p.name for p in receipts.iterdir()]
-    box.set("show_mode", "ok")
+    (uid,) = [p.name for p in (box.fake / "receipts").iterdir()]
+    # The first look says absent, so it is sent again; that send finds the receipt.
+    box.set("show_mode", "absent-once")
     result = box.run("send", 1916, at=300)
-    assert result.returncode == 0 and f"msg_{uid[:12]}" in result.stdout
-    assert len(box.messages()) == 1
+    assert result.returncode == 0, result.stderr
+    assert len(box.calls("send")) == 2 and len(box.messages()) == 1
+    assert len(box.calls("request-show")) == 3  # after the first send, before, after
+    assert box.types() == ["pending", "sending", "sending", "sending", "sent"]
+    assert box.records()[-1]["message_id"] == f"msg_{uid[:12]}"
+
+
+def test_a_receipt_without_the_message_id_is_said(box: Box) -> None:
+    box.owed()
+    box.set("mode", "lost")
+    box.set("show_mode", "no-id")
+    result = box.send(CLOSE_NOTIFY_TIMEOUT="1.5")
+    assert result.returncode == 0 and "讀不到 messageId" in result.stderr
+    assert box.records()[-1]["message_id"] is None and "None" not in result.stdout
+    assert "None" not in box.run("send", 1916).stdout
+
+
+def test_a_call_that_ended_as_it_was_killed_is_a_time_out(box: Box) -> None:
+    """macOS answers killpg of a process that just ended with PermissionError."""
+    code = (
+        "import os, close_notify as c\n"
+        "def refused(*_): raise PermissionError(1, 'x')\n"
+        "os.killpg = refused\n"
+        "print(c.call('sleep', ['30'], 1)[1])\n"
+    )
+    result = subprocess.run(
+        [sys.executable, "-X", "utf8", "-c", code],
+        cwd=box.ops,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        timeout=20,
+    )
+    assert result.stdout == "sleep 超過 1 秒沒有回應\n", result.stderr
 
 
 def test_a_receipt_past_thirty_days_is_never_sent_again(box: Box) -> None:
@@ -415,6 +450,12 @@ def test_without_orca_the_notice_stays_owed(box: Box) -> None:
     assert result.returncode == 1 and "找不到 orca" in result.stderr
     assert box.types() == ["pending", "sending", "failed"]
     assert "找不到 orca" in box.listed()
+    # Still missing: it stays failed, not unknown; back again, it goes out at once.
+    again = box.run("send", 1916, PATH=path)
+    assert again.returncode == 1 and "drop" not in again.stderr
+    assert box.types()[-1] == "failed"
+    box.tool("orca", FAKE_ORCA % sys.executable)
+    assert box.run("send", 1916).returncode == 0 and len(box.messages()) == 1
 
 
 def test_a_line_that_cannot_be_read_stops_the_sends(box: Box) -> None:

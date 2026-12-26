@@ -59,6 +59,7 @@ import workflow_config
 
 FILE = "close-notify.jsonl"
 FIELDS = ("結案單", "結果", "下一步", "卡住的事")
+NO_ID = "（沒有讀到 messageId）"
 LAST_LINE = "不用回覆；有問題請另外提問。"
 # A "sending" younger than this belongs to a run that may still be waiting for orca.
 BUSY = 120
@@ -192,13 +193,17 @@ def _age(stamp: str, now: int) -> int:
 # --- orca and gh ------------------------------------------------------------------------
 
 
+class NotStarted(Exception):
+    """The program never ran, so nothing can have come of the call; str() says why."""
+
+
 def call(name: str, args: list[str], timeout: float) -> tuple[object, str]:
-    """(stdout as JSON or None, why it is None or not a success). Its output goes to files
-    and a run past TIMEOUT is ended with its children: one that kept a pipe open would hold
-    this script."""
+    """(stdout as JSON or None, why it is None or not a success); NotStarted when NAME did
+    not run at all. Its output goes to files and a run past TIMEOUT is ended with its
+    children: one that kept a pipe open would hold this script."""
     exe = shutil.which(name)
     if exe is None:
-        return None, f"找不到 {name}"
+        raise NotStarted(f"找不到 {name}")
     timeout = float(os.environ.get("CLOSE_NOTIFY_TIMEOUT") or timeout)
     with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
         try:
@@ -210,13 +215,15 @@ def call(name: str, args: list[str], timeout: float) -> tuple[object, str]:
                 start_new_session=True,
             )
         except OSError as error:
-            return None, f"{name} 跑不起來（{error.strerror or error}）"
+            raise NotStarted(f"{name} 跑不起來（{error.strerror or error}）") from None
         try:
             code = process.wait(timeout)
         except subprocess.TimeoutExpired:
-            if hasattr(os, "killpg"):
+            try:
                 os.killpg(process.pid, signal.SIGKILL)
-            else:
+            except (AttributeError, ProcessLookupError, PermissionError):
+                # No process groups (Windows), or it ended just now: macOS then says
+                # PermissionError.
                 process.kill()
             process.wait()
             return None, f"{name} 超過 {timeout:g} 秒沒有回應"
@@ -279,7 +286,12 @@ def add(log: Log, issue: int) -> int:
     if not workflow_config.require()["close_notify_to"]:
         return 0
     args = ["issue", "view", str(issue), "--repo", workflow_config.repo()]
-    answer, why = call("gh", [*args, "--json", "state,labels,closedAt"], SEND_TIMEOUT)
+    try:
+        answer, why = call(
+            "gh", [*args, "--json", "state,labels,closedAt"], SEND_TIMEOUT
+        )
+    except NotStarted as error:
+        answer, why = None, str(error)
     labels = _get(answer, "labels")
     if why or not isinstance(labels, list):
         raise Refused(1, f"讀不到 #{issue} 的狀態與 label：{why or '回應格式不對'}")
@@ -360,12 +372,13 @@ def send(log: Log, issue: int, file: str | None) -> int:
     with log.locked():
         notice = pick(log.notices(), issue)
         if notice["state"] == "sent":
-            print(f"#{issue} 已送過，沒有再送：{notice.get('message_id')}")
+            print(f"#{issue} 已送過，沒有再送：{notice.get('message_id') or NO_ID}")
             return 0
         if notice["state"] == "dropped":
             print(f"#{issue} 已決定不送：{notice['reason']}")
             return 0
         _refuse_busy(notice, _now())
+        failed = notice["state"] == "failed"
         tried = "request_id" in notice
         if tried:
             if file:
@@ -381,7 +394,12 @@ def send(log: Log, issue: int, file: str | None) -> int:
             )
         claim(log, notice)
     if tried:
-        state, message, why = ask(notice["request_id"])
+        try:
+            state, message, why = ask(notice["request_id"])
+        except NotStarted as error:
+            # Nothing asked, nothing sent: what was known to have failed still has.
+            state = "absent" if failed else "unknown"
+            return settle(log, notice, state, None, str(error))
         if state in ("completed", "unknown"):
             return settle(log, notice, state, message, why)
         if state == "absent" and _expired(notice, _now()):
@@ -391,12 +409,16 @@ def send(log: Log, issue: int, file: str | None) -> int:
         # same request again settles it.
         with log.locked():
             claim(log, notice)
-    message, why = post(notice)
+    try:
+        message, why = post(notice)
+    except NotStarted as error:
+        return settle(log, notice, "absent", None, str(error))
     if message:
         return settle(log, notice, "completed", message, "")
-    if shutil.which("orca") is None:
-        return settle(log, notice, "absent", None, why)  # it was never called
-    state, message, unread = ask(notice["request_id"])
+    try:
+        state, message, unread = ask(notice["request_id"])
+    except NotStarted as error:
+        state, message, unread = "unknown", None, str(error)
     return settle(log, notice, state, message, f"{why}；{unread}" if unread else why)
 
 
@@ -415,7 +437,13 @@ def settle(log: Log, notice: dict, state: str, message: str | None, why: str) ->
     if state == "completed":
         with log.locked():
             log.write("sent", notice["key"], request_id=request_id, message_id=message)
-        print(f"#{issue} 已送到 {notice['to']}：{message}")
+        print(f"#{issue} 已送到 {notice['to']}：{message or NO_ID}")
+        if not message:
+            print(
+                f"Orca 說 request {request_id} 已完成，收據裡卻讀不到 messageId："
+                "Orca 的回應格式可能改了，照 COORDINATOR_REFERENCE「結案通知」重驗",
+                file=sys.stderr,
+            )
         return 0
     if state == "absent":
         with log.locked():
