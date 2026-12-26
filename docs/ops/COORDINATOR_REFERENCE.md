@@ -131,7 +131,7 @@ monitor 每輪最多 2 次 gh（open PR 的 CI 與 `mergeStateStatus`、repo 層
 
 統籌手冊[無人值守運作](../COORDINATOR.md#無人值守運作)「處理佇列」裡 `patrol.sh` 的讀法與輸出細節：
 
-[`patrol.sh`](../../tools/ops/patrol.sh) 印出 monitor 的心跳與它最後一輪看到的 open PR 與排程日誌最後一列、[未回覆的提問](../WORKFLOW.md#留言類型)、並行名額、未處理的事件與未兌現的承諾；達換手條件時最後一行另印、exit 10。它只在統籌被喚醒或開始一輪工作時跑一次，不是輪詢。先跑的 `wake_listener_start.sh` 在 wake listener 已在跑時什麼都不做。`--done <seq>` 標記到該 seq 為止的未處理事件，含下述不喚醒的事件。exit 12 時把列出的決定補進 #1 本文，一次性的決定在它的留言加 `本文：不同步`。
+[`patrol.sh`](../../tools/ops/patrol.sh) 印出 monitor 的心跳與它最後一輪看到的 open PR 與排程日誌最後一列、[未回覆的提問](../WORKFLOW.md#留言類型)、並行名額、未處理的事件、未兌現的承諾與還沒送的[結案通知](#結案通知)；達換手條件時最後一行另印、exit 10。它只在統籌被喚醒或開始一輪工作時跑一次，不是輪詢。先跑的 `wake_listener_start.sh` 在 wake listener 已在跑時什麼都不做。`--done <seq>` 標記到該 seq 為止的未處理事件，含下述不喚醒的事件。exit 12 時把列出的決定補進 #1 本文，一次性的決定在它的留言加 `本文：不同步`。
 
 patrol 寫心跳檔、讀自己的計數檔與換手標記，不讀排程日誌（日誌在 scheduler 容器的 volume 裡，印的是 monitor 記下的狀態列）。PR、CI 與新留言讀佇列，不呼叫 gh；只有未回覆的提問與並行名額要讀每個 open Issue 與 PR 的最新留言（Issue 是否已關、`決定：` 連到哪則，佇列的留言事件看不出來）與 PR 的 commit、看板待辦，用同一次 GraphQL 讀完、不逐一呼叫，gh 呼叫最多 `--max-gh` 次（預設 1，`--overview` 時是 2；0 或到上限時印「未查完」，其他輸出照常）。`--overview`（[`overview.py`](../../tools/ops/overview.py)，#804）在最後幾行之前另印現況頁，用同一次查詢的回應（每張單多讀標題、本文與 milestone），內容見檔頭。分三層（#1836；前兩層的分法見決定 [6914347432](https://github.com/YiCheng0608/stock-lab/issues/804#issuecomment-6914347432)）：只寫 `--overview` 印每張單一到兩行的索引，接手時讀這一層；`--overview --full` 印每張單較完整的索引；`--overview <單號>…` 印那幾張單的完整段落，對某張單動作前讀；有單的留言超過 100 則時才多一次呼叫，以別名一次補齊這些單最舊的 totalCount−100 則（最多 100 則，以留言網址去重），補到的只給現況頁用，提問與名額照主查詢判定；補不到（超過 200 則、到上限或 gh 失敗）時那張單印「未查完」與缺的範圍（決定 [6913246451](https://github.com/YiCheng0608/stock-lab/issues/804#issuecomment-6913246451)）。同一次查詢另外只對 #1 多讀本文，對照下面「決策落地」：表頭印「#1 漏同步：N 則」（GitHub 沒讀到時印「未查完」，不當成 0 則），#1 本文超過上限（[流程工具設定](WORKFLOW_CONFIG.md)的 `governance_body_limit`，預設 14 KB）時另印「#1 本文 N 位元組（K KB），超過上限 M」，這行只是提示；有漏同步的留言時，在最後一行前逐則列出時間、id、第一行，最後一行寫「#1 漏同步 N 則」並以 exit 12 結束（#807）。exit 碼的優先序是換手 10 → 名額空缺 11 → 漏同步 12，同時成立時用前面的碼，但各段照印；有本 session 的換手標記時只印出、exit 0。open Issue 或 PR 超過 100 個、單一 Issue 留言超過 100 則時也印「未查完」並寫出沒讀到的範圍。
 
@@ -183,12 +183,37 @@ patrol 寫心跳檔、讀自己的計數檔與換手標記，不讀排程日誌�
 1. 照[結案](../WORKFLOW.md#任務流程)做完，把 [#1314](https://github.com/YiCheng0608/stock-lab/issues/1314) 對應的列改成完成。
 2. 看這張單的「下一步」與缺口，跑 `python3.12 tools/research/topic_index.py next`。有題目就先 `check` 查重；合格、有名額、不在 daily 時段，就當下開單並派工。
 3. 沒有題目就照 [research-loop](../../.claude/skills/research-loop/SKILL.md) 留「沒有可開的項目」與重開條件，並跑 `patrol.sh --no-topic`。不為了接續而重開沒過的題目，也不放寬條件。
-4. 通知 Home Chat：`orca orchestration send --to bot:GPT-assistant --type handoff`，寫結案單、結果、下一步、卡住的事四項。`messageId` 記在那張單的留言。
-   - 一張單只送一次；送之前先看單上有沒有 `messageId`。重開再關的算新的一次。
-   - 送失敗不擋第 2 步，記一則承諾，下一輪補送。
+4. 通知 Home Chat：把下面四欄寫成一個 UTF-8 檔，跑 `python3.12 tools/ops/close_notify.py send <單號> --file <檔>`。細節見[結案通知](#結案通知)。
+
+   ```text
+   結案單：#<單號> <題目>
+   結果：<一兩句>
+   下一步：<接著開哪一題，或沒有題目的原因>
+   卡住的事：無
+   ```
+
+   - 送失敗不擋第 2 步：`patrol.sh` 會一直列著，附補送的命令。
    - 對方只是回覆收到就不用處理，也不再回；另外提問才處理。
 
-沒有新增排程。去重與補送寫成程式是 [#1918](https://github.com/YiCheng0608/stock-lab/issues/1918)，上線前照第 4 步手動做。
+沒有新增排程。
+
+### 結案通知
+
+[`close_notify.py`](../../tools/ops/close_notify.py)（#1918）讓每次結案只通知一次。對象是 [`workflow.json`](WORKFLOW_CONFIG.md#鍵) 的 `close_notify_to`，沒設就整個不動作。
+
+- **記下要送**：`close_task.sh` 最後一步對帶 `research-loop` label、已關閉的單，在 `<資料目錄>/logs/close-notify.jsonl` 記一筆待送。exit 0 與 exit 4（只有看板沒設成）都記，結案沒做完就不記。去重鍵是單號加關單時間，重開再關算新的一筆。`steps` 有 `close_notify_failed` 時結案照樣完成，照 stderr 印的 `add` 命令補記。
+- **送出**：四欄缺一、空白、重複，或「結案單：」沒寫到那張單號，都不送。已送過的再跑只印 `messageId`。
+- **巡邏**：`patrol.sh` 在承諾後面列還沒送的，附命令；都送了就不印。紀錄在資料目錄，換手後新統籌看到同一批。
+
+| `patrol.sh` 寫的 | 意思 | 怎麼做 |
+| --- | --- | --- |
+| 待送 | 還沒送過 | 寫四欄，照命令送 |
+| 沒有送到 | 確定沒送到 | 照命令補送，不用再給檔，內容沿用紀錄檔的 |
+| 結果不明 | 送了但沒有得到答案 | 2 分鐘後照命令再跑，腳本先查有沒有送到。一直不明就先問對方有沒有收到，再跑 `drop <單號> --reason <理由>` |
+| 查不出有沒有送到 | 第一次送已超過 30 天，Orca 不留收據了 | 先問對方，再 `drop` |
+| 第 N 列讀不懂 | 紀錄檔壞了一列，全部先不送：那一列可能記著用過的 ID | 修好那一列 |
+
+不會重複送的原因：腳本自己先產生一個 UUID 寫進紀錄檔，同一筆不管送幾次都帶 `--retry-request <同一個 UUID>` 與同樣的內容，Orca 只收一則。自己先產生 UUID 不在 Orca 的說明範圍內，是 Orca 1.4.322 實測的結果（[8092545172](https://github.com/YiCheng0608/stock-lab/issues/1918#issuecomment-8092545172)）；Orca 改版後要重驗時，照[那則提問的步驟](https://github.com/YiCheng0608/stock-lab/issues/1918#issuecomment-8092430675)再跑一次。
 
 ## daily 時段的放行
 
