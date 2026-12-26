@@ -161,7 +161,7 @@
 
 | 順位 | 項目 | 已有的 | 只補 | 開始條件 |
 | --- | --- | --- | --- | --- |
-| 一 | 短線池前 5 名對同池的差集中在幾檔（[#1926](https://github.com/YiCheng0608/stock-lab/issues/1926)） | 現行名次的拆解（[#1905](https://github.com/YiCheng0608/stock-lab/issues/1905)）、同一批的每筆報酬（[#1917](https://github.com/YiCheng0608/stock-lab/issues/1917)） | 逐股加總主動貢獻，集中度對照兩種隨機抽法；只決定之後的同池比較要不要附逐股敏感度表，不判策略 | 進行中 |
+| 一 | 短線池前 5 名對同池的差集中在幾檔（[#1926](https://github.com/YiCheng0608/stock-lab/issues/1926)） | 現行名次的拆解（[#1905](https://github.com/YiCheng0608/stock-lab/issues/1905)）、同一批的每筆報酬（[#1917](https://github.com/YiCheng0608/stock-lab/issues/1917)） | 已完成：沿用現表，之後的同池比較不附逐股敏感度表；持有 5 日的集中度高於每日隨機、沒有高於連續持有的隨機，分不出是連續選同一檔還是真的集中，不判策略（[結果](spec/backtest_data.md#貢獻集中度的結論)） | 已完成 |
 
 五批都守的規則：
 
