@@ -29,7 +29,7 @@ series, market_of = base.series, base.market_of
 bb, pr, mb, mg, ra = ablation.bb, ablation.pr, ablation.mb, ablation.mg, ablation.tool
 tool = base._tool("simple_baselines")
 
-DEFINITIONS_SHA256 = "8d4af706922942914aad4eaf013fb4645e4a45fb73f95eff22929adee61c91c2"
+DEFINITIONS_SHA256 = "6ff9b8e2147dff47e841ca77f7f4ca5a08cf47ba8fbbb39cce0d1f6a2cf66946"
 T = 80
 DAY = base.DAY
 
@@ -139,6 +139,8 @@ def test_the_inventory_counts_shared_names():
     assert found["reversal"]["with"]["pool"]["mean_names"] == 1.0
     assert found["low_vol"]["stays_next_day"] == 2.0
     assert found["reversal"]["distinct_names"] == 5
+    assert found["reversal"]["ten_names_share"] == 1.0
+    assert tool.ten_names_share([{k, 99} for k in range(12)]) == 21 / 24
 
 
 # --- the same money, trades and costs ----------------------------------------------------
@@ -316,10 +318,33 @@ def test_the_report_of_every_cell(simple_args, tmp_path):
         out, cells, batches, {s: found for s in tool.SEGMENTS}, one["source"]
     )
     text = (out / "summary.md").read_text("utf-8")
-    for note in (tool.LABEL, *tool.NOTES, "同一批：排除幾筆", "排得滿幾天"):
+    for note in (
+        tool.LABEL,
+        *tool.NOTES,
+        "同一批：排除幾筆",
+        "排得滿幾天",
+        "「60 日低波動」的結論只適用於這個前 5 名",
+    ):
         assert note in text
     rows = json.loads((out / "verdict.json").read_text("utf-8"))["pairs"]
     assert [r["result"] for r in rows] == ["small", "carries"]
+
+
+def test_a_direction_told_apart_is_said_beside_the_category():
+    def both(low, high, wide_low=None):
+        one = {"joint_low": low, "joint_high": high}
+        return {"main": one, "wide": {**one, "joint_low": wide_low or low}}
+
+    assert tool.direction(both(0.1, 0.2)) and tool.direction(both(-0.2, -0.1))
+    assert not tool.direction(both(0.1, 0.2, wide_low=-0.1))
+    said = {
+        (result, way): tool.result_text({"result": result, "direction": way})
+        for result in ("unclear", "small", "carries")
+        for way in (True, False)
+    }
+    assert said["unclear", True] == "分不出來（方向分得出，不能說夠大）"
+    assert said["unclear", False] == "分不出來"
+    assert said["small", True] == said["small", False] == tool.RESULTS["small"]
 
 
 def test_only_the_main_cell_is_concluded_with_three_comparisons():

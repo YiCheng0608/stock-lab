@@ -3,7 +3,8 @@ pool and TAIEX (#1917, #1314 item 142).
 
 只列不判: a description of two segments already seen, never a test.  Both
 rules are 只拿來對照: their mechanisms were registered before and did not pass
-(V2, V1).  Nothing is registered and there is no option for the validation or
+(V2, V1).  The definitions were fixed before any return of the two was
+computed (``PROPOSAL``, ``DECISION``).  Nothing is registered and there is no option for the validation or
 reserve segments.
 
 - ``reversal``: the return of the last 5 sessions, low first;
@@ -58,6 +59,9 @@ import round5_research as r5  # noqa: E402
 VERSION = 1
 DESIGN = "1917"
 TOOL = "simple_baselines"
+_ISSUE = "https://github.com/YiCheng0608/stock-lab/issues/1917#issuecomment-"
+PROPOSAL = _ISSUE + "8092534586"
+DECISION = _ISSUE + "8092613208"
 LABEL = mb.LABEL
 HOLDS, SEGMENTS, MAIN, TOP = mb.HOLDS, mb.SEGMENTS, mb.MAIN, mb.TOP
 REVERSAL = 5  # sessions
@@ -195,6 +199,13 @@ def shared(mine: Sequence[set[int]], other: Sequence[set[int]]) -> dict[str, Any
     }
 
 
+def ten_names_share(tops: Sequence[set[int]]) -> float:
+    """The places the ten names listed most often take, of all the places."""
+
+    counts = Counter(name for top in tops for name in top)
+    return sum(n for _, n in counts.most_common(10)) / sum(counts.values())
+
+
 def inventory(
     lists: Mapping[str, Sequence[bb.Day]], coverage: Mapping[str, Any]
 ) -> dict[str, Any]:
@@ -211,6 +222,7 @@ def inventory(
             rule: {
                 "coverage": coverage[rule][pool],
                 "distinct_names": len(set().union(*tops[rule])),
+                "ten_names_share": ten_names_share(tops[rule]),
                 "stays_next_day": shared(tops[rule][1:], tops[rule][:-1])["mean_names"],
                 "with": {
                     **{o: shared(tops[rule], tops[o]) for o in tops if o != rule},
@@ -249,7 +261,8 @@ def inventory_markdown(found: Mapping[str, Mapping[str, Any]]) -> str:
                      *(f"{NAMES[o]} {block['with'][o]['mean_names']:.2f} 檔"
                        f"（{ec._pct(block['with'][o]['none_share'], 1)}）"
                        for o in others),
-                     f"{block['stays_next_day']:.2f}", block["distinct_names"]]
+                     f"{block['stays_next_day']:.2f}", block["distinct_names"],
+                     ec._pct(block["ten_names_share"], 1)]
                 )  # fmt: skip
     lines = [
         "# 簡單規則基準：不看報酬的盤點（#1917）",
@@ -269,7 +282,7 @@ def inventory_markdown(found: Mapping[str, Mapping[str, Any]]) -> str:
         "",
         *hp.table(
             ["段", "池", "規則", "對象 1", "對象 2", "對象 3", "對象 4",
-             "隔天還在的檔數", "全段出現過幾檔"],
+             "隔天還在的檔數", "全段出現過幾檔", "最常出現的 10 檔占名額"],
             overlaps,
         ),
         "",
@@ -531,6 +544,8 @@ def definitions() -> dict[str, Any]:
     return {
         "version": VERSION,
         "design": DESIGN,
+        "proposal": PROPOSAL,
+        "decision": DECISION,
         "label": LABEL,
         "rules": list(RULES),
         "reversal": REVERSAL,
@@ -707,9 +722,43 @@ RESULTS = {
 NOTES = (
     "兩條規則只拿來對照：同機制的 V2（反轉）、V1（低波動）登記過、探索段沒有通過。",
     "「規則 − 同池」不是規則的選股能力：規則是從流動母體選的，不是從池裡選的。",
-    "「分不出來」是樣本不夠，不等於兩者一樣好。",
+    "「分不出來」不等於兩者一樣好；校正後區間不含 0、但不符合「夠大」的條件時，"
+    "另外寫「方向分得出，不能說夠大」。",
+    "「現行名單 − 簡單動能」只描述，結論照 #1896，不因這裡的校正改。",
     "只有短線池 K＝5 的「現行名單 − 規則」下結論；其他區間沒有校正，只描述。",
 )
+
+
+def direction(both: Mapping[str, Any]) -> bool:
+    """The family's interval leaves 0 out with both block lengths (``DECISION``
+    第 1 點): said beside 「分不出來」, which stays the category."""
+
+    return all(
+        "joint_low" in one and (one["joint_low"] > 0 or one["joint_high"] < 0)
+        for one in both.values()
+    )
+
+
+def result_text(row: Mapping[str, Any]) -> str:
+    text = RESULTS[row["result"]]
+    if row["result"] == "unclear" and row["direction"]:
+        text += "（方向分得出，不能說夠大）"
+    return text
+
+
+def scope_line(found, rule: str) -> str:
+    """How few names a rule's result stands on (``DECISION`` 第 2 點)."""
+
+    pool, _ = CONCLUDED_CELL
+    parts = "、".join(
+        f"{hp.SEGMENTS[s]}只出現過 {found[s][pool][rule]['distinct_names']} 檔、"
+        f"最常出現的 10 檔占 {ec._pct(found[s][pool][rule]['ten_names_share'], 0)} 的名額"
+        for s in SEGMENTS
+    )
+    return (
+        f"「{NAMES[rule]}」的結論只適用於這個前 5 名，不能推到其他用同一種規則選出的"
+        f"股票：{hp.POOLS[pool]}{parts}。"
+    )
 
 
 def verdicts(cells: Mapping[tuple[str, str, int], Mapping[str, Any]]):
@@ -724,6 +773,7 @@ def verdicts(cells: Mapping[tuple[str, str, int], Mapping[str, Any]]):
                 "hold": hold,
                 "pair": [a, b],
                 "result": ra.conclude(one, other, mg.MEANINGFUL / hold),
+                "direction": direction(one),
                 "explore": one,
                 "used": other,
             }
@@ -737,7 +787,7 @@ def _pair(a: str, b: str) -> str:
 
 def verdict_table(found) -> list[str]:
     rows = [
-        [_pair(*v["pair"]), RESULTS[v["result"]],
+        [_pair(*v["pair"]), result_text(v),
          *(text for s in SEGMENTS for text in (
              ra._daily(v[s]["main"]["mean"]),
              ra._range(v[s]["main"], "joint_"), ra._range(v[s]["wide"], "joint_"))),
@@ -872,7 +922,11 @@ def write_report(out: Path, cells, batches, found, source) -> None:
     concluded = verdicts(cells)
     ec.write_json(out / "verdict.json", {"source": source, "pairs": concluded})
     sections = {
-        "結論（條件事先寫死）": verdict_table(concluded),
+        "結論（條件事先寫死）": [
+            *verdict_table(concluded),
+            "",
+            *(f"- {scope_line(found, rule)}" for rule in RULES),
+        ],
         "並列（整段）": method_table(ordered),
         "每日配對差，成本後（百分點，沒有校正）": pair_table(ordered, "net"),
         "每日配對差，成本前（百分點，沒有校正）": pair_table(ordered, "gross"),
@@ -884,6 +938,7 @@ def write_report(out: Path, cells, batches, found, source) -> None:
         "",
         f"**{LABEL}。**",
         "",
+        f"- 定義：[草案]({PROPOSAL})、[決定]({DECISION})",
         f"- `tool_commit` `{source['tool_commit']}`；`definitions_sha256` "
         f"`{source['definitions_sha256']}`",
         f"- 研究 DB：最新交易日 {source['latest']}，alembic `{source['alembic']}`；"
