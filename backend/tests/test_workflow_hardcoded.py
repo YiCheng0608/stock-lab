@@ -60,6 +60,8 @@ SCANNED = (
             "slots.py",
             "overview.py",
             "commitments.py",
+            # #1918: the notice of a closed research Issue
+            "close_notify.py",
             "session_cost.py",
             "memory_check.py",
             "take_over.sh",

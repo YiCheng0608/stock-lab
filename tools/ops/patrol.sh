@@ -19,7 +19,9 @@
 #
 # Then the commitments to handle now (commit.sh, #534): past due (marked), due within 24
 # hours, or with every --after holding, which the questions' answer tells; the others are
-# one line with their number, `commit.sh list` prints them all (#1759). When this
+# one line with their number, `commit.sh list` prints them all (#1759). After them the
+# notices of closed research Issues not sent yet, each with its command (close_notify.py,
+# #1918; nothing when there is none, no gh call, no exit code of its own). When this
 # session reached the handoff condition (2 compactions, or the context of its last model
 # call above STOCK_CONTEXT_LIMIT, #710), the last line says so again and the exit code is
 # 10, so neither a grep of the event lines nor `| tail -1` misses it (#534: the header
@@ -490,10 +492,13 @@ fi
 # Read at the same time as the queue's events.
 exec 3< <(eq pending "$logs") \
   4< <(printf '%s' "$out" | "$python" -X utf8 "$script_dir/commitments.py" patrol "$logs" "$now" \
-    || echo "未兌現的承諾：讀不了承諾檔（$logs/commitments.jsonl）")
+    || echo "未兌現的承諾：讀不了承諾檔（$logs/commitments.jsonl）") \
+  5< <("$python" -X utf8 "$script_dir/close_notify.py" patrol "$now" --logs "$logs" \
+    || echo "待送的結案通知：讀不到（$logs/close-notify.jsonl）")
 emit events "$(cat <&3)"
 emit commitments "$(cat <&4)"
-exec 3<&- 4<&-
+emit notify "$(cat <&5)"
+exec 3<&- 4<&- 5<&-
 print_parts
 # The overview page (#804), before the last lines so `| tail -1` still sees them.
 if [ "$overview" = 1 ]; then
