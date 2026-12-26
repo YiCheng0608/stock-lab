@@ -70,7 +70,11 @@
 # --pr <n>), and the board stays as it was. Last, the Claude Code memory directory
 # (memory_check.py, read only, #705; $STOCK_MEMORY_DIR or the one Claude Code keeps for
 # this repo): a failure, or no directory, is exit 3 the same way, the memory and check
-# named in "error"; the coordinator fixes the memory, then reruns.
+# named in "error"; the coordinator fixes the memory, then reruns. After the board, whether
+# it was set or not (exit 0 or 4) and not in a dry run, a closed Issue with the research
+# label gets a line in <data>/logs/close-notify.jsonl: the notice owed (#1918, close_notify.py
+# add: one gh call, none without workflow.json close_notify_to; its step close_notify_*).
+# Nothing is sent here, and a failure is only the step close_notify_failed:<why>.
 #
 # Usage: close_task.sh <issue> [--extra-dir <path>]... [options]
 #   --slug S          the task is task/<issue>-S or worktree task-<issue>-S (needed when
@@ -677,11 +681,26 @@ else
   report 3 "記憶檢查失敗：${memory_failures:-$memory_out}；改好記憶後續跑 bash tools/ops/close_task.sh $issue${slug:+ --slug $slug} --pr $pr${waiver:+ --no-evidence-needed $(printf '%q' "$waiver")}"
 fi
 
+# The notice a closed research Issue owes (#1918): recorded last, when every step a failure
+# of which means a rerun (exit 1, 3, 5) is behind. Never fails the close.
+close_notify() {
+  local out
+  [ "$set_board" = 1 ] || return 0
+  if out="$("$python" -X utf8 "$script_dir/close_notify.py" add "$issue" --logs "$logs_native" 2>&1)"; then
+    [ -z "$out" ] || steps+=("$out")
+    return 0
+  fi
+  out="$(printf '%s\n' "$out" | tail -n 1)"
+  steps+=("close_notify_failed:$out")
+  echo "結案通知沒有記下（結案不受影響）：$out；補記：python3.12 tools/ops/close_notify.py add $issue" >&2
+}
+
 if [ "$set_board" = 1 ]; then
-  board="$(board_set "$issue" 完成)" || { board=failed; report 4 "看板未設成完成，請手動設定"; }
+  board="$(board_set "$issue" 完成)" || { board=failed; close_notify; report 4 "看板未設成完成，請手動設定"; }
 else
   board=skipped
 fi
+close_notify
 report 0
 exit 1 # not reached: report exits
 }

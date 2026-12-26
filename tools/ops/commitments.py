@@ -179,18 +179,18 @@ def strings(record: dict, key: str) -> list[str]:
     return [v for v in value if isinstance(v, str)] if isinstance(value, list) else []
 
 
-LOCK = ".commitments.lock"
 LOCK_WAIT = 5.0
 # A lock left by a writer that died: no add or done holds it for long.
 LOCK_STALE = 60.0
 
 
 @contextmanager
-def locked(logs: str):
+def locked(logs: str, name: str = FILE):
     """Hold LOGS/.commitments.lock (a directory: mkdir is atomic on every file system)
     while reading the next id and appending, so two adds never take the same id. Raises
-    TimeoutError when another writer holds it past LOCK_WAIT."""
-    path = os.path.join(logs, LOCK)
+    TimeoutError when another writer holds it past LOCK_WAIT. NAME is another file of LOGS
+    kept the same way, with a lock of its own (close_notify.py, #1918)."""
+    path = os.path.join(logs, f".{os.path.splitext(name)[0]}.lock")
     deadline = time.monotonic() + LOCK_WAIT
     while True:
         try:
@@ -212,11 +212,11 @@ def locked(logs: str):
         os.rmdir(path)
 
 
-def append(logs: str, record: dict) -> None:
+def append(logs: str, record: dict, name: str = FILE) -> None:
     """One write with O_APPEND; a partial last line left by a crash starts a new line. A
     write that fails or stops half way (a full disk) is taken back before OSError is
     raised, so the file is as it was (#1759); the caller holds the lock."""
-    path = os.path.join(logs, FILE)
+    path = os.path.join(logs, name)
     line = json.dumps(record, ensure_ascii=False).encode("utf-8") + b"\n"
     try:
         with open(path, "rb") as handle:
