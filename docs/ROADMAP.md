@@ -153,9 +153,9 @@
 
 | 順位 | 項目 | 已有的 | 只補 | 開始條件 |
 | --- | --- | --- | --- | --- |
-| 一 | 從零另定的短線選股模型，第一步只到能不能登記（[#1916](https://github.com/YiCheng0608/stock-lab/issues/1916)） | 模型組合 AV1、AV2（[#1296](https://github.com/YiCheng0608/stock-lab/issues/1296)、[#1310](https://github.com/YiCheng0608/stock-lab/issues/1310)）、模型文獻（[#1906](https://github.com/YiCheng0608/stock-lab/issues/1906)） | 和 AV1、AV2 差在機制的定義最多 1 個；5 日換股的成本與兩段都過的機率。不訓練、不讀報酬，機率不到 20% 就不登記 | 進行中 |
-| 一 | 簡單規則基準（[#1917](https://github.com/YiCheng0608/stock-lab/issues/1917)） | 簡單動能四方比較（[#1875](https://github.com/YiCheng0608/stock-lab/issues/1875)）、動能差距（[#1896](https://github.com/YiCheng0608/stock-lab/issues/1896)） | 最多再加 2 條事先寫死的固定規則，和現行名單、同池等權、加權指數同條件並列；5 日為主，10、20 日對照 | 進行中 |
-| 二 | 市場條件決定整份名單空手，只算量不量得出來（[#1314](https://github.com/YiCheng0608/stock-lab/issues/1314) 第 143 項） | 指數條件沒有登記（[#1821](https://github.com/YiCheng0608/stock-lab/issues/1821)），用第 2 版判定重算仍然不夠（[#1852](https://github.com/YiCheng0608/stock-lab/issues/1852)） | 對照同樣覆蓋率的隨機空手，不讀報酬。兩段都過的機率 ≥ 20% 才由統籌另留決定談重開；放行後才比較每天都選、隨機空手與事前市場條件，列覆蓋、錯失、風險與扣成本績效 | [#1916](https://github.com/YiCheng0608/stock-lab/issues/1916)、[#1917](https://github.com/YiCheng0608/stock-lab/issues/1917) 有一張結案 |
+| 一 | 從零另定的短線選股模型，第一步只到能不能登記（[#1916](https://github.com/YiCheng0608/stock-lab/issues/1916)） | 模型組合 AV1、AV2（[#1296](https://github.com/YiCheng0608/stock-lab/issues/1296)、[#1310](https://github.com/YiCheng0608/stock-lab/issues/1310)）、模型文獻（[#1906](https://github.com/YiCheng0608/stock-lab/issues/1906)） | 已完成：0 個候選、不登記；沒看到只做多、持有約 5 日、扣成本後的效果量，兩段都過的機率無法估計，不代表短線模型沒有用（[結果](spec/evidence.md#第六十九輪沒有登記)） | 已完成 |
+| 一 | 簡單規則基準（[#1917](https://github.com/YiCheng0608/stock-lab/issues/1917)） | 簡單動能四方比較（[#1875](https://github.com/YiCheng0608/stock-lab/issues/1875)）、動能差距（[#1896](https://github.com/YiCheng0608/stock-lab/issues/1896)） | 已完成：加 5 日反轉與 60 日低波動；短線池持有 5 日，現行前 5 名和這兩條的差扣成本後都分不出來，方向也分不出，也不能說一樣好（[結果](spec/backtest_data.md#簡單規則基準的結論)） | 已完成 |
+| 二 | 市場條件決定整份名單空手，只算量不量得出來（[#1921](https://github.com/YiCheng0608/stock-lab/issues/1921)） | 指數條件沒有登記（[#1821](https://github.com/YiCheng0608/stock-lab/issues/1821)），用第 2 版判定重算仍然不夠（[#1852](https://github.com/YiCheng0608/stock-lab/issues/1852)） | 已完成：持有 5 日、真實 IR 1.0 時，台指期、費半、加權指數三個條件都量不出來，兩段都過的機率 0.11～0.13%，低於事先寫死的 20%；不登記，不代表空手沒有用（[結果](spec/evidence.md#整份名單空手量不量得出來)） | 已完成 |
 
 四批都守的規則：
 
