@@ -157,7 +157,13 @@
 | 一 | 簡單規則基準（[#1917](https://github.com/YiCheng0608/stock-lab/issues/1917)） | 簡單動能四方比較（[#1875](https://github.com/YiCheng0608/stock-lab/issues/1875)）、動能差距（[#1896](https://github.com/YiCheng0608/stock-lab/issues/1896)） | 已完成：加 5 日反轉與 60 日低波動；短線池持有 5 日，現行前 5 名和這兩條的差扣成本後都分不出來，方向也分不出，也不能說一樣好（[結果](spec/backtest_data.md#簡單規則基準的結論)） | 已完成 |
 | 二 | 市場條件決定整份名單空手，只算量不量得出來（[#1921](https://github.com/YiCheng0608/stock-lab/issues/1921)） | 指數條件沒有登記（[#1821](https://github.com/YiCheng0608/stock-lab/issues/1821)），用第 2 版判定重算仍然不夠（[#1852](https://github.com/YiCheng0608/stock-lab/issues/1852)） | 已完成：持有 5 日、真實 IR 1.0 時，台指期、費半、加權指數三個條件都量不出來，兩段都過的機率 0.11～0.13%，低於事先寫死的 20%；不登記，不代表空手沒有用（[結果](spec/evidence.md#整份名單空手量不量得出來)） | 已完成 |
 
-四批都守的規則：
+這三項也有結論之後，再收一項（#1 [決定 8100723158](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-8100723158)，2026-12-27）。照[研究規則](spec/evidence.md#研究規則)第 9 條「探索性回測」做，做完就停，不自動接下一題：
+
+| 順位 | 項目 | 已有的 | 只補 | 開始條件 |
+| --- | --- | --- | --- | --- |
+| 一 | 短線池前 5 名對同池的差集中在幾檔（[#1926](https://github.com/YiCheng0608/stock-lab/issues/1926)） | 現行名次的拆解（[#1905](https://github.com/YiCheng0608/stock-lab/issues/1905)）、同一批的每筆報酬（[#1917](https://github.com/YiCheng0608/stock-lab/issues/1917)） | 逐股加總主動貢獻，集中度對照兩種隨機抽法；只決定之後的同池比較要不要附逐股敏感度表，不判策略 | 進行中 |
+
+五批都守的規則：
 
 - **用現有歷史資料驗收，不等新行情**：60／120 日窗、持有 5／10／20 日，用當時已知的資料重播，控制窗的重疊與偷看未來；資料有缺口先回補歷史，補不到才列為限制。
 - **比較對象**：同資金、同成交條件、同成本與滑價下，比現行名單、簡單動能、同池等權與加權指數。
