@@ -60,7 +60,9 @@ import simple_baselines as sb  # noqa: E402
 VERSION = 1
 DESIGN = "1926"
 TOOL = "pool_gap_concentration"
-PROPOSAL = DECISION = "（送審中）"
+_ISSUE = "https://github.com/YiCheng0608/stock-lab/issues/1926#issuecomment-"
+PROPOSAL = _ISSUE + "8100932893"
+DECISION = _ISSUE + "8100966525"
 LABEL = "只列不判，探索段看過，不能當成樣本外證據"
 HOLDS, TOP = mb.HOLDS, mb.TOP
 SEGMENT, POOL, MAIN = "explore", "short_pool", 5
@@ -690,7 +692,8 @@ NAMES = {
 }
 ANSWERS = {
     "above_both": "同時高於甲、乙的第 95 百分位：之後和同池比較時要附逐股敏感度表",
-    "above_daily": "只高於甲的第 95 百分位：連續選同一檔就可能有這麼集中，沿用現表",
+    "above_daily": "高於每日隨機，沒有高於連續持有的隨機；兩種對照的重複比例一個太少、"
+    "一個太多，分不出是連續選同一檔還是真的集中，沿用現表",
     "above_spell": "只高於乙的第 95 百分位：沒有同時高於兩種，沿用現表",
     "above_neither": "甲、乙的第 95 百分位都沒有超過：沿用現表",
     "not_enough": "資料不足，不採用，記缺口",
@@ -700,6 +703,9 @@ NOTES = (
     "把某幾檔的貢獻扣掉不是績效。",
     "每一邊的權重只分給買得到的股票，所以現金項是 0；沒買到的只計筆數。",
     "隨機名單只當尺，不是策略；高於第 95 百分位不是顯著性檢定。",
+    "甲的重複比例比現行低、乙比現行高，現行在中間（見盤點）。",
+    "現行名次用到 5 日報酬絕對值，會選到波動比較大的股票，逐股貢獻的絕對值本來就"
+    "比較大：同時高於兩種也只能說比隨機名單集中，不能說原因是選股好壞。",
     "10、20 日與 60／120 個名單日的窗只列，不拿來做決定。",
 )
 
@@ -835,7 +841,7 @@ def markdown(result: Mapping[str, Any]) -> str:
         "",
         f"**{LABEL}。**",
         "",
-        f"- 定義：{PROPOSAL}、{DECISION}",
+        f"- 定義：[草案]({PROPOSAL})、[決定]({DECISION})",
         f"- `tool_commit` `{source['tool_commit']}`；`definitions_sha256` "
         f"`{source['definitions_sha256']}`",
         f"- 研究 DB：最新交易日 {source['latest']}，alembic `{source['alembic']}`；"
