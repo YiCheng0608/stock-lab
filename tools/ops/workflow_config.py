@@ -219,8 +219,8 @@ DOCKER = {
 # without it cannot be read, so a lost line never turns the hook's docker rules off (null
 # does). ci_rules (#1514) is required the same way: only tools/ci/checks.py reads it, and a
 # lost line stops every CI mode instead of turning the project's rules off. The shell
-# output leaves these four out, close_notify_to (#1918, null when left out), and disk_guard (#1760) and process_health (#1762), which only
-# Python reads.
+# output leaves these four out, and close_notify_to (#1918; null when left out), disk_guard
+# (#1760) and process_health (#1762), which only Python reads.
 OPTIONAL = {"event_sources": [], "outbound_checks": [], "close_notify_to": None}
 NOT_IN_SHELL = (*OPTIONAL, "guard_rules", "ci_rules", "disk_guard", "process_health")
 # Environment variables that win over a key (the same in workflow_config.sh and .cjs).
