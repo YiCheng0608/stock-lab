@@ -149,7 +149,15 @@
 
 - **先不做：每天從實際推薦、漏選與排錯產生假說**。同一版 AI 名單滿 60 個已到期的名單日再開「AI 名單的判錯清單」，每月一次；從它來的假說只能用之後的紀錄或還沒用過的歷史驗證。
 
-三批都守的規則：
+這三項也有結論之後，再收三項（#1 [決定 8092256133](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-8092256133)，2026-12-26）。同時最多兩張，先結案的那張一結案就接第三項：
+
+| 順位 | 項目 | 已有的 | 只補 | 開始條件 |
+| --- | --- | --- | --- | --- |
+| 一 | 從零另定的短線選股模型，第一步只到能不能登記（[#1916](https://github.com/YiCheng0608/stock-lab/issues/1916)） | 模型組合 AV1、AV2（[#1296](https://github.com/YiCheng0608/stock-lab/issues/1296)、[#1310](https://github.com/YiCheng0608/stock-lab/issues/1310)）、模型文獻（[#1906](https://github.com/YiCheng0608/stock-lab/issues/1906)） | 和 AV1、AV2 差在機制的定義最多 1 個；5 日換股的成本與兩段都過的機率。不訓練、不讀報酬，機率不到 20% 就不登記 | 進行中 |
+| 一 | 簡單規則基準（[#1917](https://github.com/YiCheng0608/stock-lab/issues/1917)） | 簡單動能四方比較（[#1875](https://github.com/YiCheng0608/stock-lab/issues/1875)）、動能差距（[#1896](https://github.com/YiCheng0608/stock-lab/issues/1896)） | 最多再加 2 條事先寫死的固定規則，和現行名單、同池等權、加權指數同條件並列；5 日為主，10、20 日對照 | 進行中 |
+| 二 | 市場條件決定整份名單空手，只算量不量得出來（[#1314](https://github.com/YiCheng0608/stock-lab/issues/1314) 第 143 項） | 指數條件沒有登記（[#1821](https://github.com/YiCheng0608/stock-lab/issues/1821)），用第 2 版判定重算仍然不夠（[#1852](https://github.com/YiCheng0608/stock-lab/issues/1852)） | 對照同樣覆蓋率的隨機空手，不讀報酬。兩段都過的機率 ≥ 20% 才由統籌另留決定談重開；放行後才比較每天都選、隨機空手與事前市場條件，列覆蓋、錯失、風險與扣成本績效 | [#1916](https://github.com/YiCheng0608/stock-lab/issues/1916)、[#1917](https://github.com/YiCheng0608/stock-lab/issues/1917) 有一張結案 |
+
+四批都守的規則：
 
 - **用現有歷史資料驗收，不等新行情**：60／120 日窗、持有 5／10／20 日，用當時已知的資料重播，控制窗的重疊與偷看未來；資料有缺口先回補歷史，補不到才列為限制。
 - **比較對象**：同資金、同成交條件、同成本與滑價下，比現行名單、簡單動能、同池等權與加權指數。
