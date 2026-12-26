@@ -258,6 +258,54 @@ def test_both_loaders_judge_process_health_alike(tmp_path: Path, value, good) ->
         assert good or "process_health 要是" in run.stderr
 
 
+@pytest.mark.parametrize(
+    ("value", "good"),
+    [
+        (None, True),
+        ("bot:GPT-assistant", True),
+        ("bot:a_b.c-1", True),
+        ("", False),
+        ("bot:", False),
+        ("bot:-x", False),
+        ("bot:a b", False),
+        ("bot:a\n", False),
+        ("Bot:a", False),
+        ("GPT-assistant", False),
+        ("term_1", False),
+        ("run:1", False),
+        (1, False),
+        (False, False),
+        (["bot:a"], False),
+    ],
+)
+def test_both_loaders_judge_close_notify_to_alike(tmp_path: Path, value, good) -> None:
+    """#1918: null or a bot's address, nothing else."""
+    ops = _ops(tmp_path)
+    data = {**CONFIG, "close_notify_to": value}
+    (ops / "workflow.json").write_text(json.dumps(data), encoding="utf-8")
+    if good:
+        assert _module(ops).load()["close_notify_to"] == value
+    else:
+        wc = _module(ops)
+        with pytest.raises(wc.ConfigError, match="close_notify_to 要是"):
+            wc.load()
+    if NODE is not None:
+        run = _node(ops, "wc.load();", _env(tmp_path))
+        assert (run.returncode == 0) is good, run.stderr
+        assert good or "close_notify_to 要是" in run.stderr
+
+
+def test_close_notify_to_left_out_is_null(tmp_path: Path) -> None:
+    ops = _ops(tmp_path)
+    data = {k: v for k, v in CONFIG.items() if k != "close_notify_to"}
+    (ops / "workflow.json").write_text(json.dumps(data), encoding="utf-8")
+    assert _module(ops).load()["close_notify_to"] is None
+    if NODE is not None:
+        code = "process.stdout.write(String(wc.load().close_notify_to));"
+        run = _node(ops, code, _env(tmp_path))
+        assert run.stdout == "null", run.stderr
+
+
 def test_python_loader_takes_a_whole_float_as_node_does(tmp_path: Path) -> None:
     # JSON 3.0 is 3 to JSON.parse; the Python loader takes it too, and gives 3.
     ops = _ops(tmp_path)

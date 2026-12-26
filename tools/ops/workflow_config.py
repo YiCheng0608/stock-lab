@@ -18,6 +18,7 @@ than the tools' 3.12.
 
 from __future__ import annotations
 
+import copy
 import json
 import os
 import re
@@ -125,6 +126,14 @@ def _module_or_none(value) -> bool:
     return value is None or (isinstance(value, str) and bool(_MODULE.fullmatch(value)))
 
 
+_BOT = re.compile(r"bot:[A-Za-z0-9][A-Za-z0-9_.-]*")
+
+
+def _bot_or_none(value) -> bool:
+    """An Orca bot's address, or None (JSON null) for none (close_notify.py, #1918)."""
+    return value is None or (isinstance(value, str) and bool(_BOT.fullmatch(value)))
+
+
 def _modules(value) -> bool:
     """A list of Python module names (tools/ops/<name>.py), none twice; may be empty."""
     return (
@@ -156,6 +165,7 @@ KEYS = {
         _modules,
         "模組名的陣列（tools/ops 底下的 .py 與 .cjs 模組，不重複，可空）",
     ),
+    "close_notify_to": (_bot_or_none, "bot:<名稱>（英數、_ . -）或 null"),
     "guard_rules": (_module_or_none, "模組名（tools/ops 底下的 .cjs 模組）或 null"),
     "ci_rules": (_module_or_none, "模組名（tools/ci 底下的 Python 模組）或 null"),
     "disk_guard": (
@@ -209,9 +219,9 @@ DOCKER = {
 # without it cannot be read, so a lost line never turns the hook's docker rules off (null
 # does). ci_rules (#1514) is required the same way: only tools/ci/checks.py reads it, and a
 # lost line stops every CI mode instead of turning the project's rules off. The shell
-# output leaves these four out, and disk_guard (#1760) and process_health (#1762), which only
+# output leaves these four out, close_notify_to (#1918, null when left out), and disk_guard (#1760) and process_health (#1762), which only
 # Python reads.
-OPTIONAL = {"event_sources": [], "outbound_checks": []}
+OPTIONAL = {"event_sources": [], "outbound_checks": [], "close_notify_to": None}
 NOT_IN_SHELL = (*OPTIONAL, "guard_rules", "ci_rules", "disk_guard", "process_health")
 # Environment variables that win over a key (the same in workflow_config.sh and .cjs).
 ENV = {
@@ -244,7 +254,7 @@ def load(path: Path | str | None = None) -> dict:
         raise ConfigError(f"{file}：不是有效的 JSON（{e}）") from None
     if not isinstance(data, dict):
         raise ConfigError(f"{file}：最外層要是物件")
-    data = {**{k: list(v) for k, v in OPTIONAL.items() if k not in data}, **data}
+    data = {**copy.deepcopy(OPTIONAL), **data}
     missing = [k for k in KEYS if k not in data]
     if missing:
         raise ConfigError(f"{file}：缺鍵 {'、'.join(missing)}")

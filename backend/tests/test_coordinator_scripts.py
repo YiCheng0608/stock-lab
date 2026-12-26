@@ -67,6 +67,8 @@ SCRIPTS = (
     # #534: the commitments file, and the take-over run (test_take_over.py)
     "commitments.py",
     "commit.sh",
+    # #1918: the notice of a closed research Issue
+    "close_notify.py",
     "comment.sh",
     "take_over.sh",
     # #1676: the coordinator's start, refused for a retired or a second coordinator

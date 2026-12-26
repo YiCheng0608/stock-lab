@@ -20,6 +20,8 @@ const MODULE = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const isModules = (v) =>
   Array.isArray(v) && v.every((m) => typeof m === "string" && MODULE.test(m)) && new Set(v).size === v.length;
 const isModuleOrNull = (v) => v === null || (typeof v === "string" && MODULE.test(v));
+const BOT = /^bot:[A-Za-z0-9][A-Za-z0-9_.-]*$/;
+const isBotOrNull = (v) => v === null || (typeof v === "string" && BOT.test(v));
 const isWindow = (v) =>
   Array.isArray(v) && v.length === 2 && v.every((t) => typeof t === "string" && TIME.test(t)) && v[0] < v[1];
 
@@ -66,6 +68,7 @@ const KEYS = {
   governance_body_limit: [isPositive, "正整數（位元組）"],
   event_sources: [isModules, "模組名的陣列（tools/ops 底下的 Python 模組，不重複，可空）"],
   outbound_checks: [isModules, "模組名的陣列（tools/ops 底下的 .py 與 .cjs 模組，不重複，可空）"],
+  close_notify_to: [isBotOrNull, "bot:<名稱>（英數、_ . -）或 null"],
   guard_rules: [isModuleOrNull, "模組名（tools/ops 底下的 .cjs 模組）或 null"],
   ci_rules: [isModuleOrNull, "模組名（tools/ci 底下的 Python 模組）或 null"],
   disk_guard: [
@@ -84,11 +87,12 @@ const DOCKER = {
   compose_project: [isComposeProject, "compose project 名（小寫英數開頭，只含小寫英數、_ -）"],
   task_prefixes: [isPrefixes, "任務資源名稱前綴的陣列（英文字母開頭，只含英文字母與 _ . -，至少一個、不重複）"],
 };
-// Keys a file may leave out: their value then (#1460; only Python uses event_sources; #1465).
+// Keys a file may leave out: their value then (#1460; only Python uses event_sources and
+// close_notify_to, #1918; #1465).
 // guard_rules (#1499, only the hook reads it) is not one: a file without it cannot be read, so
 // a lost line never turns the hook's docker rules off; null turns them off. ci_rules (#1514,
 // only tools/ci/checks.py reads it) is required the same way.
-const OPTIONAL = { event_sources: [], outbound_checks: [] };
+const OPTIONAL = { event_sources: [], outbound_checks: [], close_notify_to: null };
 // Paths made of a key: the variable wins, else <home>/<key's value>.
 const PATH_ENV = { data_dir_name: "STOCK_DATA_DIR", release_dir_name: "STOCK_RELEASE_DIR" };
 
@@ -106,7 +110,7 @@ function load(file = CONFIG) {
     throw new Error(`${file}：不是有效的 JSON（${e.message}）`);
   }
   if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error(`${file}：最外層要是物件`);
-  for (const [key, value] of Object.entries(OPTIONAL)) if (!(key in data)) data[key] = [...value];
+  for (const [key, value] of Object.entries(OPTIONAL)) if (!(key in data)) data[key] = Array.isArray(value) ? [...value] : value;
   const missing = Object.keys(KEYS).filter((k) => !(k in data));
   if (missing.length) throw new Error(`${file}：缺鍵 ${missing.join("、")}`);
   const unknown = Object.keys(data).filter((k) => !(k in KEYS) && !(k in DOCKER) && !k.startsWith("$"));
