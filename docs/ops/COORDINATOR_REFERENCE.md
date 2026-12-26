@@ -176,6 +176,20 @@ patrol 寫心跳檔、讀自己的計數檔與換手標記，不讀排程日誌�
 - **blocked-by 的設法**（手冊「待辦隊列」）：`gh api -X POST repos/YiCheng0608/stock-lab/issues/<n>/dependencies/blocked_by -F issue_id=<被依賴的 Issue 的 id>`。
 - **待辦沒有可派的單**：照 [research-loop skill](../../.claude/skills/research-loop/SKILL.md) 從研究候選清單 [#1314](https://github.com/YiCheng0608/stock-lab/issues/1314) 開研究單，同時最多 2 張，留 1 個名額給產品單與急件（#1 [7451678848](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7451678848)）。研究單加 `research-loop` label；patrol 用這個 label 數張數，少於 2 張時 exit 13（上面「研究單不足」）。
 
+## 研究單結案接續
+
+結掉帶 `research-loop` label 的單時，在同一輪做完下面幾步，不等其他研究單，也不等每天的名額提醒（#1 [決定 8092256133](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-8092256133)）：
+
+1. 照[結案](../WORKFLOW.md#任務流程)做完，把 [#1314](https://github.com/YiCheng0608/stock-lab/issues/1314) 對應的列改成完成。
+2. 看這張單的「下一步」與缺口，跑 `python3.12 tools/research/topic_index.py next`。有題目就先 `check` 查重；合格、有名額、不在 daily 時段，就當下開單並派工。
+3. 沒有題目就照 [research-loop](../../.claude/skills/research-loop/SKILL.md) 留「沒有可開的項目」與重開條件，並跑 `patrol.sh --no-topic`。不為了接續而重開沒過的題目，也不放寬條件。
+4. 通知 Home Chat：`orca orchestration send --to bot:GPT-assistant --type handoff`，寫結案單、結果、下一步、卡住的事四項。`messageId` 記在那張單的留言。
+   - 一張單只送一次；送之前先看單上有沒有 `messageId`。重開再關的算新的一次。
+   - 送失敗不擋第 2 步，記一則承諾，下一輪補送。
+   - 對方只是回覆收到就不用處理，也不再回；另外提問才處理。
+
+沒有新增排程。去重與補送寫成程式是 [#1918](https://github.com/YiCheng0608/stock-lab/issues/1918)，上線前照第 4 步手動做。
+
 ## daily 時段的放行
 
 判斷只寫在 [`daily_gate.py`](../../tools/ops/daily_gate.py)（#1838），依據是當天的 daily 日誌：
