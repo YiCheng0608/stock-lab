@@ -387,7 +387,8 @@ def test_close_task_checks_the_memory_last_before_the_board(close: Harness) -> N
     result = close.close_task(close.extra)
     assert result.returncode == 0, result.stdout + result.stderr
     steps = _json_line(result)["steps"]
-    assert steps[-1] == "memory_ok"
+    # Only the notice a closed Issue owes comes after it, past the board (#1918).
+    assert steps[-2] == "memory_ok" and steps[-1].startswith("close_notify_")
     assert steps.index("index_fresh:1") < steps.index("memory_ok")
 
 
@@ -422,7 +423,7 @@ def test_close_task_fails_on_a_broken_memory_after_the_cleanup(close: Harness) -
     again = close.run("close_task.sh", "282", "--pr", "290")
     assert again.returncode == 0, again.stdout + again.stderr
     line = _json_line(again)
-    assert line["steps"][-1] == "memory_ok" and line["board"] == "完成"
+    assert line["steps"][-2] == "memory_ok" and line["board"] == "完成"
 
 
 def test_close_task_fails_without_the_memory_directory(close: Harness) -> None:
