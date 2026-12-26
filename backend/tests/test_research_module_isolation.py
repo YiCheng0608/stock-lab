@@ -7,7 +7,8 @@ conftest's pytest_make_collect_report and pytest_runtest_protocol took them in, 
 such file popped its modules by hand. Here an inner pytest runs that order on the real
 tools, with this directory's conftest.py as its plugin: that order (a, b, c), and
 test files that import from one another (q, s, z; test_quant_review imports
-test_same_pool_compare).
+test_same_pool_compare), and a test file that loads a later one under a name of its own
+(m, n; test_pool_gap_concentration loads test_rank_ablation, #1926).
 """
 
 from __future__ import annotations
@@ -137,7 +138,48 @@ def test_z_runs_with_the_modules_of_a_file_collected_before_it():
     assert "class Market" in inspect.getsource(sp.pr.Market)
 """
 
-FILES = {"a": FILE_A, "b": FILE_B, "c": FILE_C, "q": FILE_Q, "s": FILE_S, "z": FILE_Z}
+# Collected before test_n and runs a copy of it under another name: pytest then runs
+# test_n again, so there are two copies, each with research modules of its own.
+FILE_M = """
+import importlib.util
+import sys
+from pathlib import Path
+
+_spec = importlib.util.spec_from_file_location(
+    "_n_base", Path(__file__).with_name("test_n.py")
+)
+base = importlib.util.module_from_spec(_spec)
+sys.modules["_n_base"] = base
+_spec.loader.exec_module(base)
+
+
+def test_m_runs_with_the_modules_of_its_own_copy():
+    assert sys.modules["portfolio_research"] is base.pr
+"""
+
+FILE_N = """
+import sys
+
+from _loader import _tool
+
+pr = _tool("portfolio_research")
+
+
+def test_n_runs_with_its_own_modules_after_another_file_ran_a_copy():
+    assert sys.modules["portfolio_research"] is pr
+    assert sys.modules["_n_base"].pr is not pr
+"""
+
+FILES = {
+    "a": FILE_A,
+    "b": FILE_B,
+    "c": FILE_C,
+    "m": FILE_M,
+    "n": FILE_N,
+    "q": FILE_Q,
+    "s": FILE_S,
+    "z": FILE_Z,
+}
 
 
 def test_research_modules_do_not_cross_test_files(tmp_path):
@@ -173,4 +215,4 @@ def test_research_modules_do_not_cross_test_files(tmp_path):
         + result.stdout
         + result.stderr
     )
-    assert "7 passed" in result.stdout, result.stdout
+    assert "9 passed" in result.stdout, result.stdout

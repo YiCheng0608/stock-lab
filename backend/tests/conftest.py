@@ -426,7 +426,10 @@ def pytest_make_collect_report(collector):
     finally:
         loaded = _take_research_modules()
         sys.modules.update(others)
-        mine = _modules_of(collector.path)
+        # Only the module pytest collected: another file may have loaded this path under
+        # a name of its own, a second copy with research modules of its own (#1926).
+        collected = getattr(collector, "_obj", None)
+        mine = [n for n in _modules_of(collector.path) if sys.modules[n] is collected]
         own = next((_SETS[n] for n in mine if n in _SETS), None)
         if own is None:
             own = {}
