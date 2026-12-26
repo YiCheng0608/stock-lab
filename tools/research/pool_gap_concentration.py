@@ -662,7 +662,7 @@ def write_stocks(path: Path, one, returns, symbols: Mapping[int, str]) -> None:
     pooled: Counter = Counter()
     for names, found in zip(one["list"], returns[MAIN], strict=True):
         listed.update(name for name in names if name in found)
-        pooled.update(found)
+        pooled.update(found.keys())  # a mapping would add its values
     rows = []
     for hold in HOLDS:
         found = contributions(one["list"], returns[hold])["stocks"]

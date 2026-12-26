@@ -313,6 +313,10 @@ def test_two_runs_write_the_same_bytes_and_the_stocks_redo_the_gap(
     result = json.loads((outs[0] / "result.json").read_text("utf-8"))
     with (outs[0] / "stocks.csv").open(encoding="utf-8") as handle:
         rows = list(csv.DictReader(handle))
+    fills = result["holds"]["5"]
+    for column, side in (("list_buys", "list"), ("pool_buys", "pool")):
+        bought = sum(int(r[column]) for r in rows if r["hold"] == "5")
+        assert bought == fills[side]["fills"]["bought"]
     for hold, block in result["holds"].items():
         parts = [float(r["contribution"]) for r in rows if r["hold"] == hold]
         assert sum(parts) == pytest.approx(block["gap"], abs=1e-13)
