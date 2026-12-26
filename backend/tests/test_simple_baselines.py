@@ -1,30 +1,37 @@
 """simple_baselines (#1917): the two fixed rules choose with what T's close
-knows, on in-memory panels."""
+knows, are traded as #1875's and #1905's lists are, and stop when those are
+not reproduced."""
 
 from __future__ import annotations
 
+import csv
 import importlib.util
+import json
 import random
 import statistics
 import sys
+from collections import Counter
 from datetime import timedelta
 from pathlib import Path
 
 import pytest
 
-_BASE = Path(__file__).resolve().parent / "test_backtest_baseline.py"
+_BASE = Path(__file__).resolve().parent / "test_rank_ablation.py"
 _spec = importlib.util.spec_from_file_location("_simple_base", _BASE)
-base = importlib.util.module_from_spec(_spec)
-sys.modules["_simple_base"] = base
-_spec.loader.exec_module(base)
-_tool, series, market_of = base._tool, base.series, base.market_of
+ablation = importlib.util.module_from_spec(_spec)
+sys.modules["_simple_base"] = ablation
+_spec.loader.exec_module(ablation)
+base, copy_db, allowed, inputs = (
+    ablation.base, ablation.copy_db, ablation.allowed, ablation.inputs
+)  # fmt: skip
+ablation_args = ablation.ablation_args
+series, market_of = base.series, base.market_of
+bb, pr, mb, mg, ra = ablation.bb, ablation.pr, ablation.mb, ablation.mg, ablation.tool
+tool = base._tool("simple_baselines")
 
-pr = _tool("portfolio_research")
-mb = _tool("momentum_baseline")
-tool = _tool("simple_baselines")
-
+DEFINITIONS_SHA256 = "8d4af706922942914aad4eaf013fb4645e4a45fb73f95eff22929adee61c91c2"
 T = 80
-DAY = base.DAY0
+DAY = base.DAY
 
 
 def stock(name, move=0.0, swing=0.01, n=T + 10, volume=6_000_000.0):
@@ -132,3 +139,203 @@ def test_the_inventory_counts_shared_names():
     assert found["reversal"]["with"]["pool"]["mean_names"] == 1.0
     assert found["low_vol"]["stays_next_day"] == 2.0
     assert found["reversal"]["distinct_names"] == 5
+
+
+# --- the same money, trades and costs ----------------------------------------------------
+
+
+def listed(market, rng, sessions):
+    """Random lists of the walk's nine stocks for every method."""
+
+    def days():
+        return [
+            bb.Day(market.panel.sessions[s],
+                   [bb.Pick(n, r, ()) for r, n in enumerate(rng.sample(range(1, 10), 7))],
+                   [], {}, "")
+            for s in range(sessions)
+        ]  # fmt: skip
+
+    return {name: days() for name in tool.TOPS}
+
+
+def test_every_method_s_batch_is_1905_s_on_its_own_buys():
+    market, rng = base.walk()
+    panel = market.panel
+    panel.index_close.update({d: 1000.0 + k for k, d in enumerate(panel.sessions)})
+    lists, end = listed(market, rng, 60), len(panel.sessions) - 1
+    quote = bb.exit_quote(market, {})
+    got, rows = tool.batch_of(market, lists, {}, end, "short_pool", quote)
+    for name in tool.TOPS:
+        theirs, their_rows = ra.batch_of(market, lists[name], {}, end, quote)
+        assert [[r[0], *r[2:]] for r in rows if r[1] == name] == their_rows
+        for hold, block in got["methods"][name]["holds"].items():
+            other = theirs["holds"][hold]
+            for key in ("every", "apart", "per_session", "due", "bought", "limit_up",
+                        "delayed", "valued_at_the_end", "less_taiex"):  # fmt: skip
+                assert block[key] == other[key], (name, hold, key)
+        for hold, block in got["methods"][name]["per_session_less_5"].items():
+            assert block["main"]["mean"] == pytest.approx(
+                theirs["per_session_less_5"][hold]["net"]["main"]["mean"]
+            )
+    # Only the list's own pool is the pool: the others are held against it too.
+    mine = got["methods"]["list"]["holds"]["5"]["less_pool"]
+    assert (
+        mine
+        == ra.batch_of(market, lists["list"], {}, end, quote)[0]["holds"]["5"][
+            "less_pool"
+        ]
+    )
+    pool = pr.simulate(
+        {s + 1: bb.selected_ids(lists["list"][s].short) for s in range(50)},
+        quote, 1, end, 5, None,
+    )  # fmt: skip
+    by_date = {}
+    for p in pool.positions:
+        by_date.setdefault(p.bought, []).append(ra.valued(p, Counter()))
+    own = {}
+    for day, name, _, net_5, *_ in rows:
+        if name == "low_vol":
+            own.setdefault(day, []).append(net_5)
+    at = {d.isoformat(): k + 1 for k, d in enumerate(panel.sessions)}
+    gaps = [
+        statistics.fmean(v) - statistics.fmean(by_date[at[day]])
+        for day, v in own.items()
+    ]
+    less = got["methods"]["low_vol"]["holds"]["5"]["less_pool"]["main"]
+    assert less["mean"] == pytest.approx(statistics.fmean(gaps))
+
+
+# --- the command on #1604's fixture --------------------------------------------------------
+
+
+@pytest.fixture
+def simple_args(ablation_args, tmp_path):
+    out = tmp_path / "1905"
+    assert base.command(ra, [*ablation_args, "--out", str(out / "run1")]) == 0
+    base.sums(out, ["run1/batch/used.csv"])
+    return ablation_args
+
+
+def test_a_cell_is_1875_s_and_the_days_redo_the_differences(simple_args, tmp_path):
+    outs = [tmp_path / "a", tmp_path / "b"]
+    for out, jobs in zip(outs, ("1", "3")):
+        args = [*simple_args, "--jobs", jobs, "--out", str(out)]
+        assert base.command(tool, args) == 0
+    written = sorted(
+        p.relative_to(outs[0]) for p in outs[0].rglob("*")
+        if p.is_file() and p.name != "timings.json" and "raw" not in p.parts
+    )  # fmt: skip
+    assert {str(p) for p in written} == {
+        "inventory.json", "inventory.md", "lists/used.json",
+        "batch/used-short_pool.json", "batch/used-short_pool.csv",
+        *(f"cells/{c}.json" for c in ablation.CELLS),
+        *(f"daily/{c}.csv" for c in ablation.CELLS),
+    }  # fmt: skip
+    for name in written:
+        assert (outs[0] / name).read_bytes() == (outs[1] / name).read_bytes(), name
+    cell = json.loads((outs[0] / "cells/used-short_pool-K5.json").read_text("utf-8"))
+    with (outs[0] / "daily/used-short_pool-K5.csv").open(encoding="utf-8") as handle:
+        days = list(csv.DictReader(handle))
+    for a, b in tool.PAIRS:
+        other = b if b == tool.TAIEX else f"{b}_net"
+        gaps = [float(d[f"{a}_net"]) - float(d[other]) for d in days]
+        stored = cell["pairs"][f"{a}-{b}"]["net"]["main"]
+        assert stored["mean"] == statistics.fmean(gaps)
+    # One start, one money and one cost for every method.
+    for m in cell["methods"].values():
+        assert m["samples"]["matured"] == cell["list_dates"]
+        for kind in ("every",):
+            if m[kind]["trades"]:
+                assert 1 + m[kind]["expectancy"] == pytest.approx(
+                    (1 + m[kind]["expectancy_gross"]) * mb.cost_factor()
+                )
+    assert base.command(tool, [*simple_args, "--out", str(outs[0])]) == 3  # not empty
+
+
+@pytest.mark.parametrize("which", ["1875", "1905"])
+def test_a_list_unlike_the_earlier_ones_stops_the_run(which, simple_args, tmp_path):
+    folder = tmp_path / which
+    names = [
+        line.split()[1] for line in (folder / "SHA256SUMS").read_text().splitlines()
+    ]
+    name = next(n for n in names if "K5.json" in n or "batch" in n)
+    text = (folder / name).read_text("utf-8")
+    if which == "1875":
+        cell = json.loads(text)
+        cell["methods"]["momentum"]["net"]["return"] += 1e-12
+        changed = json.dumps(cell)
+    else:
+        changed = text.replace("0.", "0.1", 1)
+    assert changed != text
+    (folder / name).write_text(changed, encoding="utf-8")
+    out = tmp_path / "out"
+    assert base.command(tool, [*simple_args, "--out", str(out)]) == 3  # its sha256
+    assert not out.exists()
+    base.sums(folder, names)
+    assert base.command(tool, [*simple_args, "--out", str(out)]) == 3
+    assert not (out / "summary.md").exists() and not (out / "batch").exists()
+
+
+def test_the_first_step_computes_no_return(simple_args, tmp_path, monkeypatch):
+    def refused(*_args, **_kwargs):
+        raise AssertionError("a return was computed")
+
+    monkeypatch.setattr(pr, "simulate", refused)
+    out = tmp_path / "out"
+    assert base.command(tool, [*simple_args, "--ranks", "--out", str(out)]) == 0
+    assert not (out / "cells").exists() and (out / "inventory.md").exists()
+
+
+def test_the_report_of_every_cell(simple_args, tmp_path):
+    out = tmp_path / "out"
+    assert base.command(tool, [*simple_args, "--out", str(out)]) == 0
+    one = json.loads((out / "cells/used-short_pool-K5.json").read_text("utf-8"))
+    found = json.loads((out / "inventory.json").read_text("utf-8"))["segments"]["used"]
+    batch = json.loads((out / "batch/used-short_pool.json").read_text("utf-8"))
+    rng = random.Random(1)
+    cells = {}
+    for s in tool.SEGMENTS:
+        for p in tool.POOLS:
+            for k in tool.HOLDS:
+                bound = mg.MEANINGFUL / k
+                noise = [rng.gauss(0, 0.0005) for _ in range(400)]
+                better = [v + 0.01 for v in noise]
+                pairs = {
+                    name: {**pair, "net": ra.intervals(noise, k, bound, tool.FAMILY)}
+                    for name, pair in one["pairs"].items()
+                }
+                pairs["list-low_vol"]["net"] = ra.intervals(
+                    better, k, bound, tool.FAMILY
+                )
+                cells[s, p, k] = {
+                    **one, "segment": s, "pool": p, "hold": k, "bound": bound,
+                    "pairs": pairs,
+                }  # fmt: skip
+    batches = {(s, p): batch for s in tool.SEGMENTS for p in tool.POOLS}
+    tool.write_report(
+        out, cells, batches, {s: found for s in tool.SEGMENTS}, one["source"]
+    )
+    text = (out / "summary.md").read_text("utf-8")
+    for note in (tool.LABEL, *tool.NOTES, "同一批：排除幾筆", "排得滿幾天"):
+        assert note in text
+    rows = json.loads((out / "verdict.json").read_text("utf-8"))["pairs"]
+    assert [r["result"] for r in rows] == ["small", "carries"]
+
+
+def test_only_the_main_cell_is_concluded_with_three_comparisons():
+    assert tool.FAMILY == 3
+    assert tool.CONCLUDED == (("list", "reversal"), ("list", "low_vol"))
+    assert tool.CONCLUDED_CELL == ("short_pool", mb.MAIN["short_pool"])
+
+
+def test_the_definitions_are_the_ones_fixed_before_the_run():
+    assert tool.definitions_sha256() == DEFINITIONS_SHA256
+
+
+def test_no_option_for_the_unread_segments():
+    for segment in ("validation", "reserve"):
+        with pytest.raises(SystemExit):
+            tool._parser().parse_args(
+                ["--db", "x", "--out", "x", "--lists", "x", "--evidence", "x",
+                 "--segment", segment]
+            )  # fmt: skip
