@@ -9,7 +9,7 @@ host.docker.internal there), and answers two requests, each with
 
 - ``POST /wake`` (tools/ops/http_wake.sh): wake the coordinator terminal with the local
   Orca CLI.
-- ``POST /worktrees`` (tools/ops/http_orca.sh): the task worktrees' branches and
+- ``POST /worktrees`` (tools/ops/http_orca.sh): this project's (#1948) task worktrees' branches and
   folder names (never the whole path, #1799) from the local ``orca worktree list``, in Orca's envelope, for the monitor's slot events. No
   list (orca failed) is an error (502), never an empty list.
 - ``POST /terminals`` (tools/ops/http_orca.sh, #873): the engineer terminals of the task
@@ -18,7 +18,7 @@ host.docker.internal there), and answers two requests, each with
   ``wake_listener.py --terminals`` prints the same answer and exits: monitor.sh on the
   host (with the real orca) reads it that way. On stderr it writes a line
   ``call <name> <seconds> <result>`` for each orca call it made (#1613): name
-  terminal_list, terminal_show or terminal_read, result ok, timeout, exit<N> (orca's
+  terminal_list, repo_list, terminal_show or terminal_read, result ok, timeout, exit<N> (orca's
   exit code), bad (exit 0 without an ok answer) or missing (orca could not be run);
   monitor.sh puts them on its calls line (docs/ops/MONITOR.md 每輪的呼叫耗時).
 
@@ -75,10 +75,18 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import workflow_config  # noqa: E402
-from coordinator_json import folder_name, task_issue  # noqa: E402
+from coordinator_json import (  # noqa: E402
+    folder_name,
+    orca_repo_id,
+    own_rows,
+    row_repo,
+    task_issue,
+)
 from event_queue import Queue, _heartbeat  # noqa: E402
 
 WORKFLOW = workflow_config.require()
+# This project's repo in `orca repo list` (coordinator_lib.sh ORCA_REPO_KEY).
+REPO_KEY = f"github.com/{workflow_config.repo()}"
 HOST = "127.0.0.1"
 # workflow.json wake_listener_port; --port wins (wake_listener_start.sh passes
 # $WAKE_LISTENER_PORT that way).
@@ -194,6 +202,17 @@ def menu_command(rows) -> str:
     return lines[question][:COMMAND_CHARS]
 
 
+def _own(rows: list, orca: str, timeout: float, calls: list | None = None):
+    """ROWS of Orca's list without the other projects' (own_rows, #1948), or None when
+    `orca repo list` does not give this project's id. It is asked only when a row names a
+    repo."""
+    if not any(isinstance(r, dict) and row_repo(r) for r in rows):
+        return rows
+    doc = _orca_json(orca, "repo", "list", timeout=timeout, calls=calls)
+    repo = orca_repo_id(doc, REPO_KEY) if doc else None
+    return own_rows(rows, repo) if repo else None
+
+
 def _place(row: dict, key: str) -> dict | None:
     """{"branch", KEY: the folder's name} of a row of Orca in a task worktree (#1799),
     else None; KEY, where Orca puts the path, is left out when there is none."""
@@ -209,13 +228,14 @@ def engineer_terminals(orca: str, calls: list | None = None) -> list[dict] | Non
     """The engineer terminals of the task worktrees (#873), each {"handle", "branch",
     "worktreePath", "title", "agentWait", "command"}: the terminals `orca terminal list`
     puts in a task worktree (coordinator_json.task_issue: its folder or its branch, #1799)
+    of this project (_own, #1948)
     with an agentIdentity (Claude Code runs in it; the bare shell Orca opens in the same
     worktree has none). branch is "" when detached, worktreePath the folder's name alone,
     left out when Orca gives none. agentWait is `orca terminal show`'s,
     read as orca_wake.sh reads the coordinator's (#720): an object at a permission or
     trust menu, null at none, left out when Orca cannot tell or the show failed. At a
     menu, command is its first line (menu_command of `orca terminal read --screen`).
-    None when the list cannot be read. CALLS, when given, gets each orca call's (name,
+    None when the list, or whose its rows are, cannot be read. CALLS, when given, gets each orca call's (name,
     seconds, result), as _orca_json gives it (#1613)."""
     started = time.monotonic()
 
@@ -227,6 +247,9 @@ def engineer_terminals(orca: str, calls: list | None = None) -> list[dict] | Non
     doc = _orca_json(orca, "terminal", "list", timeout=left(), calls=calls)
     rows = ((doc or {}).get("result") or {}).get("terminals")
     if not isinstance(rows, list):
+        return None
+    rows = _own(rows, orca, left(), calls)
+    if rows is None:
         return None
     out = []
     for row in rows:
@@ -372,6 +395,9 @@ class Waker:
             rows = doc["result"]["worktrees"]
             if done.returncode != 0 or doc.get("ok") is not True:
                 raise ValueError(doc.get("error"))
+            rows = _own(rows, self.orca, ORCA_TIMEOUT)
+            if rows is None:
+                raise ValueError("orca repo list")
             places = [p for p in (_place(w, "path") for w in rows) if p]
         except Exception:  # no orca, a timeout, an answer that is not a list
             return 502, "orca_failed"
@@ -499,7 +525,7 @@ def main(argv: list[str]) -> int:
         # A command name (orca) as the program to run: orca.cmd on Windows.
         rows = engineer_terminals(shutil.which(args.orca) or args.orca, _StderrCalls())
         if rows is None:
-            print("orca terminal list 讀不到", file=sys.stderr)
+            print("orca terminal list 或 repo list 讀不到", file=sys.stderr)
             return 1
         sys.stdout.reconfigure(encoding="utf-8")
         print(terminals_answer(rows))

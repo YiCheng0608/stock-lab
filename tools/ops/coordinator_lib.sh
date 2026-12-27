@@ -232,6 +232,61 @@ task_name_re=""
 # owned_name ISSUE NAME: NAME is a resource name of task ISSUE (task_name_re).
 owned_name() { [ -n "$task_name_re" ] && [[ "$2" =~ $task_name_re ]] && [ "${BASH_REMATCH[2]}" = "$1" ]; }
 
+# other_project ISSUE: whether what is named for ISSUE (~/t<n>, t<n>/task-<n> in Docker) may
+# be another project's (#1948): projects on this host share the names, and only the Issue
+# numbers of this one are looked up. Sets other_why, the reason it stays:
+#   other_project:<path>   a worktree of another repo names ISSUE (`orca worktree list` has
+#                          every repo's), by its folder or its branch;
+#   other_project:<repo>   its worktree is gone, but the task file in ~/t<n>/task links
+#                          Issue <n> of another repo;
+#   other_projects_unreadable, task_file_unreadable: it could not be told, so it stays.
+# Nothing is written to stderr: monitor.sh logs what disk_guard.sh tick prints.
+# Orca is asked once a run, 15 seconds a call at most. Not run in $(…): the answer is kept for the next call.
+other_read="" other_why=""
+declare -gA other_paths=()
+other_projects() {
+  local id out line own=()
+  other_read=failed
+  id="$(timeout -k 5 15 orca repo list --json 2>/dev/null | cj repo-id "$ORCA_REPO_KEY")" || return 0
+  [ -n "$id" ] || return 0
+  out="$(git -C "$repo_root" worktree list --porcelain)" || return 0
+  mapfile -t own < <(printf '%s\n' "$out" | tr -d '\r' | sed -n 's/^worktree //p')
+  out="$(timeout -k 5 15 orca worktree list --limit 1000 --json 2>/dev/null)" || return 0
+  out="$(printf '%s' "$out" | cj other-tasks "$id" "${own[@]+"${own[@]}"}" 2>/dev/null)" || return 0
+  while IFS=$'\t' read -r id line; do
+    [ -z "$id" ] || other_paths[$id]="$line"
+  done < <(printf '%s\n' "$out" | tr -d '\r')
+  other_read=ok
+}
+other_project() {
+  local n="$1" dir out
+  other_why=""
+  [ -n "$other_read" ] || other_projects
+  [ "$other_read" = ok ] || { other_why=other_projects_unreadable; return 0; }
+  [ -z "${other_paths[$n]+x}" ] || { other_why="other_project:${other_paths[$n]}"; return 0; }
+  dir="$(native "$HOME/t$n")" \
+    && out="$(cj other-task-file "$n" "$GH_REPO" "$dir" 2>/dev/null)" \
+    || { other_why=task_file_unreadable; return 0; }
+  out="$(printf '%s' "$out" | tr -d '\r')"
+  [ -z "$out" ] || { other_why="other_project:$out"; return 0; }
+  return 1
+}
+
+# other_issues: every number other_project holds, space-separated, for disk_guard.py; "?"
+# when Orca's list cannot be read (then it holds them all).
+other_issues() {
+  local dir n out=()
+  other_project 0 || :
+  [ "$other_read" = ok ] || { echo "?"; return 0; }
+  out=("${!other_paths[@]}")
+  for dir in "$HOME"/t[0-9]*; do
+    [[ "${dir##*/}" =~ ^t([0-9]+)$ ]] || continue
+    n="${BASH_REMATCH[1]}"
+    ! other_project "$n" || out+=("$n")
+  done
+  echo "${out[*]-}"
+}
+
 # docker_listing: the containers, images, volumes and networks, one tab-separated line each
 # ("container NAME STATE IMAGE MOUNTS NETWORKS PROJECT", PROJECT the compose project label;
 # "image REPO TAG", "volume NAME", "network NAME"; an empty field is "-"); prints the reason (no_docker,

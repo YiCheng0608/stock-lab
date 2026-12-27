@@ -407,7 +407,18 @@ poll() {
     (
       timed worktrees list_call ${orca_runner[@]+"${orca_runner[@]}"} "$orca_exe" worktree list --json \
         >"$work/worktrees.json" 2>"$work/worktrees.err"
-      echo $? >"$work/worktrees.rc"
+      rc=$?
+      # Orca lists every project's worktrees: which are this one's (#1948). The listener
+      # behind a script in place of orca has left the others out.
+      if [ "$rc" = 0 ] && [ ${#orca_runner[@]} = 0 ]; then
+        timed repo_id list_call "$orca_exe" repo list --json >"$work/repos.json" 2>"$work/worktrees.err"
+        rc=$?
+        if [ "$rc" = 0 ] && ! cj repo-id "$ORCA_REPO_KEY" <"$work/repos.json" >"$work/repo-id" 2>/dev/null; then
+          rc=1
+          echo "orca repo list 沒有 $ORCA_REPO_KEY" >"$work/worktrees.err"
+        fi
+      fi
+      echo "$rc" >"$work/worktrees.rc"
     ) &
     lists+=($!)
     (
@@ -478,6 +489,8 @@ poll() {
       fi
     done
   fi
+
+  [ ! -s "$work/repo-id" ] || args+=(--repo-id "$(tr -d '\r' <"$work/repo-id")")
 
   # 5. queue, then wake; not if another monitor took the lock over meanwhile
   args+=(--source-logs "$source_logs")

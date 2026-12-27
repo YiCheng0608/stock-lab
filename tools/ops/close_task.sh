@@ -37,6 +37,10 @@
 # GitHub acts on `Closes #<issue>` only in a PR into the default branch (#332). An Issue
 # already closed (a rerun) is left as it is; a failed close of an open Issue stops here,
 # nothing deleted.
+# When another project has a task of the same number, or Orca's list of every project's
+# worktrees cannot be read (#1948, other_project in coordinator_lib.sh), ~/t<issue> given as
+# --extra-dir and the task's Docker resources stay: steps extra_kept:<dir>:<why> and
+# docker_kept:<why>. The names do not tell whose they are; look, then delete by hand.
 # Then: close the terminals (each whole tab, read back as gone, #1761; the agents are not
 # ended first as take_over.sh does: their workspace goes next), `orca worktree rm --force`, `git worktree prune`, delete the
 # local branch (one orca already deleted counts: step branch_already_gone, #290) and the
@@ -546,6 +550,10 @@ if [ -n "$wt_path" ]; then
   done < <(printf '%s' "$listing" | cj terminals "$wt_path")
 fi
 
+# Read before anything is deleted: others_why is set when the names of this task may be
+# another project's as well (#1948).
+others_why=""
+other_project "$issue" && others_why="$other_why"
 extra_live=()
 for dir in "${extra[@]+"${extra[@]}"}"; do
   reason="$(guard_dir "$dir")"
@@ -553,6 +561,10 @@ for dir in "${extra[@]+"${extra[@]}"}"; do
   # A file is not checked for references (evidence_check looks under directories), so it is
   # no --extra-dir (PR #1554 review).
   [ -L "$dir" ] || [ ! -e "$dir" ] || [ -d "$dir" ] || refuse "--extra-dir $dir 不是目錄"
+  if [ -n "$others_why" ] && { within "$dir" "$HOME/t$issue" || within "$HOME/t$issue" "$dir"; }; then
+    steps+=("extra_kept:$dir:$others_why")
+    continue
+  fi
   if [ -e "$dir" ] || [ -L "$dir" ]; then extra_live+=("$dir"); else steps+=("extra_absent:$dir"); fi
 done
 evidence_check
@@ -634,7 +646,11 @@ session_state_cleanup
 docker_prune=if-found
 case " ${integration_branches[*]} " in *" $base_branch "*) docker_prune=docker-task ;; esac
 [ "$set_board" = 1 ] || docker_prune=never
-docker_cleanup "$issue" "$docker_prune"
+if [ -n "$others_why" ]; then
+  steps+=("docker_kept:$others_why")
+else
+  docker_cleanup "$issue" "$docker_prune"
+fi
 host_sweep
 
 # --- read back ---------------------------------------------------------------------

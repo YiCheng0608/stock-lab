@@ -12,6 +12,7 @@ the fixture close stay there.
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import shutil
@@ -110,6 +111,41 @@ def test_close_task_removes_the_docker_resources_named_for_the_task(
         "builder prune -f --all --filter until=168h",
     ]
     assert line["board"] == "完成"
+
+
+@pytest.mark.parametrize("how", ["other_worktree", "unreadable"])
+def test_close_task_keeps_what_may_be_another_projects(
+    docker: Harness, how: str
+) -> None:
+    """#1948: another repo has a worktree of its own 282 (or Orca does not say whose the
+    repos are): the task's Docker resources and ~/t282 stay, with the reason, and the rest
+    of the close goes on, the other --extra-dir too."""
+    listing = json.loads((docker.fake / "orca_worktree_list.json").read_text("utf-8"))
+    if how == "other_worktree":
+        listing["result"]["worktrees"].append(
+            {
+                "repoId": "repo-other",
+                "path": "/x/other-282",
+                "branch": "refs/heads/task/282",
+            }
+        )
+        why = "other_project:/x/other-282"
+    else:
+        listing["result"]["truncated"] = True
+        why = "other_projects_unreadable"
+    docker.answer("orca_worktree_list", listing)
+    named = docker.home / "t282"
+    (named / "b1").mkdir(parents=True)
+    result = docker.close_task(docker.extra, named)
+    assert result.returncode == 0, result.stdout + result.stderr
+    line = _json_line(result)
+    assert f"docker_kept:{why}" in line["steps"]
+    assert f"extra_kept:{named.as_posix()}:{why}" in line["steps"]
+    assert (named / "b1").is_dir() and not docker.extra.exists()
+    assert not docker.wt.exists()
+    assert _docker_deletes(docker) == []
+    for kind in KINDS:
+        assert _docker_left(docker, kind) == _docker_names(OURS[kind] + THEIRS[kind])
 
 
 @pytest.mark.parametrize(

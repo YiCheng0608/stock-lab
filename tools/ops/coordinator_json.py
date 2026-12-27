@@ -11,6 +11,15 @@ value is missing or the condition is false, so a script can test the exit code.
   satisfied           exit 0 when ok and a "satisfied": true sits anywhere under result
   stages              the send receipt's prompt stages, space separated
   repo-id KEY         id of the orca repo whose remote canonicalKey is KEY
+  other-tasks REPO [PATH]...
+                      "issue<TAB>path" per Issue number a worktree of another project
+                      names in `orca worktree list` (other_tasks, #1948); REPO is this
+                      project's Orca repo id, PATHs its git worktrees; exit 1 with the
+                      reason on stderr when the list cannot be relied on
+  other-task-file ISSUE REPO DIR
+                      the owner/name of another project than REPO whose Issue ISSUE the
+                      task file in DIR (~/t<n>) links, or nothing (other_task_file,
+                      #1948; no stdin); exit 1 when a file there cannot be read
   terminals PATH      "handle agent lastOutputAt" per terminal of the worktree at PATH
   worktrees PREFIX [ISSUE]
                       "path<TAB>branch<TAB>folder<TAB>id" per orca worktree on branch
@@ -830,6 +839,84 @@ def task_issues(path: str | None, branch: str | None) -> list[int]:
         _TASK_BRANCH_BARE.match(branch or ""),
     )
     return list(dict.fromkeys(int(m.group(1)) for m in found if m))
+
+
+def orca_repo_id(doc, key: str) -> str | None:
+    """The id of the repo whose remote canonicalKey is KEY in `orca repo list`."""
+    for repo in get(doc, "result.repos") or []:
+        if (repo.get("gitRemoteIdentity") or {}).get("canonicalKey") == key:
+            return repo["id"]
+    return None
+
+
+def row_repo(row: dict) -> str:
+    """The Orca repo id of a worktree or terminal row, "" when it names none: repoId, else
+    what comes before "::" in worktreeId (a terminal) or id (a worktree)."""
+    if isinstance(row.get("repoId"), str) and row["repoId"]:
+        return row["repoId"]
+    for key in ("worktreeId", "id"):
+        repo, sep, _ = str(row.get(key) or "").partition("::")
+        if sep:
+            return repo
+    return ""
+
+
+def own_rows(rows: list, repo: str) -> list[dict]:
+    """The worktree or terminal ROWS of the Orca repo REPO (#1948): Orca lists every
+    project's, and another one may name its worktrees task-<n>-* too. A row that names no
+    repo stays, as before #1948: to lose an engineer's event is worse than one too many."""
+    return [r for r in rows if isinstance(r, dict) and row_repo(r) in ("", repo)]
+
+
+def other_tasks(doc, repo: str, own_paths: list[str]) -> dict[int, str]:
+    """{Issue number: path} the worktrees of other projects name (task_issues) in an
+    `orca worktree list` answer: what is named t<n> or task-<n> may be theirs, and stays
+    (#1948). A row that names no repo is this project's only when its path is one of
+    OWN_PATHS (`git worktree list`). ValueError when the list is not whole (not ok, cut
+    short, this host left out) or has no worktree of this project: Orca always has one."""
+    rows = get(doc, "result.worktrees")
+    if get(doc, "ok") is not True or not isinstance(rows, list):
+        raise ValueError("orca worktree list 失敗")
+    if get(doc, "result.truncated") is True:
+        raise ValueError("orca worktree list 沒有列完（truncated）")
+    if "local" in (get(doc, "result.hostScope.omittedHostIds") or []):
+        raise ValueError("orca worktree list 沒有列本機")
+    own = {_norm(p) for p in own_paths}
+    seen, out = False, {}
+    for row in rows:
+        if not isinstance(row, dict):
+            raise ValueError("orca worktree list 有讀不懂的列")
+        path = str(row.get("path") or "")
+        theirs = row_repo(row)
+        if theirs == repo or (not theirs and path and _norm(path) in own):
+            seen = True
+            continue
+        for n in task_issues(path, str(row.get("branch") or "")):
+            out.setdefault(n, path)
+    if not seen:
+        raise ValueError("orca worktree list 沒有本專案的 worktree")
+    return out
+
+
+def other_task_file(issue: int, repo: str, directory: str) -> str:
+    """The owner/name of a project other than REPO whose Issue ISSUE is linked in
+    DIRECTORY/task/*.md, or "": another project's ~/t<n> outlives its worktree (#1948).
+    OSError when it is there and cannot be read."""
+    folder = os.path.join(directory, "task")
+    if not os.path.lexists(folder):
+        return ""
+    link = re.compile(rf"github\.com/([\w.-]+/[\w.-]+)/issues/{issue}(?!\d)", re.I)
+    for name in sorted(os.listdir(folder)):
+        if not name.endswith(".md"):
+            continue
+        with open(
+            os.path.join(folder, name), encoding="utf-8", errors="replace"
+        ) as handle:
+            text = handle.read()
+        for found in link.findall(text):
+            if found.lower() != repo.lower():
+                return found
+    return ""
 
 
 def on_task_branch(issue: int, branch: str | None) -> bool:
@@ -1683,6 +1770,13 @@ def main(argv: list[str]) -> int:
         return 0
     if command == "guard":
         return _guard_args(args)
+    if command == "other-task-file":
+        try:
+            print(other_task_file(int(args[0]), args[1], args[2]))
+        except OSError as error:
+            print(error, file=sys.stderr)
+            return 1
+        return 0
     if command == "start-sessions":
         comments = _pages(sys.stdin.read())
         if comments is None:
@@ -1797,11 +1891,20 @@ def main(argv: list[str]) -> int:
         print(" ".join(str(s) for s in stages))
         return 0
     if command == "repo-id":
-        for repo in get(doc, "result.repos") or []:
-            if (repo.get("gitRemoteIdentity") or {}).get("canonicalKey") == args[0]:
-                print(repo["id"])
-                return 0
-        return 1
+        found = orca_repo_id(doc, args[0])
+        if found is None:
+            return 1
+        print(found)
+        return 0
+    if command == "other-tasks":
+        try:
+            tasks = other_tasks(doc, args[0], args[1:])
+        except ValueError as error:
+            print(error, file=sys.stderr)
+            return 1
+        for issue, path in sorted(tasks.items()):
+            print(f"{issue}\t{path}")
+        return 0
     if command == "terminals":
         want = _norm(args[0])
         for t in get(doc, "result.terminals") or []:

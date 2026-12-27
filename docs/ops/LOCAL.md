@@ -78,7 +78,7 @@ MSYS_NO_PATHCONV=1 docker run --rm --network none \
 
 | 清什麼 | 條件 |
 | --- | --- |
-| `~/t<n>`（名稱就是 `t` 加數字） | Issue（或 PR）`n` 讀回已關、沒有分支是 `task/<n>-*` 或目錄名是 `task-<n>-*` 的 worktree（#1799），且沒有未兌現的[統籌承諾](../COORDINATOR.md#無人值守運作)保留它（承諾的 Issue 是 `n`，或內文、連結寫到 `t<n>`／`task-<n>`）；經 `guard_dir`／`remove_tree`，裡面有 `.git`、是資料目錄或路徑經過連結就拒絕 |
+| `~/t<n>`（名稱就是 `t` 加數字） | Issue（或 PR）`n` 讀回已關、沒有分支是 `task/<n>-*` 或目錄名是 `task-<n>-*` 的 worktree（#1799），且沒有未兌現的[統籌承諾](../COORDINATOR.md#無人值守運作)保留它（承諾的 Issue 是 `n`，或內文、連結寫到 `t<n>`／`task-<n>`），而且[別的專案沒有用到 `n`](#別的專案用同一個單號)；經 `guard_dir`／`remove_tree`，裡面有 `.git`、是資料目錄或路徑經過連結就拒絕 |
 | 名稱是 `t<n>`／`task-<n>` 的 Docker 資源（agent 以 compose 建的資源只能是這種名稱或 smoke、正式 project，hook 擋其他名稱，[GUARDRAILS](../GUARDRAILS.md)，#976） | 同上；規則同結案的 `docker_cleanup`（已停止的容器、image 以 `repository:tag`、volume、network；有在跑的就全部留著）。前綴 `t`、`task-` 是 `workflow.json` 的 `task_prefixes`，規則只寫在 `coordinator_lib.sh` 的 `task_name_re`（[Docker 清理](WORKFLOW_CONFIG.md#docker-清理)，#1503） |
 | Claude Code 的 scratchpad（上表的位置） | 7 天內沒有任何檔案或目錄變動；本 session 的不刪，沒有 `CLAUDE_CODE_SESSION_ID`（不在 Claude Code 裡跑）就整段不刪。掃的是根目錄下所有專案，這台其他專案的 scratchpad 也照同一條件清；開著但 7 天沒動的 session 也會被清 |
 | `$TEMP/trivy-*`（Windows 的 docker scout 留下的） | 1 天內沒有變動 |
@@ -99,6 +99,16 @@ mkdir -p /tmp/ev && zstd -dc ~/stock-lab-data/evidence/<n>.tar.zst | tar -xf - -
 
 Issue 狀態、worktree 清單（git 沒有輸出或沒列出本 checkout 也算）或承諾檔讀不到時，該項一律留著。`compose_project` 或 `task_prefixes` 缺了或不對時不刪任何 Docker 資源、不 prune（`docker_skipped:config:<原因>`），沒有可用的前綴時目錄與 evidence 也全部留著（[Docker 清理](WORKFLOW_CONFIG.md#docker-清理)）。發佈 checkout（`release_dir_name`）看不到任務的 worktree，所以從那裡執行會拒絕。不碰的東西與完整規則見 [GUARDRAILS](../GUARDRAILS.md) 的「主機清理」列。
 
+### 別的專案用同一個單號
+
+這台的別的專案也用 `task/<n>-*` worktree、`~/t<n>` 與 `t<n>`／`task-<n>` 的 Docker 資源，而清理只查得到本專案的 Issue（#1948）。所以只憑單號認的東西，刪之前先問「別的專案有沒有用到 `n`」。判斷只寫在 `coordinator_lib.sh` 的 `other_project`，`sweep.sh`、`close_task.sh` 與 `disk_guard.sh` 共用：
+
+- `orca worktree list`（列出全部 repo）裡，別的 repo 有目錄名是 `task-<n>-*` 或 branch 是 `task/<n>`、`task/<n>-*` 的 worktree：保留，原因 `other_project:<worktree 路徑>`。沒有 repo 資訊的列，路徑在 `git worktree list` 裡才算本專案的，否則當成別人的。
+- 那個 worktree 已經移除，但 `~/t<n>/task/*.md`（任務檔）連到別的 repo 的 Issue `n`：保留，原因 `other_project:<owner/repo>`。
+- 清單讀不到、沒列完、15 秒內沒回答或沒有本專案的 worktree，或任務檔讀不到：保留，原因 `other_projects_unreadable`、`task_file_unreadable`。
+
+`close_task.sh` 遇到時照常結案，但 `--extra-dir` 給的 `~/t<issue>` 與該單的 Docker 資源留著（step `extra_kept:…`、`docker_kept:…`），要人看過再手動刪。已知限制：別的專案的 worktree 與 `~/t<n>` 都不在了、只剩 Docker 資源時認不出來；不是 Orca 開的 worktree 也可能不在清單裡。
+
 ### 磁碟不足自動清理
 
 [`tools/ops/disk_guard.py`](../../tools/ops/disk_guard.py)（#1760，入口 [`disk_guard.sh`](../../tools/ops/disk_guard.sh)）看兩個可用空間：主機的（資料目錄的 `df`）與 Docker VM 的（在正式的 scheduler 容器裡跑 `df`，它停著時改用 api，不另起容器）。兩者要分開看：OrbStack 在 VM 裡清出的空間不會馬上還給 Mac。單位是 GB（10^9 位元組）；門檻、每日時間與避開的時段在 `workflow.json` 的 `disk_guard`（[流程工具設定](WORKFLOW_CONFIG.md#鍵)）。
@@ -110,7 +120,7 @@ Issue 狀態、worktree 清單（git 沒有輸出或沒列出本 checkout 也算
 | 清什麼 | 條件 |
 | --- | --- |
 | `research-*` 容器 | 已停止超過 24 小時 |
-| 任務的 image（`t<n>`、`task-<n>`，規則同上表） | 沒有任何容器（含已停止的）在用，建立與打 tag 都超過 24 小時 |
+| 任務的 image（`t<n>`、`task-<n>`，規則同上表） | 沒有任何容器（含已停止的）在用，建立與打 tag 都超過 24 小時，而且[別的專案沒有用到 `n`](#別的專案用同一個單號)（用到記 `kept:image:<ref>:other_project`；讀不到時任務 image 全部保留，記 `other_projects_unreadable`，其他三列照清） |
 | 匿名 volume（使用者同意自動刪，#1790，[決定](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7973033899)；`disk_guard` 的 `anonymous_volumes` 是 `"delete"`，改成其他值或拿掉這個鍵就只列不刪） | 有 `com.docker.volume.anonymous` 標籤、名稱是 64 位十六進位、沒有任何容器（含已停止的）引用、建立超過 24 小時 |
 | build cache | 沒有 build 在跑（`docker buildx history ls`）。平常只清 24 小時沒用到的；低於派工下限、或派工與副本的空間真的不夠時才全清（之後的 build 要從頭來） |
 

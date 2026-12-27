@@ -25,7 +25,10 @@ limits, the daily time and the hours to stay out of are tools/ops/workflow.json
                                             host; what cannot be read is a refusal
 
 --names is coordinator_lib.sh's task_name_re, the one place the task names' rule is written:
-run it through disk_guard.sh. --problem REASON (docker_config_problem) deletes nothing.
+run it through disk_guard.sh. --others "N N…" is the numbers another project on this host
+uses too (coordinator_lib.sh other_issues, #1948): the images named for one stay. "?", or no
+--others, is not known: every task's image stays, and the rest is cleaned as ever.
+--problem REASON (docker_config_problem) deletes nothing.
 
 Exit 2 for anything unexpected (a full disk that takes no report): 1 is `need`'s refusal alone.
 
@@ -33,7 +36,8 @@ Deleted, whether or not the task is open; only what can be made again, and never
 -f of `builder prune` only skips its question):
   - containers named research-* that ended over 24 hours ago;
   - images with a repository or tag named for a task (--names), as repository:tag, that no
-    container (stopped ones too) uses and that were neither built nor tagged for 24 hours;
+    container (stopped ones too) uses and that were neither built nor tagged for 24 hours,
+    unless the number is another project's too (--others);
   - volumes with Docker's com.docker.volume.anonymous label and a 64-hex name, that no
     container (stopped ones too) refers to and that were created over 24 hours ago. The user
     agreed to this (#1790, issue 1 comment 7973033899): workflow.json
@@ -346,6 +350,11 @@ def issue_of(name: str, names: str) -> int | None:
     return int(m[2]) if m else None
 
 
+def numbers(text: str) -> frozenset[int] | None:
+    """--others: the Issue numbers, or None for "?" (not known)."""
+    return None if text == "?" else frozenset(map(int, text.split()))
+
+
 def size(text) -> int:
     m = re.fullmatch(r"([\d.]+)\s*([kKMGT]?B)", str(text).strip())
     return int(float(m[1]) * UNITS[m[2].upper()]) if m else 0
@@ -400,8 +409,16 @@ def item_text(x: dict) -> str:
 
 
 class Cleanup:
-    def __init__(self, at: float, names: str, everything: bool, dry_run: bool):
+    def __init__(
+        self,
+        at: float,
+        names: str,
+        others: frozenset[int] | None,
+        everything: bool,
+        dry_run: bool,
+    ):
         self.at, self.names, self.dry_run = at, names, dry_run
+        self.others = others  # None: not known
         self.everything = everything
         self.steps: list[str] = []
         self.unread = False
@@ -470,12 +487,18 @@ class Cleanup:
         for id_, tags, created, tagged in rows:
             for ref in tags or []:
                 repo, _, tag = ref.rpartition(":")
-                if not (issue_of(repo, self.names) or issue_of(tag, self.names)):
+                issues = {issue_of(repo, self.names), issue_of(tag, self.names)}
+                issues.discard(None)
+                if not issues:
                     continue
                 # A build all from cache keeps the old Created; its tag is new.
                 why = age_reason(self.at, epoch(created), epoch(tagged))
                 if id_ in used or ref in used:
                     why = "in_use"
+                if self.others is None:
+                    why = "other_projects_unreadable"
+                elif issues & self.others:
+                    why = "other_project"
                 if why:
                     self.steps.append(f"kept:image:{ref}:{why}")
                 else:
@@ -569,6 +592,7 @@ def clean(
     logs: Path,
     reason: str,
     names: str,
+    others: frozenset[int] | None,
     problem: str,
     before: dict,
     dry_run: bool = False,
@@ -579,7 +603,7 @@ def clean(
     at = now()
     last = last_report(logs)
     everything = short or bool(shortage(before, floors()))
-    job = Cleanup(at, names, everything, dry_run)
+    job = Cleanup(at, names, others, everything, dry_run)
     if problem or not names:
         job.skip("docker", f"config:{problem or '沒有任務資源名稱的規則'}")
     else:
@@ -653,7 +677,7 @@ def patrol(logs: Path) -> None:
         print(f"  只列不刪（那時的大小）：{listed}")
 
 
-def tick(logs: Path, names: str, problem: str) -> None:
+def tick(logs: Path, names: str, others: frozenset[int] | None, problem: str) -> None:
     if quiet(now()):
         return
     with locked(logs) as mine:
@@ -667,7 +691,7 @@ def tick(logs: Path, names: str, problem: str) -> None:
         reason = due(now(), is_low(free), last)
         if not reason:
             return
-        report = clean(logs, reason, names, problem, free)
+        report = clean(logs, reason, names, others, problem, free)
     print(
         f"reason={reason} removed={removed(report)} alert={int(bool(report['alert']))} "
         f"{free_text(report['after'])}"
@@ -687,7 +711,14 @@ def shortage(free: dict, needs: dict) -> str:
     return "；".join(parts)
 
 
-def need(logs: Path, names: str, problem: str, copy_of: str, to: str) -> int:
+def need(
+    logs: Path,
+    names: str,
+    others: frozenset[int] | None,
+    problem: str,
+    copy_of: str,
+    to: str,
+) -> int:
     free = measure(logs)
     if copy_of:
         key = "docker" if to == "volume" else "host"
@@ -724,7 +755,9 @@ def need(logs: Path, names: str, problem: str, copy_of: str, to: str) -> int:
                     free = measure(logs)
                     if wanted():
                         short = bool(shortage(free, needs))
-                        report = clean(logs, "need", names, problem, free, short=short)
+                        report = clean(
+                            logs, "need", names, others, problem, free, short=short
+                        )
                         largest = report["largest"]
                         note = f"（已清理，刪 {removed(report)} 項）"
                     break
@@ -753,6 +786,7 @@ def main(argv: list[str]) -> int:
     parser.add_argument("command", choices=("patrol", "tick", "run", "need"))
     parser.add_argument("logs", type=Path)
     parser.add_argument("--names", default="")
+    parser.add_argument("--others", type=numbers, default="?")
     parser.add_argument("--problem", default="")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--copy-of", default="")
@@ -773,13 +807,21 @@ def run(args: argparse.Namespace) -> int:
             print(f"磁碟：讀不到（{type(e).__name__}：{e}）")
         return 0
     if args.command == "tick":
-        tick(args.logs, args.names, args.problem)
+        tick(args.logs, args.names, args.others, args.problem)
         return 0
     if args.command == "need":
-        return need(args.logs, args.names, args.problem, args.copy_of, args.to)
+        return need(
+            args.logs, args.names, args.others, args.problem, args.copy_of, args.to
+        )
     if args.dry_run:
         report = clean(
-            args.logs, "manual", args.names, args.problem, measure(args.logs), True
+            args.logs,
+            "manual",
+            args.names,
+            args.others,
+            args.problem,
+            measure(args.logs),
+            True,
         )
     else:
         if quiet(now()):
@@ -792,7 +834,12 @@ def run(args: argparse.Namespace) -> int:
                 print("另一次清理正在跑", file=sys.stderr)
                 return 3
             report = clean(
-                args.logs, "manual", args.names, args.problem, measure(args.logs)
+                args.logs,
+                "manual",
+                args.names,
+                args.others,
+                args.problem,
+                measure(args.logs),
             )
     print(json.dumps(report, ensure_ascii=False))
     return 0

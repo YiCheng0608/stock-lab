@@ -89,9 +89,11 @@ Subcommands (LOGS is <data>/logs):
   stale LOGS NOW [--record-only]  "KEY<TAB>BODY" when a #1 comment is due (請開統籌, or
                                   統籌停在確認框, #720), else nothing
   record LOGS NOW [--prs F] [--comments F] [--worktrees F] [--source-logs DIR]
-         [--gh-refused ERROR] [--terminals F]
+         [--gh-refused ERROR] [--terminals F] [--repo-id ID]
                                   append the new events and print
-                                  "new=N pending=P unnotified=U wake=0|1 terminal=H"
+                                  "new=N pending=P unnotified=U wake=0|1 terminal=H";
+                                  ID is this project's Orca repo: another's rows in
+                                  the --worktrees listing do not count (own_listing)
   note-wake LOGS NOW OK TERMINAL DETAIL     OK is 1 or 0
   note-stale LOGS NOW KEY URL     URL "-" in record-only mode: kept in the state only
   beat LOGS NOW MODE GH_CALLS PID GH_FAILED [GH_ERROR [RUNNER HOST]]   GH_FAILED is
@@ -132,6 +134,7 @@ from coordinator_json import (
     newest_ci_run,
     on_task_branch,
     one_line,
+    own_rows,
     pr_line,
     run_gate,
     run_id,
@@ -588,6 +591,18 @@ def _task_rows(worktrees) -> list[tuple[str, str]]:
             name = "task/" + folder_name(path)[len("task-") :]
         rows.append((name, branch))
     return sorted(rows)
+
+
+def own_listing(worktrees, repo: str | None):
+    """An Orca worktree listing with this project's rows alone (coordinator_json.own_rows,
+    #1948): Orca lists every project's, and the slots and engineer events are this one's.
+    REPO is its Orca repo id; None: the listing holds no other project's
+    (wake_listener.py's /worktrees)."""
+    result = worktrees.get("result") if isinstance(worktrees, dict) else None
+    if not repo or not isinstance(result, dict):
+        return worktrees
+    rows = own_rows(result.get("worktrees") or [], repo)
+    return {**worktrees, "result": {**result, "worktrees": rows}}
 
 
 def task_worktree_count(worktrees) -> int | None:
@@ -1374,8 +1389,10 @@ def record(
     source_logs: Path | None = None,
     gh_refused: str | None = None,
     terminals=None,
+    repo: str | None = None,
 ) -> str:
     q = Queue(logs)
+    worktrees = own_listing(worktrees, repo)
     source_logs = source_logs or logs
     origin = q.origin(now)
     found: list[dict] = []
@@ -1770,6 +1787,7 @@ OPTIONS = {
             "--source-logs",
             "--gh-refused",
             "--terminals",
+            "--repo-id",
         ),
         (),
     ),
@@ -1846,6 +1864,7 @@ def main(argv: list[str]) -> int:
                 Path(opts["--source-logs"]) if opts.get("--source-logs") else None,
                 opts.get("--gh-refused"),
                 _load(opts.get("--terminals")),
+                opts.get("--repo-id"),
             )
         )
     elif command == "note-wake":

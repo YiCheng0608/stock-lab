@@ -305,6 +305,9 @@ class Guard:
 
         raw = io.BytesIO()
         command, *rest = args
+        # As disk_guard.sh with no other project's task on the host (#1948).
+        if command != "patrol" and "--others" not in rest:
+            rest += ["--others", ""]
         with pytest.MonkeyPatch.context() as patch:
             patch.setattr(tool, "call", call)
             if self.anonymous != "file":
@@ -609,6 +612,7 @@ def _install(h: Harness) -> Guard:  # noqa: F811
 
 def test_the_resident_monitor_cleans_and_goes_on_polling(mon: Harness) -> None:  # noqa: F811
     guard = _install(mon)
+    mon.orca_worktrees()  # whole, with no other project's task (#1948)
     proc = _resident(mon, MONITOR_SLEEP="0.2", DISK_GUARD_NOW=str(NOON.timestamp()))
     try:
         _wait_for(lambda: _log_lines(mon, "disk_guard"), 120)
@@ -697,6 +701,49 @@ def test_the_shell_entry_passes_the_task_names(h: Harness) -> None:  # noqa: F81
     result = h.run("disk_guard.sh", "run", DISK_GUARD_NOW=str(NOON.timestamp()))
     assert "缺鍵 task_prefixes" in json.loads(result.stdout)["steps"][0]
     assert len(guard.deletes()) == n
+
+
+def _shell_run(h: Harness) -> list[str]:  # noqa: F811
+    result = h.run("disk_guard.sh", "run", DISK_GUARD_NOW=str(NOON.timestamp()))
+    assert result.returncode == 0, result.stderr
+    return json.loads(result.stdout)["steps"]
+
+
+def test_an_image_another_project_may_own_stays(h: Harness) -> None:  # noqa: F811
+    """#1948: another repo has a worktree of its own Issue 10, and ~/t11's task file is
+    another project's: the images of 10 and 11 stay with the reason, that of 8 goes."""
+    guard = _install(h)
+    h.orca_worktrees(("repo-other", "/x/task-10-dev", "task/10-dev"))
+    (h.home / "t11" / "task").mkdir(parents=True)
+    (h.home / "t11" / "task" / "task.md").write_text(
+        "https://github.com/YiCheng0608/workflow/issues/11", encoding="utf-8"
+    )
+    steps = _shell_run(h)
+    assert "kept:image:task-10-backend:latest:other_project" in steps
+    assert "kept:image:stock-lab-web:t11-a:other_project" in steps
+    assert [d for d in guard.deletes() if d.startswith("rmi")] == [
+        "rmi task-8-research:x"
+    ]
+
+
+@pytest.mark.parametrize("how", ["fails", "hangs"])
+def test_without_orcas_list_every_task_image_stays(h: Harness, how: str) -> None:  # noqa: F811
+    """#1948: Orca's list not read, or not in time: no task's image goes; the research
+    container, the anonymous volume and the build cache go as ever."""
+    guard = _install(h)
+    if how == "fails":
+        h.answer("orca_worktree_list", {"ok": False, "error": {"code": "x"}})
+    else:
+        h.write("orca_worktree_list.hook", "sleep 60\n")
+    started = time.monotonic()
+    steps = _shell_run(h)
+    assert time.monotonic() - started < 45
+    assert "kept:image:task-10-backend:latest:other_projects_unreadable" in steps
+    assert guard.deletes() == [
+        "rm research-8-old",
+        f"volume rm {'a' * 64}",
+        "builder prune -f --all",
+    ]
 
 
 # --- AC-5: space before a copy and before a dispatch -----------------------------------------
