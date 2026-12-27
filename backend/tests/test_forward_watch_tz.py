@@ -25,8 +25,9 @@ import os
 import shutil
 import sqlite3
 import sys
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -660,3 +661,33 @@ def test_a_changed_preview_is_refused(
         ]
         assert any(message in problem for problem in refused), refused
         assert not out.exists()
+
+
+def test_a_buy_without_cash_is_in_no_count_and_no_expectancy():
+    """#1934: ten names locked in leave a positive residue for the next buy."""
+
+    days = [date(2027, 1, 4) + timedelta(days=k) for k in range(15)]
+    names = list(range(1, 11))
+
+    def quote(name, s):  # locked at limit down from the due session to 7
+        return pr.Quote(100.0, 100.0, True, False, name in names and 4 <= s < 8)
+
+    planned = SimpleNamespace(
+        picks={0: names, 5: [99]}, population={0: names, 5: [99]}, rows=[], coverage={}
+    )
+    panel = SimpleNamespace(sessions=days, index_close={})
+    run = tool._simulated(
+        {"panel": panel}, "TZS", {"hold": 5, "top": 10}, planned, quote, 0, 14
+    )
+    engine = pr.simulate(planned.picks, quote, 0, 14, 5, 10)
+    (left,) = [p for p in engine.positions if p.bought == 5]
+    assert 0 < left.cost < 1e-12 and left.proceeds is not None
+    for counts in run["counts"].values():
+        assert (counts["bought"], counts["no_cash"]) == (10, 1)
+    assert run["win"]["bought"] == len(run["positions"]) == 10
+    assert tool.net_expectancy(run["positions"])["trades"] == 10
+    # the positions as the engine gives them: the same mean
+    assert tool.net_expectancy(engine.positions) == tool.net_expectancy(
+        run["positions"]
+    )
+    assert run["equity"][0] == engine.equity

@@ -14466,6 +14466,7 @@ python3.12 tools/research/registration_threshold.py --sim-1827 "$E/1827/out/cal_
 **每月累積**（決定 Q4）
 - 本單 AC-3 交第一次向前報告：凍結前那段，加上凍結後到實跑日已成熟的部分。
 - 之後由統籌在每月檢討時，用同一份副本另跑一次：`python tools/research/same_pool_compare.py --db <副本> --out <目錄>/same_pool --min-free-gb 0`（[每月流程](#前瞻驗證-h1)第 3 步）。輸出放進同一個 `run-<YYYYMMDD>/`，在 #699 留一則「同池比較（到門檻才判）」，照 `summary.md` 貼兩份名單主看 K 的配對判定。
+- **限制**：每筆的欄位（買進筆數、勝率、淨期望、尾損）可能含[沒有現金的買進](backtest_data.md#沒有現金的買進)，工具已凍結，不改。判定只讀每日報酬、t、回撤與天數，不讀這些欄位（[#1934](https://github.com/YiCheng0608/stock-lab/issues/1934)）。
 - 到門檻時，統籌在 #1 提出替換、並列或不換。
 - `monthly_review.py` 不改。
 
