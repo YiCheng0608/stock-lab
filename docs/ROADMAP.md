@@ -179,7 +179,7 @@
 
 | 順位 | 項目 | 已有的 | 只補 | 開始條件 |
 | --- | --- | --- | --- | --- |
-| 一 | 兩個池的現行前 5 名在早年歷史（短線池 2012-05、候選池 2013-02 起，到 2014-12）有沒有賺、有沒有贏同池（[#1950](https://github.com/YiCheng0608/stock-lab/issues/1950)） | 上櫃三大法人早年（[#1755](https://github.com/YiCheng0608/stock-lab/issues/1755)）、動能差距（[#1896](https://github.com/YiCheng0608/stock-lab/issues/1896)）、60 日前瞻門檻（[#1897](https://github.com/YiCheng0608/stock-lab/issues/1897)） | 定義不變，只把 2014-12 以前的上櫃法人換成 #1755 補的；短線池看 5 日、候選池看 20 日，5／10／20 日並列。結果只用來在 #1 提案，不改三區的決策條件 | 進行中 |
+| 一 | 兩個池的現行前 5 名在早年歷史（短線池 2012-05、候選池 2013-02 起，到 2014-12）有沒有賺、有沒有贏同池（[#1950](https://github.com/YiCheng0608/stock-lab/issues/1950)） | 上櫃三大法人早年（[#1755](https://github.com/YiCheng0608/stock-lab/issues/1755)）、動能差距（[#1896](https://github.com/YiCheng0608/stock-lab/issues/1896)）、60 日前瞻門檻（[#1897](https://github.com/YiCheng0608/stock-lab/issues/1897)） | 已完成：兩個池對同池都分不出來。短線池持有 5 日，平均是負的（每日 −0.038 個百分點，校正後 −0.101～+0.025），不支持決策條件第 4 點；候選池持有 20 日，平均為正（+0.015，−0.023～+0.053），但早年漲跌幅 7%，等於少一個選股來源。三區的決策條件不變，兩區怎麼收在 [#1 提案](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-8129316156)問使用者（[結果](spec/backtest_data.md#早年段的結論)） | 已完成 |
 
 八批都守的規則：
 
