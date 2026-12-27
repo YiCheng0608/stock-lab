@@ -20,6 +20,8 @@
 - 查程式：codebase-memory 用 master 索引（project 名稱見 docs/ops/LOCAL.md「工具」，從 `origin/master` 派工時 dispatch.sh 已把它更新到你的起點並驗證；`--base` 子單的索引只對得上 master）；不要對自己的 worktree 跑 `index_repository`；自己改過的檔以 worktree 內的實際檔案為準（docs/WORKFLOW.md「程式索引」）。
 - 文件：<同 PR 要更新的文件>
 - 研究結論：照 docs/spec/evidence.md「研究規則」第 8 條寫，文字不能比判定強（不是研究任務就刪掉這行）
+- 研究存證：放 `$HOME/t<issue>/out/`，`$HOME/t<issue>/SHA256SUMS` 列 `out/…` 的每個檔，引用也寫 `out/`；統籌照原名搬到 `evidence/<issue>/`。不放 `t<issue>/evidence/`，搬過去會少一層、結案被擋（不是研究任務就刪掉這行）
+- 實跑用的 clone：收到「review：可合併」、不會再重跑時，自己核對（工作樹乾淨、沒有 stash、HEAD 已推上去）並刪掉；暫存目錄裡有 `.git`，`close_task.sh` 會停下（沒有建 clone 就刪掉這行）
 - UI 任務：更新 `.claude/skills/verify-stock-lab/features/` 對應的檔，或寫明不需更新。
 
 ## 白名單（可改的檔）
