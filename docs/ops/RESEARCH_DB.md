@@ -3380,6 +3380,8 @@ MSYS_NO_PATHCONV=1 docker run -d --name t<issue>-gen --network none --memory 1g 
 
 **`truncation_audit`（#1930）的實測**（2026-12-27，head `7153cb5b`，研究 DB 日線到 2026-11-13，研究 volume `:ro`，容器 `--memory 4g --memory-swap 4g --oom-score-adj 1000`，`--jobs 3`，40 個名單日、兩個池）：378 秒（完整側載入加重建 239 秒，截尾側 40 天約 139 秒），主程序峰值 1.36 GB。第 2 次 332 秒，峰值相同。單獨載入一天的截尾側（2019-11-12）15 秒、0.20 GB。
 
+**`list_overlap_ablation`（#1937）的實測**（2026-12-27，head `6b9cd4c1`，研究 DB 日線到 2026-11-13，研究 volume `:ro`，容器 `--cpus 1 --memory 4g --memory-swap 4g --oom-score-adj 1000`，探索段＋已用段、短線池、K＝5／10／20）：252 秒（載入 190 秒、6 格 27 秒、貢獻與換掉的 35 秒），峰值 1.36 GB。第 2 次 306 秒（載入 236 秒），峰值相同。第 2 次第一次叫起時可用記憶體 4.6 GB，被工具的門檻擋下、沒有讀 DB，27 秒後重新起跑。`--inventory` 不開 DB，幾秒。
+
 **`loss_attribution`（#1874）的實測**（2026-12-25，head `549abb4f`，研究 DB 日線到 2026-11-13，研究 volume `:ro`，容器 `--memory 4g --memory-swap 4g --oom-score-adj 1000`，探索段＋已用段、兩個池、K＝5／10／20）：2,382 秒（載入 193 秒、12 格合計 2,188 秒，探索段每格約 4 分鐘、已用段約 2 分鐘），峰值 1.51 GB。第 2 次 2,355 秒，峰值相同。
 
 **`group_hit_rate`（#1833）與 `perf_panel`（#1609）的實測**（2026-12-24，正式 DB 副本 6.1 GB、日線到 2026-12-23，不讀研究 DB，容器 `--memory 4g`，同一個容器依序跑，PR #1847）：`group_hit_rate` 40 秒、峰值 0.20 GB；`perf_panel` 28 秒、峰值 0.21 GB。名單日越多越久。
