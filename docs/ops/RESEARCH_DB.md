@@ -2126,7 +2126,7 @@ docker run -d --name research-1121-foreign "${R[@]}" "$IMG" \
 
 研究 DB 的 `finmind_institutional_daily`：上櫃普通股 2007-04-23～2014-11-28 的外資、投信、自營商淨買賣超（股），來源 FinMind，接在官方起點 2014-12-01 之前。口徑、核對結果與使用條件見 [DATA_SOURCES](../DATA_SOURCES.md#上櫃三大法人早年finmind)。正式 DB 只有 `0086` 建的空表，不寫入。
 
-- **和官方分開**：官方值在 `chip_snapshots`，這張表不併進去，`evidence_lib._load_chips` 讀不到它。要用的研究自己讀這張表，並在登記時寫明 2014-12-01 前後換了來源、投信與自營商未經官方核對。
+- **和官方分開**：官方值在 `chip_snapshots`，這張表不併進去，`evidence_lib._load_chips` 讀不到它。要用的研究自己讀這張表（目前只有 [`early_history`](../spec/backtest_data.md#早年段)，#1950），並在登記時寫明 2014-12-01 前後換了來源、投信與自營商未經官方核對。
 - **一列**是一檔一個交易日：`foreign_net_shares`、`trust_net_shares`、`dealer_net_shares`（某一類沒有列就是 NULL）、`available_date`、`source`（`finmind`）、`raw_payload_id`、`collected_at`（抓取時間，不是當年的公布時間）。
 - **沒有列不是 0**：FinMind 那天沒有列就沒有列。官方表的「沒列＝當天沒有法人進出」不能套用在這裡。
 - **不寫的列**：那天沒有上櫃日線（例如轉上市之後）、單邊買進或賣出超過當天成交量（列在輸出的 `over_volume`）、2014-12-01 以後。
@@ -3381,6 +3381,8 @@ MSYS_NO_PATHCONV=1 docker run -d --name t<issue>-gen --network none --memory 1g 
 **`truncation_audit`（#1930）的實測**（2026-12-27，head `7153cb5b`，研究 DB 日線到 2026-11-13，研究 volume `:ro`，容器 `--memory 4g --memory-swap 4g --oom-score-adj 1000`，`--jobs 3`，40 個名單日、兩個池）：378 秒（完整側載入加重建 239 秒，截尾側 40 天約 139 秒），主程序峰值 1.36 GB。第 2 次 332 秒，峰值相同。單獨載入一天的截尾側（2019-11-12）15 秒、0.20 GB。
 
 **`list_overlap_ablation`（#1937）的實測**（2026-12-27，head `6b9cd4c1`，研究 DB 日線到 2026-11-13，研究 volume `:ro`，容器 `--cpus 1 --memory 4g --memory-swap 4g --oom-score-adj 1000`，探索段＋已用段、短線池、K＝5／10／20）：252 秒（載入 190 秒、6 格 27 秒、貢獻與換掉的 35 秒），峰值 1.36 GB。第 2 次 306 秒（載入 236 秒），峰值相同。第 2 次第一次叫起時可用記憶體 4.6 GB，被工具的門檻擋下、沒有讀 DB，28 秒後重新起跑。`--inventory` 不開 DB，幾秒。
+
+**`early_history`（#1950）的實測**（2026-12-28，head `363891df`，研究 DB 日線到 2026-11-13，研究 volume `:ro`，容器 `--memory 4g --memory-swap 4g --oom-score-adj 1000`，`--jobs 3`，早年段＋探索段、兩個池、K＝5／10／20）：657 秒（載入 216 秒、重建探索段 254 秒、早年段 120 秒、12 格與同一批 67 秒），主程序峰值 1.55 GB。第 2 次 608 秒，峰值相同。`--inventory` 758 秒（早年段多重建一次「不用 FinMind」的名單），峰值相同。
 
 **`loss_attribution`（#1874）的實測**（2026-12-25，head `549abb4f`，研究 DB 日線到 2026-11-13，研究 volume `:ro`，容器 `--memory 4g --memory-swap 4g --oom-score-adj 1000`，探索段＋已用段、兩個池、K＝5／10／20）：2,382 秒（載入 193 秒、12 格合計 2,188 秒，探索段每格約 4 分鐘、已用段約 2 分鐘），峰值 1.51 GB。第 2 次 2,355 秒，峰值相同。
 

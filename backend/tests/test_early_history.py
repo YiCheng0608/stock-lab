@@ -29,6 +29,7 @@ base, bb, pr, lib = walks.base, abl.bb, abl.pr, walks.lib
 tool = walks._tool("early_history")
 
 OFFICIAL = date(2014, 12, 1)
+DEFINITIONS_SHA256 = "3c56e8cd169fad56af7c844a4b6b4fa7e66d8ac948d720c1ebe42d34c1d761ae"
 
 
 # --- the TPEx institutions ------------------------------------------------------------------
@@ -465,3 +466,9 @@ def test_the_command_refuses_production(copy_db, monkeypatch, capsys):
             "--min-free-gb", "0"]  # fmt: skip
     assert tool.main(args) == 2
     assert "refused" in json.loads(capsys.readouterr().out)
+
+
+def test_the_definitions_are_the_approved_ones():
+    """The ones of 決定 8128191444 and of the published run."""
+
+    assert tool.definitions_sha256() == DEFINITIONS_SHA256
