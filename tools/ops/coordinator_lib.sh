@@ -272,8 +272,9 @@ other_project() {
   return 1
 }
 
-# other_issues: every number other_project holds, space-separated, for disk_guard.py; "?"
-# when Orca's list cannot be read (then it holds them all).
+# other_issues: every number other_project holds, space-separated, for disk_guard.py; "none"
+# when there is none, "?" when Orca's list cannot be read (then it holds them all). Nothing
+# printed is a run that was cut short: disk_guard.py reads that as "?".
 other_issues() {
   local dir n out=()
   other_project 0 || :
@@ -284,7 +285,21 @@ other_issues() {
     n="${BASH_REMATCH[1]}"
     ! other_project "$n" || out+=("$n")
   done
-  echo "${out[*]-}"
+  [ ${#out[@]} -gt 0 ] || out=(none)
+  echo "${out[*]}"
+}
+
+# other_dir DIR: whether DIR is, or lies in, a directory named t<n> whose n other_project
+# holds (it sets other_why); close_task.sh's --extra-dir, whatever Issue it closes.
+other_dir() {
+  local p part parts=()
+  p="$(native "$1")" || { other_why=path_unreadable; return 0; }
+  IFS=/ read -r -a parts <<<"$p"
+  for part in "${parts[@]+"${parts[@]}"}"; do
+    [[ "$part" =~ ^[tT]0*([0-9]+)$ ]] || continue
+    ! other_project "${BASH_REMATCH[1]}" || return 0
+  done
+  return 1
 }
 
 # docker_listing: the containers, images, volumes and networks, one tab-separated line each

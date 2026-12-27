@@ -177,6 +177,7 @@ def _assert_shared_names_kept(h: Harness, steps: list[str], why: str) -> None:
         ("task-2-dev", "task/2-dev"),
         ("task-2-dev", ""),  # detached
         ("escolar", "task/2-dev"),
+        ("task-2", ""),  # no slug, detached (PR #1949 review 3)
         ("task-9-x", "task/2"),  # the two name different Issues: both stay
     ],
 )
@@ -276,6 +277,31 @@ def test_sweep_keeps_another_projects_directory_after_its_worktree_is_gone(
     task.mkdir()
     _, line = _sweep(h)
     _assert_shared_names_kept(h, line["steps"], "task_file_unreadable")
+
+
+@pytest.mark.parametrize("how", ["no_permission", "link_loop"])
+def test_sweep_keeps_docker_when_the_directory_cannot_be_looked_into(
+    h: Harness, how: str
+) -> None:
+    """PR #1949 review 2: ~/t2 that cannot be entered may hold another project's task file:
+    its Docker resources stay. Only a task/ that is not there says there is none."""
+    _shared_names(h)
+    d = h.home / "t2"
+    if how == "link_loop":
+        shutil.rmtree(d)
+        d.symlink_to(d)
+    else:
+        if os.geteuid() == 0:
+            pytest.skip("root enters any directory")
+        d.chmod(0)
+    try:
+        _, line = _sweep(h)
+    finally:
+        if how == "no_permission":
+            d.chmod(0o755)
+    assert "sweep_kept:docker:2:task_file_unreadable" in line["steps"], line["steps"]
+    assert f"sweep_kept:dir:{d.as_posix()}:task_file_unreadable" in line["steps"]
+    assert _docker_left(h, "volumes") == ["task-2_data"]
 
 
 def test_a_worktree_row_without_a_repo_is_ours_only_by_its_path(h: Harness) -> None:

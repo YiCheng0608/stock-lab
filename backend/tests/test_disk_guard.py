@@ -307,7 +307,7 @@ class Guard:
         command, *rest = args
         # As disk_guard.sh with no other project's task on the host (#1948).
         if command != "patrol" and "--others" not in rest:
-            rest += ["--others", ""]
+            rest += ["--others", "none"]
         with pytest.MonkeyPatch.context() as patch:
             patch.setattr(tool, "call", call)
             if self.anonymous != "file":
@@ -744,6 +744,15 @@ def test_without_orcas_list_every_task_image_stays(h: Harness, how: str) -> None
         f"volume rm {'a' * 64}",
         "builder prune -f --all",
     ]
+
+
+@pytest.mark.parametrize("others", ["", " ", "?", "1 x"])
+def test_no_answer_about_the_others_is_not_none(guard: Guard, others: str) -> None:
+    """PR #1949 review 1: only "none" says no other project uses a number. Nothing at all is
+    what a subshell of disk_guard.sh that was killed prints: every task image stays."""
+    guard.run("tick", "--names", NAMES, "--others", others)
+    assert not [d for d in guard.deletes() if d.startswith("rmi")]
+    assert "removed:build_cache" in guard.report()["steps"]
 
 
 # --- AC-5: space before a copy and before a dispatch -----------------------------------------

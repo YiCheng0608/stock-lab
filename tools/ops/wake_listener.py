@@ -228,14 +228,14 @@ def engineer_terminals(orca: str, calls: list | None = None) -> list[dict] | Non
     """The engineer terminals of the task worktrees (#873), each {"handle", "branch",
     "worktreePath", "title", "agentWait", "command"}: the terminals `orca terminal list`
     puts in a task worktree (coordinator_json.task_issue: its folder or its branch, #1799)
-    of this project (_own, #1948)
+    of this project (_own, #1948; of every project when its repo id cannot be read)
     with an agentIdentity (Claude Code runs in it; the bare shell Orca opens in the same
     worktree has none). branch is "" when detached, worktreePath the folder's name alone,
     left out when Orca gives none. agentWait is `orca terminal show`'s,
     read as orca_wake.sh reads the coordinator's (#720): an object at a permission or
     trust menu, null at none, left out when Orca cannot tell or the show failed. At a
     menu, command is its first line (menu_command of `orca terminal read --screen`).
-    None when the list, or whose its rows are, cannot be read. CALLS, when given, gets each orca call's (name,
+    None when the list cannot be read. CALLS, when given, gets each orca call's (name,
     seconds, result), as _orca_json gives it (#1613)."""
     started = time.monotonic()
 
@@ -248,9 +248,10 @@ def engineer_terminals(orca: str, calls: list | None = None) -> list[dict] | Non
     rows = ((doc or {}).get("result") or {}).get("terminals")
     if not isinstance(rows, list):
         return None
-    rows = _own(rows, orca, left(), calls)
-    if rows is None:
-        return None
+    # Whose they are cannot be told: all of them, as before #1948. An event about another
+    # project's engineer is better than none about ours at a menu.
+    mine = _own(rows, orca, left(), calls)
+    rows = rows if mine is None else mine
     out = []
     for row in rows:
         if not isinstance(row, dict):
@@ -525,7 +526,7 @@ def main(argv: list[str]) -> int:
         # A command name (orca) as the program to run: orca.cmd on Windows.
         rows = engineer_terminals(shutil.which(args.orca) or args.orca, _StderrCalls())
         if rows is None:
-            print("orca terminal list 或 repo list 讀不到", file=sys.stderr)
+            print("orca terminal list 讀不到", file=sys.stderr)
             return 1
         sys.stdout.reconfigure(encoding="utf-8")
         print(terminals_answer(rows))

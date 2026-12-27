@@ -38,9 +38,9 @@
 # already closed (a rerun) is left as it is; a failed close of an open Issue stops here,
 # nothing deleted.
 # When another project has a task of the same number, or Orca's list of every project's
-# worktrees cannot be read (#1948, other_project in coordinator_lib.sh), ~/t<issue> given as
-# --extra-dir and the task's Docker resources stay: steps extra_kept:<dir>:<why> and
-# docker_kept:<why>. The names do not tell whose they are; look, then delete by hand.
+# worktrees cannot be read (#1948, other_project in coordinator_lib.sh), the task's Docker
+# resources stay: step docker_kept:<why>. So does an --extra-dir named t<n>, or inside one,
+# when that n (this Issue's or not) is another project's: step extra_kept:<dir>:<why>. The names do not tell whose they are; look, then delete by hand.
 # Then: close the terminals (each whole tab, read back as gone, #1761; the agents are not
 # ended first as take_over.sh does: their workspace goes next), `orca worktree rm --force`, `git worktree prune`, delete the
 # local branch (one orca already deleted counts: step branch_already_gone, #290) and the
@@ -561,8 +561,8 @@ for dir in "${extra[@]+"${extra[@]}"}"; do
   # A file is not checked for references (evidence_check looks under directories), so it is
   # no --extra-dir (PR #1554 review).
   [ -L "$dir" ] || [ ! -e "$dir" ] || [ -d "$dir" ] || refuse "--extra-dir $dir 不是目錄"
-  if [ -n "$others_why" ] && { within "$dir" "$HOME/t$issue" || within "$HOME/t$issue" "$dir"; }; then
-    steps+=("extra_kept:$dir:$others_why")
+  if other_dir "$dir"; then
+    steps+=("extra_kept:$dir:$other_why")
     continue
   fi
   if [ -e "$dir" ] || [ -L "$dir" ]; then extra_live+=("$dir"); else steps+=("extra_absent:$dir"); fi

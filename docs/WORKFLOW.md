@@ -121,7 +121,7 @@ export MSYS_NO_PATHCONV=1   # Windows：否則 Git Bash 會把 -v 的容器路�
 - 後端只跑改動相關的測試檔（改到的模組與腳本自己的測試，以及讀它們的測試），不跑全套：全套後端 pytest 由 PR CI 的 `backend` job 跑（每個 PR 都跑，[CI 後端測試分流](ops/WORKFLOW_REFERENCE.md#ci-後端測試分流)）。PR 本文的驗證寫本機跑了哪些測試檔（#595：本機全套要 52～68 分鐘，是同時最吃資源的工作，又沒有比 CI 多驗到東西）。
 - 有真 env file 時，哪些輸出會帶 token、不能貼到 GitHub，見 [Docker compose](ops/SETUP.md#docker-compose) 的 `STOCK_ENV_FILE`。
 - 台北 21:30～23:30 不跑全套 pytest 與 `docker build`，當晚 daily 成功後提早放行（[daily 時段的放行](ops/COORDINATOR_REFERENCE.md#daily-時段的放行)）。
-- 結案時（[任務流程](#任務流程)第 6 步）統籌在 `close_task.sh` 之前跑 `docker compose -p task-<issue> -f docker-compose.yml -f docker-compose.dev.yml down --volumes --rmi all`，刪掉這個 project 的容器、網路、volume 與 image；`$T` 以 `--extra-dir` 交給 `close_task.sh`。
+- 結案時（[任務流程](#任務流程)第 6 步）統籌在 `close_task.sh` 之前跑 `docker compose -p task-<issue> -f docker-compose.yml -f docker-compose.dev.yml down --volumes --rmi all`，刪掉這個 project 的容器、網路、volume 與 image；`$T` 以 `--extra-dir` 交給 `close_task.sh`。這個 `down` 不經 `close_task.sh` 的保護，先確認別的專案沒有用 `<issue>`（[別的專案用同一個單號](ops/LOCAL.md#別的專案用同一個單號)，#1948）：`bash -c 'script_dir=$PWD/tools/ops; . tools/ops/coordinator_lib.sh && find_python && if other_project <issue>; then echo "不要 down：$other_why"; else echo 沒有別的專案用; fi'`，印出「沒有別的專案用」才跑；印別的或沒有輸出就不跑，先看是誰的。
 
 每個 checkout 設一次 `git config blame.ignoreRevsFile .git-blame-ignore-revs`，`git blame` 會略過 [`.git-blame-ignore-revs`](../.git-blame-ignore-revs) 列出的全檔格式化 commit。
 

@@ -476,7 +476,8 @@ def test_a_worktree_on_another_branch_is_answered_by_its_folder(h) -> None:
 @needs_exec_orca
 def test_the_listener_leaves_other_projects_out(h) -> None:
     """#1948: /worktrees and /terminals answer this project's rows alone; without its id
-    in `orca repo list` both are 502, never an empty list."""
+    in `orca repo list` /worktrees is 502, never an empty list, and /terminals answers every
+    project's: an engineer of ours at a menu must not be missed (PR #1949 review)."""
     theirs = "/x/task-1-dev"
     h.orca_worktrees(
         (REPO_ID, "/x/task-10-x", "task/10-x"),
@@ -512,9 +513,11 @@ def test_the_listener_leaves_other_projects_out(h) -> None:
     one = _fresh(h)
     try:
         assert one.post("/worktrees") == (502, {"result": "orca_failed"})
-        assert one.post("/terminals") == (502, {"result": "orca_failed"})
+        _, terminals = one.post("/terminals")
     finally:
         one.stop()
+    handles = [t["handle"] for t in terminals["result"]["terminals"]]
+    assert handles == ["term_theirs", "term_ours"]
 
 
 @needs_exec_orca
@@ -848,7 +851,4 @@ def test_terminals_writes_a_timed_out_and_a_failed_call(h, monkeypatch) -> None:
     assert _call_lines(result.stderr) == [
         ("terminal_list", _call_lines(result.stderr)[0][1], "exit1")
     ]
-    assert (
-        result.stderr.strip().splitlines()[-1]
-        == "orca terminal list 或 repo list 讀不到"
-    )
+    assert result.stderr.strip().splitlines()[-1] == "orca terminal list 讀不到"

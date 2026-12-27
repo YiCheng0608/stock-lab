@@ -3300,9 +3300,11 @@ def test_another_projects_engineer_at_a_menu_is_no_event(mon: Harness) -> None:
     _polls(mon, range(11))
     assert [e["ref"] for e in _menu_events(mon)] == ["#10"]
     assert not any("term_theirs" in c for c in mon.calls("orca"))
-    # Whose they are cannot be told: not read, and the stretch stays.
+    # Whose they are cannot be told: every one counts, so ours is never missed.
     mon.answer("orca_repo_list", _ok({"repos": []}))
-    assert "terminals=failed" in _monitor(mon, at=NOW + 660).stdout
+    assert "terminals=failed" not in _monitor(mon, at=NOW + 660).stdout
+    _monitor(mon, at=NOW + 1260)
+    assert sorted(e["ref"] for e in _menu_events(mon)) == ["#10", "#316"]
 
 
 def test_a_set_found_in_the_daily_window_is_recorded_after_it(mon: Harness) -> None:

@@ -113,6 +113,27 @@ def test_close_task_removes_the_docker_resources_named_for_the_task(
     assert line["board"] == "完成"
 
 
+def test_close_task_keeps_another_issues_directory_of_another_project(
+    close: Harness,
+) -> None:
+    """PR #1949 review 4: --extra-dir ~/t2, or a directory in it, while closing 282: 2 is
+    another project's, so it stays; ~/t3, which nobody else uses, and t282 go."""
+    listing = json.loads((close.fake / "orca_worktree_list.json").read_text("utf-8"))
+    listing["result"]["worktrees"].append(
+        {"repoId": "repo-other", "path": "/x/task-2-dev", "branch": ""}
+    )
+    close.answer("orca_worktree_list", listing)
+    inside, whole, free = (close.home / x for x in ("t2/b1", "t2", "t3"))
+    inside.mkdir(parents=True)
+    free.mkdir()
+    result = close.close_task(inside, whole, free, close.extra)
+    assert result.returncode == 0, result.stdout + result.stderr
+    steps = _json_line(result)["steps"]
+    for kept in (inside, whole):
+        assert f"extra_kept:{kept.as_posix()}:other_project:/x/task-2-dev" in steps
+    assert inside.is_dir() and not free.exists() and not close.extra.exists()
+
+
 @pytest.mark.parametrize("how", ["other_worktree", "unreadable"])
 def test_close_task_keeps_what_may_be_another_projects(
     docker: Harness, how: str
@@ -136,12 +157,14 @@ def test_close_task_keeps_what_may_be_another_projects(
     docker.answer("orca_worktree_list", listing)
     named = docker.home / "t282"
     (named / "b1").mkdir(parents=True)
-    result = docker.close_task(docker.extra, named)
+    other = docker.root / "scratch"
+    other.mkdir()
+    result = docker.close_task(other, named)
     assert result.returncode == 0, result.stdout + result.stderr
     line = _json_line(result)
     assert f"docker_kept:{why}" in line["steps"]
     assert f"extra_kept:{named.as_posix()}:{why}" in line["steps"]
-    assert (named / "b1").is_dir() and not docker.extra.exists()
+    assert (named / "b1").is_dir() and not other.exists()
     assert not docker.wt.exists()
     assert _docker_deletes(docker) == []
     for kind in KINDS:

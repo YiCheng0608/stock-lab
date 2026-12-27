@@ -26,8 +26,8 @@ limits, the daily time and the hours to stay out of are tools/ops/workflow.json
 
 --names is coordinator_lib.sh's task_name_re, the one place the task names' rule is written:
 run it through disk_guard.sh. --others "N N…" is the numbers another project on this host
-uses too (coordinator_lib.sh other_issues, #1948): the images named for one stay. "?", or no
---others, is not known: every task's image stays, and the rest is cleaned as ever.
+uses too (coordinator_lib.sh other_issues, #1948): the images named for one stay. "none" is
+that there is none; "?", nothing, or no --others is not known: every task's image stays, and the rest is cleaned as ever.
 --problem REASON (docker_config_problem) deletes nothing.
 
 Exit 2 for anything unexpected (a full disk that takes no report): 1 is `need`'s refusal alone.
@@ -351,8 +351,14 @@ def issue_of(name: str, names: str) -> int | None:
 
 
 def numbers(text: str) -> frozenset[int] | None:
-    """--others: the Issue numbers, or None for "?" (not known)."""
-    return None if text == "?" else frozenset(map(int, text.split()))
+    """--others: the Issue numbers, none for "none"; None (not known) for "?", for nothing (a
+    subshell cut short prints that) and for anything else."""
+    if text.strip() == "none":
+        return frozenset()
+    found = text.split()
+    if not found or not all(x.isascii() and x.isdigit() for x in found):
+        return None
+    return frozenset(map(int, found))
 
 
 def size(text) -> int:

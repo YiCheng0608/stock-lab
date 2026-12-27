@@ -831,6 +831,11 @@ def task_issue(path: str | None, branch: str | None) -> int | None:
     return int(match.group(1)) if match else None
 
 
+# As a folder of another project may be named, no slug needed: other_tasks alone, which may
+# only keep more (#1948).
+_TASK_FOLDER_BARE = re.compile(r"task-(\d+)(?:-|$)", re.IGNORECASE)
+
+
 def task_issues(path: str | None, branch: str | None) -> list[int]:
     """Every Issue the folder, then the branch (task/<n> with no slug too), names: what
     deletes a task's things keeps them while a worktree names it either way."""
@@ -869,7 +874,7 @@ def own_rows(rows: list, repo: str) -> list[dict]:
 
 
 def other_tasks(doc, repo: str, own_paths: list[str]) -> dict[int, str]:
-    """{Issue number: path} the worktrees of other projects name (task_issues) in an
+    """{Issue number: path} the worktrees of other projects name (task_issues, and a folder task-<n> with no slug) in an
     `orca worktree list` answer: what is named t<n> or task-<n> may be theirs, and stays
     (#1948). A row that names no repo is this project's only when its path is one of
     OWN_PATHS (`git worktree list`). ValueError when the list is not whole (not ok, cut
@@ -891,7 +896,9 @@ def other_tasks(doc, repo: str, own_paths: list[str]) -> dict[int, str]:
         if theirs == repo or (not theirs and path and _norm(path) in own):
             seen = True
             continue
-        for n in task_issues(path, str(row.get("branch") or "")):
+        named = task_issues(path, str(row.get("branch") or ""))
+        bare = _TASK_FOLDER_BARE.match(folder_name(path))
+        for n in [*named, *([int(bare.group(1))] if bare else [])]:
             out.setdefault(n, path)
     if not seen:
         raise ValueError("orca worktree list 沒有本專案的 worktree")
@@ -903,8 +910,10 @@ def other_task_file(issue: int, repo: str, directory: str) -> str:
     DIRECTORY/task/*.md, or "": another project's ~/t<n> outlives its worktree (#1948).
     OSError when it is there and cannot be read."""
     folder = os.path.join(directory, "task")
-    if not os.path.lexists(folder):
-        return ""
+    try:
+        os.lstat(folder)
+    except (FileNotFoundError, NotADirectoryError):
+        return ""  # any other error is not "none": no permission, a link loop
     link = re.compile(rf"github\.com/([\w.-]+/[\w.-]+)/issues/{issue}(?!\d)", re.I)
     for name in sorted(os.listdir(folder)):
         if not name.endswith(".md"):

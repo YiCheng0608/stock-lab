@@ -103,11 +103,11 @@ Issue 狀態、worktree 清單（git 沒有輸出或沒列出本 checkout 也算
 
 這台的別的專案也用 `task/<n>-*` worktree、`~/t<n>` 與 `t<n>`／`task-<n>` 的 Docker 資源，而清理只查得到本專案的 Issue（#1948）。所以只憑單號認的東西，刪之前先問「別的專案有沒有用到 `n`」。判斷只寫在 `coordinator_lib.sh` 的 `other_project`，`sweep.sh`、`close_task.sh` 與 `disk_guard.sh` 共用：
 
-- `orca worktree list`（列出全部 repo）裡，別的 repo 有目錄名是 `task-<n>-*` 或 branch 是 `task/<n>`、`task/<n>-*` 的 worktree：保留，原因 `other_project:<worktree 路徑>`。沒有 repo 資訊的列，路徑在 `git worktree list` 裡才算本專案的，否則當成別人的。
+- `orca worktree list`（列出全部 repo）裡，別的 repo 有目錄名是 `task-<n>`、`task-<n>-*` 或 branch 是 `task/<n>`、`task/<n>-*` 的 worktree：保留，原因 `other_project:<worktree 路徑>`。沒有 repo 資訊的列，路徑在 `git worktree list` 裡才算本專案的，否則當成別人的。
 - 那個 worktree 已經移除，但 `~/t<n>/task/*.md`（任務檔）連到別的 repo 的 Issue `n`：保留，原因 `other_project:<owner/repo>`。
 - 清單讀不到、沒列完、15 秒內沒回答或沒有本專案的 worktree，或任務檔讀不到：保留，原因 `other_projects_unreadable`、`task_file_unreadable`。
 
-`close_task.sh` 遇到時照常結案，但 `--extra-dir` 給的 `~/t<issue>` 與該單的 Docker 資源留著（step `extra_kept:…`、`docker_kept:…`），要人看過再手動刪。已知限制：別的專案的 worktree 與 `~/t<n>` 都不在了、只剩 Docker 資源時認不出來；不是 Orca 開的 worktree 也可能不在清單裡。
+`close_task.sh` 遇到時照常結案，但該單的 Docker 資源（step `docker_kept:…`），以及 `--extra-dir` 裡名稱是 `t<m>`（或在它底下）而別的專案用到 `m` 的目錄（不限本單，step `extra_kept:…`）都留著，要人看過再手動刪。已知限制：別的專案的 worktree 與 `~/t<n>` 都不在了、只剩 Docker 資源時認不出來；worktree 已移除，而 `~/t<n>/task/*.md` 沒有完整的 Issue 網址（`github.com/<owner>/<repo>/issues/<n>`）時也認不出來，照刪；不是 Orca 開的 worktree 可能不在清單裡。
 
 ### 磁碟不足自動清理
 
