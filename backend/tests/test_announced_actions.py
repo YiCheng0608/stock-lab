@@ -174,7 +174,11 @@ def test_an_unreadable_capture_leaves_the_stored_rows(
     stock,
     content,
     caplog,
+    monkeypatch,
 ):
+    # A migration run earlier in the process disables the loggers loaded by then
+    # (alembic/env.py fileConfig).
+    monkeypatch.setattr(announced_actions.LOGGER, "disabled", False)
     row = capture(db, tmp_path, stock.exchange, content or b"")
     if content is None:
         row.payload_path = str(tmp_path / "gone.json")
