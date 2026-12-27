@@ -504,7 +504,7 @@ def test_a_perf_log_that_cannot_be_written_never_breaks_the_request(
     blocker = tmp_path / "perf"
     blocker.write_text("a file where the directory should be")
     warnings = []
-    # the perf logger does not propagate to the root (caplog), so count its calls
+    # count the calls on the logger itself: one warning for two failed lines
     monkeypatch.setattr(
         perf_timing.logger, "warning", lambda message, *a, **k: warnings.append(message)
     )
