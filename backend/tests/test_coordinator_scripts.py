@@ -607,9 +607,32 @@ class Harness:
                 }
             ),
         )
+        self.orca_worktrees()
         self.answer("gh_board", _board(item="ITEM-1"))
         (self.fake / "fake_cbm.py").write_text(
             FAKE_CBM_PY, encoding="utf-8", newline="\n"
+        )
+
+    def orca_worktrees(self, *others: tuple[str, str, str]) -> None:
+        """`orca worktree list`: this checkout, as Orca always lists it, and OTHERS, each
+        (repo id, path, branch)."""
+        rows = [(REPO_ID, self.repo.as_posix(), "master"), *others]
+        self.answer(
+            "orca_worktree_list",
+            _ok(
+                {
+                    "worktrees": [
+                        {
+                            "id": f"{repo}::{path}",
+                            "repoId": repo,
+                            "path": path,
+                            "branch": f"refs/heads/{branch}" if branch else "",
+                        }
+                        for repo, path, branch in rows
+                    ],
+                    "truncated": False,
+                }
+            ),
         )
 
     def integration_branches(self, *names: str) -> None:
