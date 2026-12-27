@@ -48,6 +48,7 @@ import backtest_baseline as bb  # noqa: E402
 import entry_compare as ec  # noqa: E402
 import evidence_lib as lib  # noqa: E402
 import portfolio_research as pr  # noqa: E402
+import rank_ablation as ra  # noqa: E402
 import read_db  # noqa: E402
 
 VERSION = 1
@@ -264,14 +265,15 @@ def whole_side(
 
 
 def cut_side(
-    db: Path, raw: Path, day: date, tables: set[str]
-) -> tuple[dict, dict[str, str | None], dict[str, float]]:
+    db: Path, raw: Path, day: date
+) -> tuple[dict, dict[str, str | None], set[str], dict[str, float]]:
     """One T: the market of the ``LOAD_DAYS`` before it, the lists, the latest
-    date of every table, and the seconds."""
+    date of every table, the tables read and the seconds."""
 
     from app import candidate_pool as cp
 
     started = time.monotonic()
+    tables: set[str] = set()
     with reading(day, tables) as connect:
         con = connect(db)
         try:
@@ -298,7 +300,7 @@ def cut_side(
         with session_of(connect, db) as session:
             found = snapshot(panel, len(days) - 1, days, session)
     seconds = {"load": loaded - started, "rebuild": time.monotonic() - loaded}
-    return found, seen, seconds
+    return found, seen, tables, seconds
 
 
 # --- the comparisons -------------------------------------------------------------------
@@ -413,7 +415,7 @@ def definitions() -> dict[str, Any]:
         bb.rebuild_day, bb.pool_context, bb.short_entries, bb.liquid_of, bb.ratios_of,
         bb.bars_of, bb.window_sessions, pr.load_market, pr.load_reductions,
         report.load_actions, report.benchmark_bars, report.excluded_ranges,
-        lib._series, lib._load_chips, cp.stock_features, cp.mops_hits, cp.revenue_hits,
+        lib._series, lib._load_chips, ra.spread, cp.stock_features, cp.mops_hits, cp.revenue_hits,
         cp.chips_hits, cp.price_hits, cp.select_entries, cp.Entry, cp.PoolConfig,
         sp.volume_up_hits, sp.breakout_hits, sp.ShortPoolConfig,
     ]  # fmt: skip
@@ -454,6 +456,7 @@ def run(
     dates: Sequence[date] = DATES,
     first_t: date = bb.FIRST_T,
     budget: float = BUDGET_SECONDS,
+    jobs: int = 1,
     progress: Callable[[str], None] = lambda text: None,
 ) -> dict[str, Any]:
     if out.exists() and any(out.iterdir()):
@@ -486,10 +489,19 @@ def run(
     rows, seen, changes = [], [], []
     cut_tables: set[str] = set()
     timings["cut"] = {}
-    for day in dates:
+
+    def work(at: int):
+        try:
+            return cut_side(db, raw, dates[at])
+        except read_db.ChangedWhileRead as problem:  # a SystemExit hangs the pool
+            raise AuditError(str(problem)) from problem
+
+    for day, (cut, dated, tables, seconds) in zip(
+        dates, ra.spread(work, len(dates), jobs), strict=True
+    ):
         if time.monotonic() - started > budget:
-            raise AuditError(f"over {budget:g} seconds before {day}")
-        cut, dated, seconds = cut_side(db, raw, day, cut_tables)
+            raise AuditError(f"over {budget:g} seconds at {day}")
+        cut_tables |= tables
         timings["cut"][day.isoformat()] = {k: round(v, 1) for k, v in seconds.items()}
         seen.append({"list_date": day.isoformat(), **dated})
         for pool in POOLS:
@@ -641,6 +653,7 @@ def _parser() -> argparse.ArgumentParser:
         metavar="T",
         help="only load and rebuild one cut date; prints seconds and dates",
     )
+    parser.add_argument("--jobs", type=int, choices=(1, 2, 3), default=1)
     parser.add_argument("--budget-seconds", type=float, default=BUDGET_SECONDS)
     parser.add_argument("--min-free-gb", type=float, default=bb.MIN_FREE_GB)
     return parser
@@ -658,7 +671,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     try:
         if args.time is not None:
-            _, seen, seconds = cut_side(db, out / "raw", args.time, set())
+            _, seen, _, seconds = cut_side(db, out / "raw", args.time)
             peak = lib._load("backtest_research").peak_memory_gb()
             print(json.dumps({**seconds, "latest": seen, "peak_memory_gb": peak}))
             return 0
@@ -667,6 +680,7 @@ def main(argv: list[str] | None = None) -> int:
             out,
             Path(args.picks),
             budget=args.budget_seconds,
+            jobs=args.jobs,
             progress=lambda text: print(text, file=sys.stderr, flush=True),
         )
     except AuditError as problem:

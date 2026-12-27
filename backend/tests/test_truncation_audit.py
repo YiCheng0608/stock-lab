@@ -143,6 +143,7 @@ def write(path: Path, last: int, without: str | None = None) -> Path:
         for stock, day in (
             (MOPS, T),
             (LATE, T),  # nothing moved that day: no hit
+            (LATE, DAYS[AT - 30]),
             (LATE, DAYS[AT + 1]),
             (VOLUME, DAYS[AT + 1]),
             (CHIPS, DAYS[AT + 1]),
@@ -328,8 +329,7 @@ def test_a_rebuild_that_reads_later_rows_is_caught(
 
 
 def test_the_cut_side_reads_nothing_after_t(as_of_t, goes_on, tmp_path):
-    tables: set[str] = set()
-    found, seen, _ = tool.cut_side(goes_on, tmp_path / "raw", T, tables)
+    found, seen, tables, _ = tool.cut_side(goes_on, tmp_path / "raw", T)
     assert set(CLASSES) <= tables
     assert compared(found) == compared(as_of_t)
     # To the last bit: the prices are on T's basis, not the latest.
@@ -358,22 +358,32 @@ def test_a_read_past_the_cut_or_of_an_unknown_table_is_refused(goes_on):
     assert lib.research_report().connect_read_only.__module__ == "research_report"
 
 
-def stored(path: Path, side: dict) -> Path:
+def stored(path: Path, side: dict, before: dict | None = None) -> Path:
+    """``side`` as picks.csv's rows of T, ``before`` as the session before's."""
+
     with path.open("w", encoding="utf-8", newline="") as handle:
         writer = csv.writer(handle)
         writer.writerow(["list_date", "pool", "rank", "exchange", "symbol", "sources"])
-        for pool, found in side.items():
-            for key, rank in found["ranks"].items():
-                sources = "+".join(found["sources"][key])
-                writer.writerow([T, pool, rank, *key.split(":"), sources])
+        for day, pools in ((T, side), (DAYS[AT - 1], before or {})):
+            for pool, found in pools.items():
+                for key, rank in found["ranks"].items():
+                    sources = "+".join(found["sources"][key])
+                    writer.writerow([day, pool, rank, *key.split(":"), sources])
         # Another day's row is not looked at.
-        writer.writerow([DAYS[AT - 1], "short_pool", 1, "TWSE", "9999", "volume_up"])
+        writer.writerow([DAYS[AT - 2], "short_pool", 1, "TWSE", "9999", "volume_up"])
     return path
 
 
 def test_the_run_reports_the_same_lists_and_repeats(as_of_t, goes_on, tmp_path):
     picks = stored(tmp_path / "picks.csv", as_of_t)
     result = tool.run(goes_on, tmp_path / "a", picks, [T], T)
+    # Two dates on two processes: T's part is the same.
+    before = DAYS[AT - 1]
+    both, _ = tool.whole_side(goes_on, tmp_path / "raw", [before, T], T, set())
+    more = stored(tmp_path / "more.csv", both[T], both[before])
+    two = tool.run(goes_on, tmp_path / "c", more, [before, T], T, jobs=2)
+    assert [d for d in two["days"] if d["list_date"] == T.isoformat()] == result["days"]
+    assert two["cuts"][0]["market_bars"] == before.isoformat()
     tool.run(goes_on, tmp_path / "b", picks, [T], T)
     for name in ("result.json", "summary.md"):
         one, two = (tmp_path / side / name for side in "ab")
