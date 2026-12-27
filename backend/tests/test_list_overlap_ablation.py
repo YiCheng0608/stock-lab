@@ -26,7 +26,7 @@ ablation_args = ablation.ablation_args
 bb, pr, mb, mg, ra = ablation.bb, ablation.pr, ablation.mb, ablation.mg, ablation.tool
 tool = base._tool("list_overlap_ablation")
 
-DEFINITIONS_SHA256 = "5c3ad50f2dc79b17cfa953be3fe2f2ad19e132cae8192b77ae750731b4dd84a3"
+DEFINITIONS_SHA256 = "992f561a307764b97c72a1b4777d4d0519cbc965310d5dc9d28a0a4cfa767ec0"
 
 # Three list dates.  Date 2's top 5 keeps 1 and 2 of date 1's; 6 was only
 # sixth, 7 is in the candidate top 5 of date 2, 9 in that of date 1 alone.
@@ -300,6 +300,62 @@ def test_the_places_are_1905_s_same_batch():
         tool.same_batch(places, stored)
 
 
+# --- what a cut trades for what ---------------------------------------------------------------
+
+
+def test_the_swaps_by_hand():
+    """1 to 5 are listed on both dates but 5, which 6 follows on the second.
+    There 1 (+5 %), 2 (−5 %), 3 and 4 are repeats, 4 locked at the limit; 7
+    (+5 %), 8 (locked), 9 and 10 (flat) move up."""
+
+    n = 24
+    moves = {1: 105.0, 2: 95.0, 7: 105.0, 4: 110.0, 8: 110.0}
+
+    def stock(name):
+        after = moves.get(name, 100.0)
+        # Bought on session 2 at 100 and held there after the move; the
+        # limit-up ones open where they close.
+        opens = [100.0] * 2 + [after if after == 110.0 else 100.0] + [after] * (n - 3)
+        return base.series(name, [100.0] * 2 + [after] * (n - 2), opens=opens)
+
+    market = base.market_of([stock(k) for k in range(1, 11)])
+    days = [d.isoformat() for d in market.panel.sessions]
+    rows = [
+        [days[0], [1, 2, 3, 4, 5, 6], []],
+        [days[1], [1, 2, 3, 4, 6, 7, 8, 5, 9, 10], []],
+    ]
+    quote = bb.exit_quote(market, {})
+    assert quote(4, 2).locked_up and quote(8, 2).locked_up
+    swaps = tool.swaps_of(market.panel, rows, {}, n - 1, quote)
+    listed = {side: [x[3] for x in swaps if x[:2] == ["repeat", side]]
+              for side in tool.SIDES}  # fmt: skip
+    # 6 is on both; 5, a repeat below the top, does not move up.
+    assert listed == {"out": [1, 2, 3, 4], "in": [7, 8, 9, 10]}
+    assert {x[2] for x in swaps} == {days[1]}  # the unknown first date: nothing
+    kept = 0.9995 * (1 - 0.004425) / (1.0005 * 1.001425)
+    for hold in tool.HOLDS:
+        found = tool.swap_block(swaps, hold)
+        out, moved = found["repeat"]["out"], found["repeat"]["in"]
+        assert (out["listed"], out["bought"], out["winners"]) == (4, 3, 1)
+        assert (out["limit_up"], out["not_tradable"], out["no_cash"]) == (1, 0, 0)
+        assert out["net"] == pytest.approx((1.05 + 0.95 + 1) / 3 * kept - 1)
+        assert (moved["listed"], moved["bought"], moved["winners"]) == (4, 3, 1)
+        assert moved["net"] == pytest.approx((1.05 + 1 + 1) / 3 * kept - 1)
+        assert found["dual"]["out"]["listed"] == found["dual"]["in"]["listed"] == 0
+        assert found["dual"]["in"]["net"] is None
+
+
+def test_the_names_taken_out_are_the_same_batch_s_buys():
+    market, rows, end, quote = walked()
+    swaps = tool.swaps_of(market.panel, rows, {}, end, quote)
+    places = tool.places_of(market.panel, rows, {}, end, quote)
+    for cut, at in (("repeat", 2), ("dual", 3)):
+        mine = {(x[2], x[3]): x[5] for x in swaps if x[:2] == [cut, "out"] and not x[4]}
+        assert mine == {(p[0], p[1]): p[4] for p in places if p[at] is True}
+        sides = [sum(x[:2] == [cut, side] for x in swaps) for side in tool.SIDES]
+        assert sides[0] == sides[1] > 0  # nobody short of five
+
+
 # --- the command on #1604's fixture ----------------------------------------------------------
 
 
@@ -344,6 +400,7 @@ def test_two_runs_write_the_same_bytes(overlap_args, tmp_path):
     names = written(outs[0])
     assert names == {
         "inventory.json", "inventory.md", "parts/used.json", "parts/used.csv",
+        "swaps/used.csv",
         *(f"{kind}/used-K{k}.{end}" for k in tool.HOLDS
           for kind, end in (("cells", "json"), ("daily", "csv"))),
     }  # fmt: skip
@@ -456,7 +513,7 @@ def test_the_report(overlap_args, tmp_path, monkeypatch):
     found = json.loads((out / "verdict.json").read_text("utf-8"))["cuts"]
     assert (found["repeat"]["result"], found["dual"]["result"]) == ("drags", "small")
     text = (out / "summary.md").read_text("utf-8")
-    for said in (tool.LABEL, *tool.NOTES, *tool.GROUP_NAMES.values(),
+    for said in (tool.LABEL, *tool.NOTES, *tool.GROUP_NAMES.values(), *tool.SIDE_NAMES.values(), "成交率",
                  ra.RESULTS["drags"], ra.RESULTS["small"]):  # fmt: skip
         assert said in text
 

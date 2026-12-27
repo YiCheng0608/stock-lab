@@ -20,7 +20,8 @@ the top 5 of a cut, each day, on #1905's engine, intervals and conclusions
 
 Beside it, on #1905's same batch, each trait's part of 對同池（每筆）: over the
 list dates, the sum of (a buy's net return − its pool's mean) ÷ the buys of
-that date.  The parts add up to the published gap.
+that date.  The parts add up to the published gap.  And what
+each cut trades for what: the names it takes out and those that move up.
 
 ``--inventory`` counts names in the stored lists and stops: no database, no
 price.  The whole run writes that first, then each cell must be
@@ -60,13 +61,14 @@ VERSION = 1
 DESIGN = "1937"
 TOOL = "list_overlap_ablation"
 _ISSUE = "https://github.com/YiCheng0608/stock-lab/issues/"
-PROPOSAL = _ISSUE + "1937"
-DECISION = _ISSUE + "1#issuecomment-8117907800"
+PROPOSAL = _ISSUE + "1937#issuecomment-8118143087"
+DECISION = _ISSUE + "1937#issuecomment-8118251497"
 LABEL = mb.LABEL
 HOLDS, SEGMENTS, TOP = mb.HOLDS, mb.SEGMENTS, mb.TOP
 POOL, MAIN = "short_pool", 5
 CUTS = ("repeat", "dual")
 FAMILY = len(CUTS)
+SIDES = ("out", "in")
 TOLERANCE = 1e-12  # of a return (1e-10 percentage points)
 
 # One list date: the day, the short pool and the candidate pool in rank order.
@@ -403,6 +405,91 @@ def parts_of(
     return {"gap": gap, "list_dates": len(gaps), "groups": groups}
 
 
+# --- what a cut trades for what ----------------------------------------------------------------
+
+
+def swaps_of(
+    panel: lib.Panel,
+    rows: Sequence[Row],
+    ended: Mapping[int, tuple[int, float]],
+    end: int,
+    quote: Callable,
+) -> list[list[Any]]:
+    """The same batch, each cut's two sides: [cut, side, list date, name, why
+    it was not bought ("" if it was), {hold: net}].  ``out``: in the top 5 as
+    it is and not in the cut's; ``in``: the other way round.  Each side is
+    read from its own list's trades."""
+
+    position = {day: k for k, day in enumerate(panel.sessions)}
+    at = [position[date.fromisoformat(row[0])] for row in rows]
+    span = bb.variant_span(at, end, max(HOLDS))
+    if span is None:
+        raise OverlapError("no list date holds 20 sessions in the segment")
+    kept, first, _ = span
+    known = {s: (row, found) for s, row, found in zip(at, rows, traits_of(rows))}
+
+    def traded(cut: str | None):
+        names = {
+            s + 1: without(known[s][0][1], known[s][1][cut] if cut else None)
+            for s in kept
+        }
+        picks = bb.tradable_picks(names, ended, Counter())
+        nets: dict[tuple[int, int], dict[int, float]] = {}
+        for hold in HOLDS:
+            done = pr.with_cash(
+                pr.simulate(picks, quote, first, end, hold, TOP), quote, end
+            )
+            for p in done.positions:
+                key = (p.bought, p.instrument_id)
+                nets.setdefault(key, {})[hold] = ra.valued(p, Counter())
+        return {s: found[:TOP] for s, found in picks.items()}, nets
+
+    def missed(name: int, s: int) -> str:
+        q = quote(name, s)
+        if q is None or not q.tradable:
+            return "not_tradable"
+        return "limit_up" if q.locked_up else "no_cash"
+
+    whole = traded(None)
+    out = []
+    for cut in CUTS:
+        other = traded(cut)
+        for side, (mine, nets), theirs in (
+            ("out", whole, other[0]),
+            ("in", other, whole[0]),
+        ):
+            for s, names in mine.items():
+                for name in names:
+                    if name in theirs[s]:
+                        continue
+                    net = nets.get((s, name), {})
+                    why = "" if net else missed(name, s)
+                    if net and len(net) != len(HOLDS):
+                        raise OverlapError("the three holds do not share every buy")
+                    out.append([cut, side, known[s - 1][0][0], name, why, net])
+    return out
+
+
+def swap_block(swaps: Sequence[Sequence[Any]], hold: int) -> dict[str, Any]:
+    """Counts and means only: no interval and no conclusion."""
+
+    out: dict[str, Any] = {}
+    for cut in CUTS:
+        out[cut] = {}
+        for side in SIDES:
+            mine = [x for x in swaps if (x[0], x[1]) == (cut, side)]
+            nets = [x[5][hold] for x in mine if not x[4]]
+            why = Counter(x[4] for x in mine if x[4])
+            out[cut][side] = {
+                "listed": len(mine),
+                "bought": len(nets),
+                "winners": sum(v > 0 for v in nets),
+                "net": statistics.fmean(nets) if nets else None,
+                **{k: why[k] for k in ("limit_up", "not_tradable", "no_cash")},
+            }
+    return out
+
+
 # --- the definitions ----------------------------------------------------------------------------
 
 
@@ -422,7 +509,7 @@ def verdicts(cells: Mapping[tuple[str, int], Mapping[str, Any]]) -> dict[str, An
 def definitions() -> dict[str, Any]:
     own = [
         traits_of, without, label, renewed, inventory, curve, cell_of, places_of,
-        same_batch, parts_of, verdicts,
+        same_batch, parts_of, swaps_of, swap_block, verdicts,
     ]  # fmt: skip
     imported = [
         ra.interval, ra.intervals, ra.large, ra.small, ra.conclude, ra.valued,
@@ -441,6 +528,7 @@ def definitions() -> dict[str, Any]:
         "holds": list(HOLDS),
         "top": TOP,
         "cuts": list(CUTS),
+        "sides": list(SIDES),
         "splits": [list(split) for split in SPLITS],
         "groups": hashlib.sha256(
             "".join(inspect.getsource(f) for f in GROUPS.values()).encode("utf-8")
@@ -559,6 +647,15 @@ def run(
             )
             for hold in HOLDS
         }
+        swaps = swaps_of(panel, rows[segment], ended, ends[segment], quote)
+        for hold in HOLDS:
+            parts[segment][str(hold)]["swaps"] = swap_block(swaps, hold)
+        mg.write_rows(
+            out / "swaps" / f"{segment}.csv",
+            ["cut", "side", "list_date", "instrument_id", "not_bought"]
+            + [f"net_{k}" for k in HOLDS],
+            [[*x[:5], *(x[5].get(k, "") for k in HOLDS)] for x in swaps],
+        )
         ec.write_json(
             out / "parts" / f"{segment}.json",
             {"source": source, "segment": segment, "holds": parts[segment]},
@@ -597,6 +694,7 @@ LIST_NAMES = {
     "dual": "拿掉雙榜",
     "pool": "同池等權",
 }
+SIDE_NAMES = {"out": "被拿掉的", "in": "遞補進來的"}
 GROUP_NAMES = {
     "repeat": "續榜",
     "not_repeat": "不是續榜",
@@ -690,16 +788,18 @@ def list_table(cells: Sequence[Mapping[str, Any]]) -> list[str]:
         for key, name in LIST_NAMES.items():
             b = cell["lists"][key]
             t = b["trades"]
+            due = sum(b[k] for k in ("bought", "limit_up", "not_tradable", "no_cash"))
             rows.append(
                 [*_head(cell), name, _daily(b["daily_mean"]), pct(b["return"]),
                  pct(b["max_drawdown"]), t["trades"], pct(t.get("expectancy")),
                  pct(t.get("win_rate"), 1), pct(t.get("tail_p05")), b["bought"],
+                 pct(b["bought"] / due if due else None, 1),
                  f"{b['limit_up']}／{b['not_tradable']}", b["unsold"], b["no_cash"],
                  pct(b["invested"], 1), cell["independent"]]
             )  # fmt: skip
     return hp.table(
         ["段", "K", "名單", "每日平均（百分點）", "整段報酬", "最大回撤", "賣出筆數",
-         "每筆淨報酬", "勝率", "尾損 p05", "買進", "沒買到：鎖漲停／不能買",
+         "每筆淨報酬", "勝率", "尾損 p05", "買進", "成交率", "沒買到：鎖漲停／不能買",
          "段末未賣", "沒有現金", "平均投入", "獨立樣本"],
         rows,
     )  # fmt: skip
@@ -725,6 +825,26 @@ def part_table(parts: Mapping[str, Mapping[str, Any]]) -> list[str]:
     return hp.table(
         ["段", "K", "哪一群", "買進筆數", "貢獻（百分點）", "貢獻的 95% 區間（未校正）",
          "這一群每筆對同池（百分點）", "每筆淨報酬", "勝率", "尾損 p05"],
+        rows,
+    )  # fmt: skip
+
+
+def swap_table(parts: Mapping[str, Mapping[str, Any]]) -> list[str]:
+    rows = []
+    for segment in SEGMENTS:
+        for hold, block in parts[segment].items():
+            for cut in CUTS:
+                for side in SIDES:
+                    b = block["swaps"][cut][side]
+                    rows.append(
+                        [hp.SEGMENTS[segment], hold, CUT_NAMES[cut], SIDE_NAMES[side],
+                         b["bought"], b["winners"], ec._pct(b["net"]),
+                         b["listed"] - b["bought"],
+                         f"{b['limit_up']}／{b['not_tradable']}／{b['no_cash']}"]
+                    )  # fmt: skip
+    return hp.table(
+        ["段", "K", "拿掉", "哪一邊", "買進筆數", "賺錢的筆數", "平均每筆淨報酬",
+         "沒買到的筆數", "鎖漲停／不能買／沒有現金"],
         rows,
     )  # fmt: skip
 
@@ -760,6 +880,7 @@ def write_report(out: Path, cells, parts, source) -> None:
         "拿掉一群：實際成交、扣成本，每日（百分點）": cut_table(ordered),
         "四份名單並列": list_table(ordered),
         "各群對「對同池（每筆）」的貢獻（同一批，只描述）": part_table(parts),
+        "換掉了什麼（同一批，只列）": swap_table(parts),
         f"60／120 日窗的複利報酬差（K＝{MAIN}，百分點，只描述）": window_table(ordered),
     }  # fmt: skip
     lines = [
