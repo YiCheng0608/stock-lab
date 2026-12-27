@@ -16,10 +16,10 @@ A pick whose levels failed a check has no levels (``display_levels_json`` is nul
 its rank, method and reasons stay, and its levels read 「價位未通過核對，未顯示」
 (2/4 Q2-5 A).  A pick past ``valid_until`` reads 「價位已過有效期」 and has no
 levels shown either.  A pick with a corporate action after the list date
-(``level_facts.corporate_action_on_session``, or one stored since, up to today: #1148)
-keeps its levels, with a note that they are on the list date's basis.  Each pick also
-has today's 今日不適用 check (``ai_list_open_checks``, the evening's official bar;
-#1148) and its open tracking plan.
+(``level_facts.corporate_action_on_session``, or one stored or announced since, up to
+today: #1148, #1942) keeps its levels, with a note that they are on the list date's
+basis.  Each pick also has today's 今日不適用 check (``ai_list_open_checks``, the
+evening's official bar; #1148) and its open tracking plan.
 
 The words below are the one wording of the page and the message
 (docs/UI_COPY_SPEC.md §10 AI 名單).  There are two lists (#1232, #1223 決定
@@ -47,7 +47,7 @@ from __future__ import annotations
 import logging
 from datetime import date, datetime, time, timedelta, timezone
 from decimal import ROUND_CEILING, Decimal, InvalidOperation
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import case, desc, func, select
 from sqlalchemy.orm import Session
@@ -70,6 +70,9 @@ from .premarket_ai import (
     input_gaps,
 )
 from .premarket_ai import REASON_TEXT as PREMARKET_REASON_TEXT
+
+if TYPE_CHECKING:
+    from .announced_actions import AnnouncedActions
 
 LOGGER = logging.getLogger(__name__)
 
@@ -585,7 +588,8 @@ def corporate_action_after(
 
     Only what is stored: a day's ex-rights rows are written by that day's daily
     (``TWT48U_ALL``'s future rows are not), so on the morning of an ex-rights
-    day its own action is not here yet (docs/spec/ai_list.md 限制).  A capital
+    day its own action is not here yet; ``announced_actions.basis_changed`` also
+    reads the exchanges' announcements (#1942).  A capital
     reduction (``capital_reduction``, #1347) is dated its resumption and
     written once the official reference price is published, which is before
     the resumption, so its morning already has it.
@@ -831,8 +835,11 @@ def _pick(
     checks: dict[int, AiListOpenCheck],
     plans: dict[int, int],
     other: tuple[str, date | None, dict[int, int]],
+    announced: AnnouncedActions,
     per_trade_risk: int | None = None,
 ) -> dict[str, Any]:
+    from .announced_actions import basis_changed
+
     item = _input_item(payload, pick.symbol)
     other_kind, other_day, other_ranks = other
     other_rank = other_ranks.get(pick.instrument_id)
@@ -840,10 +847,11 @@ def _pick(
     display = pick.display_levels_json
     until = pick.valid_until
     expired = until is not None and until < today
-    # The input's flag (list date to the session) or an action stored since
-    # the list date, up to today (D+1 on: the input could not know it; #1148).
-    corporate = bool(facts.get("corporate_action_on_session")) or (
-        corporate_action_after(db, pick.instrument_id, list_date, today)
+    # The input's flag (list date to the session) or an action stored or
+    # announced since the list date, up to today (the input could not know it;
+    # #1148, #1942).
+    corporate = bool(facts.get("corporate_action_on_session")) or basis_changed(
+        db, pick.instrument_id, list_date, today, announced
     )
     levels_status = "pass" if display else "fail"
     entry = (pick.levels_json or {}).get("entry") or {}
@@ -967,6 +975,9 @@ def view(
     list of the day before is ``stale`` until today's is made.  AS_OF (naive UTC,
     the message's replay) reads only the lists finished by then."""
 
+    # announced_actions imports this module.
+    from .announced_actions import AnnouncedActions
+
     if kind not in KINDS:
         raise ValueError(f"unknown list kind: {kind}")
     version = _champion_version(kind)
@@ -1009,6 +1020,7 @@ def view(
         )
     }
     plans = open_plans_of(db, ids)
+    announced = AnnouncedActions(db, as_of)
     other = _other_ranks(db, kind, session_date, today, reading.session_date, as_of)
     horizon = _horizon_end(reading) if kind == SHORT else None
     basis = list(
@@ -1072,6 +1084,7 @@ def view(
                 checks,
                 plans,
                 other,
+                announced,
                 per_trade_risk,
             )
             for pick in picks

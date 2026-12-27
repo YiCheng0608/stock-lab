@@ -44,6 +44,7 @@ from app.models import (
 )
 from worker import fugle, intraday, job
 from worker.ai_list_reading import PROMPT_VERSION
+from worker.sources import ANNOUNCED_ACTION_FEEDS
 
 ON_LINUX = sys.platform.startswith("linux")
 linux_only = pytest.mark.skipif(not ON_LINUX, reason="fcntl lock: Linux only (#333)")
@@ -864,6 +865,61 @@ def test_a_corporate_action_since_the_list_date_is_not_watched(db):
         ("8099", False),
         ("3162", True),
     ]
+
+
+def _announce(db, folder, *rows):
+    """Friday evening's capture of each exchange's announced ex-rights table (#1942)
+    with the (code, day) ROWS of its stocks."""
+
+    for exchange, feed in ANNOUNCED_ACTION_FEEDS.items():
+        source, endpoint, code_key, date_key = feed
+        listed = {
+            row.symbol for row in db.query(Instrument).filter_by(exchange=exchange)
+        }
+        path = folder / f"announced-{source}.json"
+        path.write_text(
+            json.dumps(
+                [
+                    {code_key: code, date_key: f"{day.year - 1911}{day:%m%d}"}
+                    for code, day in rows
+                    if code in listed
+                ]
+            ),
+            encoding="utf-8",
+        )
+        db.add(
+            RawPayload(
+                source=source,
+                endpoint=endpoint,
+                payload_path=str(path),
+                collected_at=_utc(FRIDAY, 21, 30),
+            )
+        )
+    db.commit()
+
+
+def test_an_ex_rights_day_only_announced_is_not_watched(db, tmp_path):
+    """#1942: on the morning of the day corporate_actions has no row yet; the pick and
+    the ai_list plan (left with levels of its own) are marked, a rule plan is not."""
+
+    picks = _listed(db)
+    ai_plan = _plan(db, picks["3162"], target_1=82.0)
+    rule_plan = _plan(db, _other_signal(db, "2330", "台積電"))
+    _announce(
+        db,
+        tmp_path,
+        ("3162", MONDAY),
+        ("2330", MONDAY),
+        ("2618", date(2026, 11, 17)),
+        ("8099", FRIDAY),
+    )
+    assert db.query(CorporateAction).count() == 0
+    corporate = {t.key: t.corporate for t in intraday.read_tracks(db, MONDAY, NINE)}
+    assert corporate == {
+        **{f"pick:{pick.id}": code == "3162" for code, pick in picks.items()},
+        f"plan:{ai_plan.id}": True,
+        f"plan:{rule_plan.id}": False,
+    }
 
 
 def test_a_listed_stock_also_tracked_is_one_track_with_both_sources(db):
@@ -2272,5 +2328,22 @@ def test_a_corporate_action_since_the_list_date_is_told_once_and_not_watched(env
     log = _log(env)
     assert "reason=corporate_action" in log
     assert "--- poll at=09:00:00 symbols=3 " in log
+    again = _run(env, start="11:00:10")
+    assert not any("3162" in text for text in again.sent)
+
+
+@linux_only
+def test_an_ex_rights_day_only_announced_is_told_once_and_not_watched(env, tmp_path):
+    """#1942: the same one notice at the start as for a stored action."""
+
+    _listed(env.db)
+    _announce(env.db, tmp_path, ("3162", MONDAY))
+    result = _run(env)
+    assert result.sent[0] == (
+        "【持有】開盤後檢查：3162 精確 名單日後有除權息，價位基準不同，今天不通知"
+        "（AI 推論，未經驗證）"
+    )
+    assert not any(text.startswith("【持有】3162") for text in result.sent)
+    assert "--- poll at=09:00:00 symbols=3 " in _log(env)
     again = _run(env, start="11:00:10")
     assert not any("3162" in text for text in again.sent)

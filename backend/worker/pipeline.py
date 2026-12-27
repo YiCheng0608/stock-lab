@@ -5163,12 +5163,13 @@ def _json_safe(values: list[dict[str, Any]]) -> list[dict[str, Any]]:
 # used or lacks a 管理股票 (Issue #579: the website report was read instead,
 # or the source is kept and the gap is only reported), the capital
 # reduction stops of trading (Issue #582) and the factors written from them
-# (Issue #1347: a stop's prices may come later; until then no factor).  Every other
+# (Issue #1347: a stop's prices may come later; until then no factor) and the TPEx
+# announced ex-rights table (Issue #1942, a warning of the page only).  Every other
 # warning, including any not matched here, concerns OHLCV, the TAIEX baseline,
 # the holiday calendar or chips, and keeps the collect partial.
 NONCORE_WARNING_PATTERN = re.compile(
     r"^((TWSE|TPEx) (MOPS events|MOPS fundamentals|suspension feed|suspension history"
-    r"|market summary|emerging issuers|monthly revenue) unavailable"
+    r"|market summary|emerging issuers|monthly revenue|announced ex-rights) unavailable"
     r"|(TWSE|TPEx) trading halts "
     r"|capital reduction factors "
     r"|MOPS event list unavailable"

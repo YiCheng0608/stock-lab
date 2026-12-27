@@ -519,6 +519,10 @@ TPEX_MANAGED_INDUSTRY_CODE = "80"
 # not used to construct the listed/OTC universe.
 TPEX_EMERGING_ENDPOINT = f"{TPEX_API}/tpex_esb_latest_statistics"
 TPEX_ACTION_ENDPOINT = f"{TPEX_API}/tpex_exright_daily"
+# 除權除息預告表 (Issue #1942): announced ex-rights days, about two weeks past to
+# two weeks ahead.  Only the capture is kept, for app.announced_actions; TWSE's
+# announcements are in TWT48U_ALL already.  Nothing of it is a corporate_actions row.
+TPEX_ANNOUNCED_ACTION_ENDPOINT = f"{TPEX_API}/tpex_exright_prepost"
 # 除權除息計算結果表 over a date range (Issue #386).  The daily feeds above
 # only describe the collection day (TWT48U: that day and announced future
 # dates), so a missed day was never recovered; these keep the past.
@@ -5759,6 +5763,26 @@ class TpexAdapter:
             payload.payload, as_of=as_of, payload_sha256=payload.sha256
         ), [payload]
 
+    def fetch_announced_actions(
+        self, as_of: date
+    ) -> tuple[list[FetchedPayload], list[str]]:
+        """The 除權除息預告表 capture and its warnings (Issue #1942); never raises.
+
+        Kept as fetched, an empty or unknown table too (the latest capture is the
+        one that counts); it makes no ActionRecord.
+        """
+
+        payloads: list[FetchedPayload] = []
+        try:
+            payloads.append(
+                self._fetch(TPEX_ANNOUNCED_ACTION_ENDPOINT, as_of.isoformat())
+            )
+            if not announced_action_dates(payloads[0].payload, "TPEx"):
+                raise OfficialDataError("the table has no rows")
+        except Exception as exc:  # non-core: never fails the collect
+            return payloads, [f"TPEx announced ex-rights unavailable: {exc}"]
+        return payloads, []
+
     def fetch_action_history(
         self, start: date, end: date
     ) -> tuple[list[ActionRecord], list[FetchedPayload], list[str]]:
@@ -5829,7 +5853,11 @@ class TpexAdapter:
         fundamentals: list[FundamentalRecord] = []
         mops_payloads: list[FetchedPayload] = []
         suspension_payloads: list[FetchedPayload] = []
-        warnings: list[str] = list(chip_warnings) + self.current_warnings
+        announced_payloads, announced_warnings = self.fetch_announced_actions(end)
+        action_payloads = action_payloads + announced_payloads
+        warnings: list[str] = (
+            list(chip_warnings) + self.current_warnings + announced_warnings
+        )
         notices: list[str] = []
         # The highlight has only the latest session, so a historical batch
         # never requests it and a verified no-data day has nothing to read.
@@ -6338,6 +6366,42 @@ def parse_twse_action_rows(
                 payload_sha256=payload_sha256,
             )
         )
+    return result
+
+
+# The source, endpoint, and code and date keys of each exchange's announced ex-rights
+# table (Issue #1942).  TPEx's ``ExRrights`` is the official spelling.
+ANNOUNCED_ACTION_FEEDS = {
+    "TWSE": ("twse", TWSE_ACTION_ENDPOINT, "Code", "Date"),
+    "TPEx": (
+        "tpex",
+        TPEX_ANNOUNCED_ACTION_ENDPOINT,
+        "SecuritiesCompanyCode",
+        "ExRrightsExDividendDate",
+    ),
+}
+
+
+def announced_action_dates(payload: Any, exchange: str) -> dict[str, set[date]]:
+    """Each code's ex-rights days in EXCHANGE's announcement table, past or future.
+
+    An empty table is no announcement (``{}``).  A payload that is not a list, or
+    one with rows of which none has a code and a date, is not the table this
+    knows: OfficialDataError.
+    """
+
+    _source, endpoint, code_key, date_key = ANNOUNCED_ACTION_FEEDS[exchange]
+    if not isinstance(payload, list):
+        raise OfficialDataError(f"not a list of rows: {endpoint}")
+    result: dict[str, set[date]] = {}
+    for row in payload:
+        if not isinstance(row, dict):
+            continue
+        code, day = _text(row, code_key), _date_from_row(row, date_key)
+        if code and day:
+            result.setdefault(code, set()).add(day)
+    if payload and not result:
+        raise OfficialDataError(f"no row has {code_key} and {date_key}: {endpoint}")
     return result
 
 
