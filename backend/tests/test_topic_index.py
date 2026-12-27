@@ -145,6 +145,11 @@ def test_the_conditions_the_rounds_state_are_in_the_notes():
         ("closing auction execution", "買賣時點"),
         ("以隨機森林預測報酬", "機器學習"),
         ("machine learning stock selection", "機器學習"),
+        ("近一個月最大單日漲幅小者先", "偏態與彩券"),
+        ("the MAX effect", "偏態與彩券"),
+        ("收在當日高點附近的先", "收盤位置"),
+        ("大漲而且留長上影線的回吐", "收盤位置"),
+        ("volume and return autocorrelation", "量價交互"),
     ],
 )
 def test_the_words_of_the_gap_literature_are_read(text, concept):
