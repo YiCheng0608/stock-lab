@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # The disk cleanup (Issue #1760; docs/ops/LOCAL.md 磁碟不足自動清理): disk_guard.py with the
 # task names' rule and the Docker settings' check of coordinator_lib.sh, which are written
-# there alone. What is deleted and what never is: disk_guard.py's first lines.
+# there alone, as is which numbers are another project's too (other_issues, #1948; Orca is
+# asked, 15 seconds a call at most). What is deleted and what never is: disk_guard.py's first lines.
 #
 # Usage: disk_guard.sh run [--dry-run] [options]   clean now; one JSON line. --dry-run
 #                                                  deletes and writes nothing
@@ -49,4 +50,4 @@ find_python
 logs="${logs:-$data_dir/logs}"
 [ -d "$logs" ] || die "資料目錄沒有 logs/：$logs" 2
 exec "$python" -X utf8 "$script_dir/disk_guard.py" "$command" "$logs" \
-  --names="$task_name_re" --problem="$(docker_config_problem)" "${extra[@]+"${extra[@]}"}"
+  --names="$task_name_re" --others="$(other_issues)" --problem="$(docker_config_problem)" "${extra[@]+"${extra[@]}"}"

@@ -19,7 +19,7 @@ from datetime import datetime, timezone
 
 import pytest
 
-from test_coordinator_scripts import BASH, NOW, OPS, ROOT, Harness, _ok
+from test_coordinator_scripts import BASH, NOW, OPS, REPO_ID, ROOT, Harness, _ok
 
 CI_RUN = "https://github.com/YiCheng0608/stock-lab/actions/runs/{}/job/{}"
 
@@ -3227,6 +3227,84 @@ def test_an_engineer_menu_on_another_branch_is_the_tasks() -> None:
     answer = {"ok": True, "result": {"terminals": rows}}
     _, menus = _eq().engineer_menu_events({}, answer, NOW, "term_coord")
     assert {h: m["issue"] for h, m in menus.items()} == {ENGINEER: 10}
+
+
+# --- another project's worktrees and terminals in Orca's lists (#1948) --------------------
+WORKFLOW_WT = "/x/workflow/task-316-dev"
+
+
+def test_another_projects_worktree_is_no_slot(mon: Harness) -> None:
+    """#1948 AC-3: Orca lists every project's worktrees. One of another repo named
+    task/<n>-* changes neither the number nor the set (no new event), and a session of
+    ours that ended is not taken for one whose worktree is still there."""
+    ours = (REPO_ID, "/x/wt/task-313-b", "task/313-b")
+    _session_state(mon, 1, state="ended", end_reason="other")  # task/316-a
+    mon.orca_worktrees(ours)
+    _monitor(mon)
+    (event,) = _slot_events(mon)
+    assert event["summary"].startswith("task worktree 1 個（上限 3）：task/313-b")
+    mon.orca_worktrees(ours, ("repo-other", WORKFLOW_WT, "task/316-a"))
+    _monitor(mon, at=NOW + 60)
+    assert _slot_events(mon) == [event]
+    assert _engineer_events(mon) == []
+
+
+def test_slots_are_not_judged_when_the_repo_cannot_be_told(mon: Harness) -> None:
+    """#1948: no id of this project: the listing counts as not read, never as no slot used."""
+    mon.orca_worktrees()
+    mon.answer("orca_repo_list", _ok({"repos": []}))
+    out = _monitor(mon).stdout
+    assert "worktrees=failed(exit 1: orca repo list 沒有 github.com/" in out, out
+    mon.answer("orca_repo_list", {"ok": False, "error": {"code": "x"}})
+    assert "worktrees=failed(exit 1" in _monitor(mon, at=NOW + 60).stdout
+    assert _slot_events(mon) == []
+
+
+def test_a_row_that_names_no_repo_still_counts() -> None:
+    """#1948: own_listing leaves out only the rows that name another repo."""
+    rows = [
+        {"path": "/x/task-1-a", "branch": "refs/heads/task/1-a"},
+        {"path": "/x/task-2-b", "branch": "", "repoId": "mine"},
+        {"path": "/x/task-3-c", "branch": "", "repoId": "theirs"},
+        {"path": "/x/task-4-d", "branch": "", "id": "theirs::/x/task-4-d"},
+        {"path": "/x/task-5-e", "branch": "", "id": "mine::/x/task-5-e"},
+    ]
+    eq = _eq()
+    listing = eq.own_listing(_ok({"worktrees": rows}), "mine")
+    assert eq.task_worktree_count(listing) == 3
+    assert eq.own_listing(None, "mine") is None
+
+
+@needs_exec_orca
+def test_another_projects_engineer_at_a_menu_is_no_event(mon: Harness) -> None:
+    """#1948 AC-3: the engineer terminal of another repo's task-316-* worktree makes no
+    event and is not looked into; ours beside it does."""
+    row = {"agentIdentity": "claude", "title": "x"}
+    rows = [
+        {
+            **row,
+            "handle": "term_theirs",
+            "worktreeId": f"repo-other::{WORKFLOW_WT}",
+            "worktreePath": WORKFLOW_WT,
+            "branch": "refs/heads/task/316-dev",
+        },
+        {
+            **row,
+            "handle": ENGINEER,
+            "worktreeId": f"{REPO_ID}::/x/wt/task-10-x",
+            "worktreePath": "/x/wt/task-10-x",
+            "branch": ENGINEER_BRANCH,
+        },
+    ]
+    _engineer(mon, wait={"source": "hook"}, rows=rows)
+    _polls(mon, range(11))
+    assert [e["ref"] for e in _menu_events(mon)] == ["#10"]
+    assert not any("term_theirs" in c for c in mon.calls("orca"))
+    # Whose they are cannot be told: every one counts, so ours is never missed.
+    mon.answer("orca_repo_list", _ok({"repos": []}))
+    assert "terminals=failed" not in _monitor(mon, at=NOW + 660).stdout
+    _monitor(mon, at=NOW + 1260)
+    assert sorted(e["ref"] for e in _menu_events(mon)) == ["#10", "#316"]
 
 
 def test_a_set_found_in_the_daily_window_is_recorded_after_it(mon: Harness) -> None:

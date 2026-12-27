@@ -23,7 +23,7 @@ import urllib.request
 
 import pytest
 
-from test_coordinator_scripts import BASH, NOW, Harness, _ok
+from test_coordinator_scripts import BASH, NOW, REPO_ID, Harness, _ok
 from test_event_monitor import _comment, _coordinator, _pr, _records, _sends
 
 # /worktrees runs the fake orca, a bash script, as a program.
@@ -471,6 +471,53 @@ def test_a_worktree_on_another_branch_is_answered_by_its_folder(h) -> None:
         },
         {"handle": "term_b", "branch": "", "worktreePath": "task-11-y", "title": "t"},
     ]
+
+
+@needs_exec_orca
+def test_the_listener_leaves_other_projects_out(h) -> None:
+    """#1948: /worktrees and /terminals answer this project's rows alone; without its id
+    in `orca repo list` /worktrees is 502, never an empty list, and /terminals answers every
+    project's: an engineer of ours at a menu must not be missed (PR #1949 review)."""
+    theirs = "/x/task-1-dev"
+    h.orca_worktrees(
+        (REPO_ID, "/x/task-10-x", "task/10-x"),
+        ("repo-other", theirs, "task/1-dev"),
+    )
+    row = {"agentIdentity": "claude", "title": "t"}
+    rows = [
+        {
+            **row,
+            "handle": handle,
+            "worktreeId": f"{repo}::{path}",
+            "worktreePath": path,
+            "branch": f"refs/heads/{branch}",
+        }
+        for handle, repo, path, branch in (
+            ("term_theirs", "repo-other", theirs, "task/1-dev"),
+            ("term_ours", REPO_ID, "/x/task-10-x", "task/10-x"),
+        )
+    ]
+    h.answer("orca_terminal_list", _ok({"terminals": rows}))
+    h.answer("orca_terminal_show", _ok({"terminal": {}}))
+    one = _fresh(h)
+    try:
+        _, worktrees = one.post("/worktrees")
+        _, terminals = one.post("/terminals")
+    finally:
+        one.stop()
+    assert worktrees["result"]["worktrees"] == [
+        {"branch": "refs/heads/task/10-x", "path": "task-10-x"}
+    ]
+    assert [t["handle"] for t in terminals["result"]["terminals"]] == ["term_ours"]
+    h.answer("orca_repo_list", _ok({"repos": []}))
+    one = _fresh(h)
+    try:
+        assert one.post("/worktrees") == (502, {"result": "orca_failed"})
+        _, terminals = one.post("/terminals")
+    finally:
+        one.stop()
+    handles = [t["handle"] for t in terminals["result"]["terminals"]]
+    assert handles == ["term_theirs", "term_ours"]
 
 
 @needs_exec_orca
