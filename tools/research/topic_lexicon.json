@@ -105,5 +105,7 @@
 "機器學習": ["機器學習", "隨機森林", "梯度提升", "machine learning", "random forest", "gradient boosting", "神經網路", "neural network"],
 "買賣時點": ["買賣時點", "隔天收盤買", "收盤集合競價", "收盤的集合競價", "closing auction", "execution timing"],
 "貢獻集中度": ["貢獻集中", "逐股貢獻", "逐股淨貢獻", "逐股加總", "HHI", "contribution concentration"],
-"截尾一致性": ["截尾一致性", "截尾稽核", "截尾側", "前視偏差", "名單日之後的資料", "look-ahead", "lookahead", "point-in-time"]
+"截尾一致性": ["截尾一致性", "截尾稽核", "截尾側", "前視偏差", "名單日之後的資料", "look-ahead", "lookahead", "point-in-time"],
+"續榜": ["續榜", "續抱在名單", "連續上榜", "連續入選", "前一個名單日已在", "repeat pick"],
+"雙榜": ["雙榜", "兩池重疊", "同一天也在候選池前 5", "同時在兩份名單"]
 }
