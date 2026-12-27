@@ -710,7 +710,7 @@ def test_the_other_list_unreadable_leaves_only_the_badges_out(db, monkeypatch):
         return shown(db, kind, session_date, today, as_of)
 
     monkeypatch.setattr(ai_list, "_shown", broken)
-    # The logger itself, not caplog: other tests of the suite reconfigure logging.
+    # Recorded on the logger itself: the whole message, and only this logger's.
     logged = []
     monkeypatch.setattr(
         ai_list.LOGGER, "warning", lambda message, *args: logged.append(message % args)
@@ -1190,8 +1190,7 @@ def test_a_pick_without_levels_shown_has_no_lots(db):
 @pytest.mark.parametrize("stop", [102.0, 103.0])
 def test_a_lot_that_risks_nothing_has_no_lots_and_is_logged(db, monkeypatch, stop):
     """AC-1: the checks rule a stop at or over the entry high out; a hand-made one
-    is no lots, logged (recorded on the logger itself: other suites reconfigure
-    logging, so caplog is not reliable in the full run)."""
+    is no lots, logged (recorded on the logger itself)."""
 
     logged: list[str] = []
     monkeypatch.setattr(

@@ -1,8 +1,8 @@
 """A migration leaves the logging of the process it runs in alone (#1946).
 
 backend/alembic/env.py configures logging from alembic.ini with ``fileConfig``, which by
-default disables every logger that exists and always replaces the root handlers. Four times
-(#771, #777, #1794, #1945) a warning was lost after a migration in the same process.
+default disables every logger that exists and always replaces the root handlers. Five times
+(#771, #777, #1232, #1794, #1945) a warning was lost after a migration in the same process.
 """
 
 from __future__ import annotations
