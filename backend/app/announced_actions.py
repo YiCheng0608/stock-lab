@@ -34,8 +34,9 @@ class AnnouncedActions:
     Make one per request or run: an exchange's file is read once, when first asked.
     Only the latest capture counts, so a cancelled or moved day is gone with it.
     Without a capture, or with one that cannot be read, the exchange has no
-    announcements (logged) and the caller is left with the stored rows.  AS_OF (naive
-    UTC) reads only the captures collected by then.
+    announcements and the caller is left with the stored rows; only the unreadable one
+    is a warning in the log.  AS_OF (naive UTC) reads only the captures collected by
+    then.
 
     The latest capture is the one of the highest ``raw_payloads.id``: this relies on
     ids growing in the order of collection.  Both endpoints take no date and answer

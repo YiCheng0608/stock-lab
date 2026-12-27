@@ -18,14 +18,20 @@ from test_ai_list_view import (  # noqa: F401 - the db fixture
     MONDAY,
     THURSDAY,
     TUESDAY,
-    _instrument,
     _reading,
     db,
 )
 
 from app import ai_list, announced_actions
 from app.announced_actions import AnnouncedActions, basis_changed
-from app.models import CorporateAction, Instrument, RawPayload
+from app.models import (
+    AiListPick,
+    CorporateAction,
+    Instrument,
+    MarketBar,
+    RawPayload,
+)
+from app.tracking_plans import PlanRequestError, create_plan_from_pick
 from worker import notify, sources
 
 
@@ -256,8 +262,31 @@ def test_the_message_notes_an_ex_rights_day_only_announced(db, tmp_path):  # noq
 
 
 def test_adding_to_the_tracking_reads_the_stored_rows_only(db, tmp_path):  # noqa: F811
-    """What stays as it was: corporate_action_after knows no announcement."""
+    """What stays as it was (#1942): a plan of a pick whose ex-rights day is only
+    announced is made; a stored one refuses it."""
 
-    stock = _instrument(db, "1477", "聚陽")
-    capture(db, tmp_path, "TWSE", [twse_row("1477", MONDAY)])
-    assert not ai_list.corporate_action_after(db, stock.id, FRIDAY, MONDAY)
+    _reading(db)
+    capture(db, tmp_path, "TWSE", [twse_row("1477", MONDAY), twse_row("2618", MONDAY)])
+    picks = {row.symbol: row for row in db.query(AiListPick)}
+    for symbol in ("1477", "2618"):
+        # The plan date is the latest bar's: Monday, the ex-rights day.
+        db.add(
+            MarketBar(
+                instrument_id=picks[symbol].instrument_id,
+                trading_date=MONDAY,
+                open=1.0,
+                high=1.0,
+                low=1.0,
+                close=1.0,
+                adj_close=1.0,
+                volume=1,
+                source="fixture",
+            )
+        )
+    db.commit()
+    plan, created = create_plan_from_pick(db, picks["1477"].id)
+    assert created and plan.plan_date == MONDAY
+
+    _store(db, db.get(Instrument, picks["2618"].instrument_id), MONDAY)
+    with pytest.raises(PlanRequestError, match="corporate_action_since_list"):
+        create_plan_from_pick(db, picks["2618"].id)

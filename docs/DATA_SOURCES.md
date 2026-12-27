@@ -896,7 +896,7 @@ TWSE：`GET /instruments/{symbol}` 的 `corporate_actions[]` 帶唯讀分類 `so
 
 | 交易所 | 端點 | 讀的欄位 | 內容 |
 | --- | --- | --- | --- |
-| 上市 | `TWT48U_ALL`（和當天事件同一份 raw） | `Code`、`Date`（民國 `1160107`） | 當天與未來的除權息 |
+| 上市 | `TWT48U_ALL`（和當天事件同一份 raw） | `Code`、`Date`（民國 `1160107`） | 當天與未來的除權息，也含幾天前的列（2026-12-27 抓到 12-22、12-23 的） |
 | 上櫃 | `tpex_exright_prepost` | `SecuritiesCompanyCode`、`ExRrightsExDividendDate`（官方拼字；民國 `1160107`） | 約前兩週到後兩週：2026-12-27 那份 68 列，2026-12-15～2027-01-11 |
 
 - **上櫃的其他欄位**（只存在 raw）：`CompanyName`、`ExRrightsExDividend`（`除息`／`除權`）、`StockDividendRatio`、`SubscriptionRatioToNewSharesIssued`、`SubscriptionPricePerShare`、`CashDividend`、`AllocatedForPublicUnderwriting`、`SubscribedByEmployees`、`SubscribedByExistingShareholders`、`SubscribedProRataInThousandShares`。兩張表都含 ETF 與債券 ETF。
