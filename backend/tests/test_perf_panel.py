@@ -90,6 +90,44 @@ def one_column(market, list_days, group, hold, end, kind="short"):
     return out, trades, misses
 
 
+def test_a_buy_without_cash_is_no_buy_no_first_buy_and_no_miss():
+    """#1934: ten names locked in leave a positive residue, which the engine
+    spends on the account's next turn."""
+
+    days = [date(2027, 1, 4) + timedelta(days=k) for k in range(12)]
+    names = list(range(1, 11))
+    table = flat_table([*names, 99], range(12))
+    for name in names:  # bought on 1, due on 3: locked at limit down to the end
+        for s in range(3, 12):
+            table[(name, s)] = portfolio.Quote(100.0, 100.0, True, False, True)
+    market = small_market(days, table)
+    list_days = [
+        sp.ListDay(days[0], names, {"ai": names}, {"ai": "done"}),
+        # account 0 again, without cash; then account 1, with its own
+        sp.ListDay(days[3], [99], {"ai": [99]}, {"ai": "done"}),
+        sp.ListDay(days[4], [99], {"ai": [99]}, {"ai": "done"}),
+    ]
+    old_top, sp.TOP = sp.TOP, 10
+    try:
+        curve = sp.curves(
+            market, market.quote, {}, list_days, 3, 11, {}, ("ai",), ("ai",), "short"
+        )
+        out, trades, misses = one_column(market, list_days, "ai", 3, 11)
+    finally:
+        sp.TOP = old_top
+    (left,) = [p for p in curve.positions["ai"] if p.bought == 4]
+    assert 0 < left.cost < 1e-12  # it was a trade of the statistics
+    counts = out["counts"]
+    assert (counts["bought"], counts["no_cash"], counts["no_cash_days"]) == (11, 1, 1)
+    # the buy on 5 is 99's first: the one without cash does not make it a repeat
+    assert counts["duplicate_holds"] == 0
+    assert out["block"]["trades"] == 1 and out["pool"]["trades"] == 1
+    assert len(trades) == 11
+    assert "子帳戶沒有現金 1 筆不算買進" in tool._samples(out)
+    # listed and not a miss of the engine's: never told ``not_tradable``
+    assert not [m for m in misses if m.get("reason") == "not_tradable"]
+
+
 def test_an_overlapping_hold_is_traded_but_counted_once():
     """AC-1: the same name picked again while still held is one sample."""
 

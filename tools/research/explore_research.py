@@ -843,21 +843,24 @@ def _turnover(simulation: pr.Simulation) -> list[float]:
 
 def win_rate(simulation: pr.Simulation) -> dict[str, Any]:
     """Share of the buys worth more than their cost: sold at the proceeds, the
-    unsold at their last close without the sale's costs (#703 decision 19)."""
+    unsold at their last close without the sale's costs (#703 decision 19).
+    A buy without cash is not one (#1934): ``no_cash`` when there are any."""
 
     won = unsold = 0
-    for position in simulation.positions:
+    paid = [p for p in simulation.positions if not pr.no_cash(p)]
+    for position in paid:
         value = position.proceeds
         if value is None:
             unsold += 1
             value = position.units * position.mark
         won += value / position.cost - 1.0 > 0
-    bought = len(simulation.positions)
+    bought, empty = len(paid), len(simulation.positions) - len(paid)
     return {
         "bought": bought,
         "won": won,
         "rate": won / bought if bought else None,
         "unsold": unsold,
+        **({"no_cash": empty} if empty else {}),
     }
 
 

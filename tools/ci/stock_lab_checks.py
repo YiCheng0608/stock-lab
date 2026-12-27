@@ -14,6 +14,8 @@ it and asks it what only stock-lab has:
   repository_errors()        the repository mode's own checks: no Windows execution layer;
                              the research DB on a :ro mount is read with read_db.py (#1865),
                              and so by every tool of tools/research (#1881);
+                             a research tool takes out the engine's buys without cash by
+                             the shared judgement (#1934);
                              the index of research topics is what its sources give (#1876)
 
 Moved out of checks.py unchanged (#1514): what each rule passes and refuses is what it was.
@@ -460,6 +462,288 @@ def research_tool_errors(
     return errors
 
 
+# --- repository mode: a buy the engine recorded without cash is not a buy (#1934) --------
+
+# portfolio_research.simulate and explore_research.simulate_events record a buy also when the
+# account's cash is locked in unsold positions: its cost is 0 or a float's residue, and a
+# positive one passes for a trade (#1411, #1875). Their source is in frozen definitions, so
+# the caller takes those buys out: portfolio_research.with_cash, the one judgement.
+CASH_ENGINES = {
+    ("portfolio_research", "simulate"),
+    ("explore_research", "simulate_events"),
+}
+# The frozen functions that hand on the engine's positions or its trades' returns as they are.
+# A caller asks one of CASH_JUDGEMENTS itself, in the same function.
+CASH_WRAPPERS = {
+    ("backtest_baseline", "baseline"),
+    ("backtest_baseline", "trade_return"),
+    ("same_pool_compare", "curves"),
+    ("entry_compare", "trade"),
+    ("entry_compare", "grid_cell"),
+    ("hold_grid", "grid_segment"),
+    ("loss_attribution", "split_positions"),
+    ("loss_attribution", "attribute_cell"),
+    ("momentum_baseline", "trade"),
+    ("momentum_gap", "day_trades"),
+    ("rank_ablation", "valued"),
+    ("rank_ablation", "batch_of"),
+    ("simple_baselines", "batch_return"),
+    ("simple_baselines", "batch_of"),
+    ("pool_gap_concentration", "returns_of"),
+    ("round58_research", "trade_hold"),
+    ("round59_research", "simulate_segment"),
+    ("round60_research", "simulate_segment"),
+}
+# A registered round's own engines(): the two accounts of its hypothesis.
+CASH_ROUND = re.compile(r"(?:round\w*|model)_research")
+CASH_JUDGEMENTS = ("with_cash", "no_cash", "paid_return")
+CASH_NAMES = re.compile(
+    "|".join(sorted({name for _, name in CASH_ENGINES | CASH_WRAPPERS}))
+    + r"|\bengines\b|\.proceeds\b"
+)
+CASH_TOOLS = re.compile(r"tools/research/(?!test_)[^/]*\.py", re.DOTALL)
+# The calls there were before the rule, by file. The list only gets shorter (a unittest holds
+# it); a call more or one less than its number fails.
+CASH_KNOWN = {
+    # the source is in a frozen definitions_sha256, of the tool itself or of one that builds on it
+    # (same_pool_compare's forward test runs from 2026-12-28); the tables were corrected by the
+    # documents (#1934)
+    "backtest_baseline": 2,
+    "entry_compare": 5,
+    "hold_grid": 2,
+    "loss_attribution": 3,
+    "momentum_baseline": 6,
+    "momentum_gap": 4,
+    "pool_gap_concentration": 3,
+    "rank_ablation": 8,
+    "round59_research": 4,
+    "round60_research": 2,
+    "same_pool_compare": 4,
+    "simple_baselines": 3,
+    "trade_timing": 3,
+    # the studies of #682, #689, #691 and X1 to X8: the win rate and the counts by segment go
+    # through no_cash
+    "portfolio_research": 4,
+    "explore_research": 4,
+    # engines(): win_rate goes through no_cash, only the raw counts line does not; and a reference
+    # curve of which only the equity is read
+    "forward_watch": 2,
+    # simulate_with_cash, their own rule, which their definitions hold (NO_CASH_RULE, #1411)
+    "round42_research": 2,
+    "round43_research": 2,
+    # registered hypotheses already run, not run again; the win rate goes through no_cash
+    "round5_research": 2,
+    "round6_research": 2,
+    "round7_research": 2,
+    "round8_research": 2,
+    "round9_research": 2,
+    "round10_research": 2,
+    "round11_research": 2,
+    "round12_research": 2,
+    "round13_research": 2,
+    "round14_research": 4,
+    "round15_research": 5,
+    "round16_research": 5,
+    "round17_research": 5,
+    "round18_research": 5,
+    "round19_research": 4,
+    "round20_research": 5,
+    "round21_research": 3,
+    "round23_research": 2,
+    "round24_research": 2,
+    "round25_research": 2,
+    "round26_research": 2,
+    "round28_al1_research": 2,
+    "round28_al2_research": 2,
+    "round29_research": 2,
+    "round30_research": 2,
+    "round32_research": 2,
+    "round33_research": 2,
+    "round34_research": 2,
+    "round37_research": 2,
+    "round39_research": 2,
+    "round40_research": 2,
+    "round41_research": 3,
+    "round47_research": 2,
+    "round50_research": 3,
+    "round55_research": 3,
+    "round56_research": 4,
+    "round57_research": 3,
+    "round58_research": 2,
+    "round61_research": 1,
+    "round64_research": 1,
+    "round65_research": 1,
+    "round66_research": 1,
+    "mainstream_research": 2,
+    "model_research": 2,
+}
+
+
+def _cash_modules(
+    nodes: list[ast.AST],
+) -> tuple[dict[str, str], dict[str, tuple[str, str]]]:
+    """{name: the module it stands for} and {name: (module, function)} of a file's imports,
+    ``lib._load("x")`` and ``importlib.import_module("x")`` assigned to a name included."""
+    modules: dict[str, str] = {}
+    functions: dict[str, tuple[str, str]] = {}
+    for node in nodes:
+        if isinstance(node, ast.Import):
+            for item in node.names:
+                name = item.name.rpartition(".")[2]
+                modules[item.asname or name] = name
+        elif isinstance(node, ast.ImportFrom):
+            for item in node.names:
+                home = (node.module or "").rpartition(".")[2]
+                functions[item.asname or item.name] = (home, item.name)
+        elif isinstance(node, ast.Assign) and (loaded := _cash_loaded(node.value)):
+            for target in node.targets:
+                if isinstance(target, ast.Name):
+                    modules[target.id] = loaded
+    return modules, functions
+
+
+def _cash_loaded(node: ast.AST) -> str | None:
+    if (
+        isinstance(node, ast.Call)
+        and _called(node) in ("_load", "import_module")
+        and node.args
+        and isinstance(node.args[0], ast.Constant)
+    ):
+        return str(node.args[0].value)
+    return None
+
+
+def _called(node: ast.Call) -> str:
+    return getattr(node.func, "attr", None) or getattr(node.func, "id", "")
+
+
+def cash_calls(text: str, module: str) -> list[tuple[int, str]]:
+    """(line, what) of the engine's results a tool reads without the shared judgement."""
+    if not CASH_NAMES.search(text):
+        return []
+    tree = ast.parse(text)
+    nodes = list(ast.walk(tree))
+    modules, functions = _cash_modules(nodes)
+    known = CASH_ENGINES | CASH_WRAPPERS
+    names = {name for _, name in known}
+    top = [n for n in tree.body if isinstance(n, (ast.FunctionDef, ast.ClassDef))]
+    own = {n.name for n in top}
+    asked: set[int] = set()  # the nodes of a function that asks a judgement
+    wrapped: set[int] = set()  # the calls that are with_cash's own argument
+    units = [
+        n
+        for item in top
+        for n in (item.body if isinstance(item, ast.ClassDef) else [item])
+    ]
+    asks = any(name in text for name in CASH_JUDGEMENTS)
+    for unit in units if asks else ():
+        calls = [n for n in ast.walk(unit) if isinstance(n, ast.Call)]
+        if any(_called(n) in CASH_JUDGEMENTS for n in calls):
+            asked.update(id(n) for n in ast.walk(unit))
+    for node in nodes:
+        if isinstance(node, ast.Call) and _called(node) == "with_cash":
+            wrapped.update(id(arg) for arg in node.args)
+            wrapped.update(id(item.value) for item in node.keywords)
+
+    def target(call: ast.Call) -> tuple[str, str] | None:
+        func = call.func
+        if isinstance(func, ast.Name):
+            if func.id in functions:
+                return functions[func.id]
+            return (module, func.id) if func.id in own else None
+        if not isinstance(func, ast.Attribute):
+            return None
+        base = func.value
+        home = _cash_loaded(base)
+        if home is None and isinstance(base, ast.Name):
+            home = modules.get(base.id)
+        if home is not None:
+            return home, func.attr
+        # a module held in a variable or reached through another one (tzp.bb): by its name
+        if func.attr in names:
+            return next(pair for pair in sorted(known) if pair[1] == func.attr)
+        return ("round_research", "engines") if func.attr == "engines" else None
+
+    found = []
+    for node in nodes:
+        if isinstance(node, ast.BinOp):
+            sides = (node.left, node.right)
+            if id(node) not in asked and any(
+                isinstance(n, ast.Attribute) and n.attr == "proceeds" for n in sides
+            ):
+                found.append((node.lineno, "a return computed from .proceeds"))
+        elif isinstance(node, ast.Call) and (pair := target(node)):
+            if pair in CASH_ENGINES:
+                if id(node) not in wrapped:
+                    found.append((node.lineno, f"{pair[1]}() not inside with_cash()"))
+            elif (
+                pair[0] != module
+                and (
+                    pair in CASH_WRAPPERS
+                    or (pair[1] == "engines" and CASH_ROUND.fullmatch(pair[0]))
+                )
+                and id(node) not in asked
+                and id(node) not in wrapped
+            ):
+                found.append((node.lineno, f"{pair[0]}.{pair[1]}()"))
+    return sorted(found)
+
+
+def no_cash_errors(
+    names: list[str] | None = None,
+    root: Path = ROOT,
+    known: dict[str, int] = CASH_KNOWN,
+) -> list[str]:
+    """A tool of tools/research that counts the engine's buys or their returns without
+    ``portfolio_research.with_cash``, ``no_cash`` or ``paid_return``, beyond the ``known``
+    ones (#1934, the second time after #1411).
+
+    Red: a call of an engine that is not itself an argument of ``with_cash(...)``; in a
+    function that asks none of the three, a call of a frozen wrapper (``CASH_WRAPPERS``, a
+    round's ``engines``) or a return computed from ``.proceeds``. A function only named (a
+    definition's list of sources) passes.
+
+    Not seen: an engine or a wrapper called under another name (``run = pr.simulate``,
+    ``map(bb.trade_return, ...)``, ``getattr``), a new function that hands on a known tool's
+    positions and is not in ``CASH_WRAPPERS``, positions read back from a file, a function
+    that asks for one result and reads another, and ``.proceeds`` put in a variable first.
+    """
+    if names is None:
+        listed = git(
+            "ls-files",
+            "-z",
+            "--cached",
+            "--others",
+            "--exclude-standard",
+            "--",
+            "tools/research",
+            cwd=root,
+        )
+        names = sorted({n.decode("utf-8") for n in listed.split(b"\0") if n})
+    errors = []
+    for name in names:
+        if not CASH_TOOLS.fullmatch(name) or not (root / name).is_file():
+            continue
+        stem = Path(name).stem
+        found = cash_calls((root / name).read_text(encoding="utf-8"), stem)
+        allowed = known.get(stem, 0)
+        if len(found) > allowed:
+            where = "; ".join(f"line {line}: {what}" for line, what in found)
+            errors.append(
+                f"{name}: {len(found)} read(s) of the engine's buys without the shared "
+                f"judgement, {allowed} known ({where}). A buy the account had no cash for "
+                "is not a buy: use portfolio_research.with_cash(simulate(...), quote, last), "
+                "or no_cash / paid_return on the positions (#1934)"
+            )
+        elif len(found) < allowed:
+            errors.append(
+                f"{name}: {len(found)} read(s) of the engine's buys without the shared "
+                f"judgement, {allowed} known: lower its number in CASH_KNOWN "
+                "(tools/ci/stock_lab_checks.py, #1934)"
+            )
+    return errors
+
+
 def topic_index_errors(root: Path = ROOT) -> list[str]:
     """tools/research/topic_index.json against evidence.md, DATA_SOURCES.md and its other
     sources (#1876): a round or a refused topic the index lacks would be opened again."""
@@ -476,10 +760,11 @@ def topic_index_errors(root: Path = ROOT) -> list[str]:
 
 def repository_errors() -> list[str]:
     """The repository mode's project checks: no Windows execution layer, the research DB
-    read through its one entry, and the index of research topics up to date."""
+    read through its one entry, no buy without cash counted, and the index of research topics up to date."""
     return (
         windows_runtime_errors()
         + research_read_errors()
         + research_tool_errors()
+        + no_cash_errors()
         + topic_index_errors()
     )

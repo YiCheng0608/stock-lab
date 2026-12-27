@@ -306,6 +306,67 @@ def _sell(position: Position, s: int, price: float, how: str, cash: list[float])
     cash[position.account] += position.proceeds
 
 
+# --- buys without cash (#1934) -----------------------------------------------
+
+# ``simulate`` (and ``explore_research.simulate_events``) still records a buy
+# when the account's cash is locked in unsold positions: its cost is 0 or a
+# float's residue, of either sign.  The equity starts at 1, so a cost below
+# this is no cash (as ``round42_research.NO_CASH_COST``).
+NO_CASH_COST = 1e-12
+
+
+def no_cash(position: Position) -> bool:
+    """The account had no cash for this buy: it is not a buy."""
+
+    return position.cost < NO_CASH_COST
+
+
+def paid_return(position: Position) -> float | None:
+    """Net of every cost, proceeds over cash paid; None while unsold and for a
+    buy without cash."""
+
+    if position.proceeds is None or no_cash(position):
+        return None
+    return position.proceeds / position.cost - 1.0
+
+
+def with_cash(
+    simulation: Simulation, quote: Callable[[int, int], Quote | None], last: int
+) -> Simulation:
+    """An engine's result without the buys that had no cash; ``quote`` and
+    ``last`` are the ones it ran with.  Every tool that counts buys or
+    computes a trade's return takes the engine's result through here (CI:
+    ``no_cash_errors``).
+
+    The equity, the invested share and the cash paid are the engine's own
+    lists.  ``counts["no_cash"]`` is the buys taken out (the engine's
+    ``bought`` = the new one + ``no_cash``), ``counts["no_cash_days"]`` their
+    sessions; both only when there are any, else the same object comes back.
+    ``round42_research``'s ``no_cash`` is another number: every name listed on
+    those days, bought or not."""
+
+    empty = [p for p in simulation.positions if no_cash(p)]
+    if not empty:
+        return simulation
+    counts = Counter(simulation.counts)
+    for p in empty:
+        counts["bought"] -= 1
+        counts["unsold"] -= p.how == "unsold"
+        if p.how != "close" and p.due <= last:  # not sold on its due session
+            q = quote(p.instrument_id, p.due)
+            counts["limit_down" if q and q.locked_down else "sale_held"] -= 1
+    counts = +counts
+    counts["no_cash"] = len(empty)
+    counts["no_cash_days"] = len({p.bought for p in empty})
+    return Simulation(
+        simulation.equity,
+        simulation.invested,
+        simulation.bought,
+        counts,
+        [p for p in simulation.positions if not no_cash(p)],
+    )
+
+
 def daily_returns(equity: list[float]) -> list[float]:
     previous, out = 1.0, []
     for value in equity:
@@ -1308,10 +1369,17 @@ def _trade_counts(
 ) -> dict[str, int]:
     wanted = {first + i for i in rows}
     counts: Counter = Counter()
+    empty = set()
     for position in simulation.positions:
         if position.bought in wanted:
+            if no_cash(position):
+                counts["no_cash"] += 1
+                empty.add(position.bought)
+                continue
             counts["bought"] += 1
             counts[position.how or "open"] += 1
+    if empty:
+        counts["no_cash_days"] = len(empty)
     return dict(counts)
 
 

@@ -171,6 +171,127 @@ def test_positions_open_at_the_end_are_valued_and_counted():
 # --- metrics and the verdict ---------------------------------------------------------
 
 
+# --- buys without cash (#1934) -----------------------------------------------
+
+
+def held_back(sellable):
+    """A flat market in which a name can be sold only on ``sellable``'s
+    sessions (every session for a name not in it)."""
+
+    def quote(name, s):
+        ok = name not in sellable or s < 4 or s in sellable[name]
+        return tool.Quote(100.0, 100.0, True, False, not ok)
+
+    return quote
+
+
+def halted(names, sessions):
+    def quote(name, s):
+        return tool.Quote(100.0, 100.0, not (name in names and s in sessions))
+
+    return quote
+
+
+# K=5: account 0 buys on sessions 0, 5 and 10.  (picks, quote, buys, no cash
+# by session, the sign of what was left)
+WITHOUT_CASH = {
+    "five names, a negative residue": (
+        {0: [*range(5)], 5: [99]}, held_back({n: () for n in range(5)}),
+        5, {5: 1}, -1,
+    ),
+    "ten names, a positive residue": (
+        {0: [*range(10)], 5: [99]}, held_back({n: () for n in range(10)}),
+        10, {5: 1}, 1,
+    ),
+    # 3 of 5 sold: session 5 buys with their cash, and that one is stuck too
+    "a part sold late": (
+        {0: [*range(5)], 5: [98], 10: [99]},
+        held_back({3: (), 4: (), 98: ()}), 6, {10: 1}, None,
+    ),
+    # still locked on 5, sold at 10's open: that cash buys on 10
+    "sold at the open of the next buy": (
+        {0: [*range(5)], 5: [98], 10: [99]},
+        held_back({n: (10,) for n in range(5)}), 6, {5: 1}, -1,
+    ),
+    "halted and back": (
+        {0: [*range(5)], 5: [97, 98], 10: [99]},
+        halted(range(5), range(4, 8)), 6, {5: 2}, -1,
+    ),
+}  # fmt: skip
+
+
+@pytest.mark.parametrize("case", WITHOUT_CASH)
+def test_a_buy_without_cash_is_not_a_buy(case):
+    picks, quote, buys, empty, sign = WITHOUT_CASH[case]
+    engine = tool.simulate(picks, quote, 0, 14, 5, None)
+    left = [p.cost for p in engine.positions if p.bought in empty]
+    # the engine as it is: it records them, at a float's residue
+    assert engine.counts["bought"] == buys + sum(empty.values())
+    assert len(left) == sum(empty.values())
+    assert all(abs(cost) < 1e-12 for cost in left)
+    if sign is not None:
+        assert all(cost * sign > 0 for cost in left)
+
+    # the two counts a report prints
+    win = _tool("explore_research").win_rate(engine)
+    assert (win["bought"], win["no_cash"]) == (buys, sum(empty.values()))
+    counted = tool._trade_counts(engine, list(range(15)), 0)
+    assert (counted["bought"], counted["no_cash"]) == (buys, sum(empty.values()))
+    assert counted["no_cash_days"] == len(empty)
+
+    paid = tool.with_cash(engine, quote, 14)
+    assert len(paid.positions) == paid.counts["bought"] == buys
+    assert not {p.bought for p in paid.positions} & set(empty)
+    assert paid.counts["no_cash"] == sum(empty.values())
+    assert paid.counts["no_cash_days"] == len(empty)
+    # nothing the portfolio did changes, and the other counts are the ones of
+    # the same run without those sessions' names
+    assert paid.equity == engine.equity
+    assert (paid.invested, paid.bought) == (engine.invested, engine.bought)
+    kept = {s: names for s, names in picks.items() if s not in empty}
+    without = tool.simulate(kept, quote, 0, 14, 5, None)
+    own = {k: v for k, v in paid.counts.items() if not k.startswith("no_cash")}
+    assert own == dict(without.counts)
+    assert paid.equity == pytest.approx(without.equity, abs=1e-12)
+    for p in left_positions(engine, empty):
+        assert tool.paid_return(p) is None
+
+
+def left_positions(simulation, sessions):
+    return [p for p in simulation.positions if p.bought in sessions]
+
+
+def test_a_buy_with_a_part_of_the_cash_stays():
+    picks, quote, *_ = WITHOUT_CASH["a part sold late"]
+    paid = tool.with_cash(tool.simulate(picks, quote, 0, 14, 5, None), quote, 14)
+    (part,) = left_positions(paid, {5})
+    assert 0.1 < part.cost < 0.2  # 3 of 5 of the account's fifth
+
+
+def test_the_engine_of_one_account_is_read_the_same_way():
+    """``explore_research.simulate_events`` takes the cash out as ``simulate``."""
+
+    quote = held_back({n: () for n in range(5)})
+    ex = _tool("explore_research")
+    picks, dues = {0: [*range(5)], 5: [99]}, {0: 4, 5: 9}
+    engine = ex.simulate_events(picks, dues, quote, 0, 9, None)
+    paid = tool.with_cash(engine, quote, 9)
+    assert (engine.counts["bought"], paid.counts["bought"]) == (6, 5)
+    assert paid.counts["no_cash"] == 1 and paid.equity == engine.equity
+
+
+def test_a_run_whose_buys_all_had_cash_comes_back_as_it_was():
+    quote = held_back({})
+    engine = tool.simulate({0: [1, 2], 5: [3]}, quote, 0, 14, 5, None)
+    assert tool.with_cash(engine, quote, 14) is engine
+    assert "no_cash" not in _tool("explore_research").win_rate(engine)
+    assert set(tool._trade_counts(engine, list(range(15)), 0)) == {"bought", "close"}
+    bb = _tool("backtest_baseline")
+    assert [tool.paid_return(p) for p in engine.positions] == [
+        bb.trade_return(p) for p in engine.positions
+    ]
+
+
 def test_daily_returns_and_drawdown():
     returns = tool.daily_returns([1.1, 0.99, 1.089])
     assert returns == pytest.approx([0.1, -0.1, 0.1])

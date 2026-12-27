@@ -166,6 +166,20 @@ def first_only(variant: bb.Variant, positions: Sequence[Any]) -> bb.Variant:
     return replace(variant, trades=trades)
 
 
+def paid_only(
+    variant: bb.Variant, positions: Sequence[Any]
+) -> tuple[bb.Variant, list[Any]]:
+    """``variant`` and its positions without the buys that had no cash
+    (``portfolio_research.no_cash``): the two are paired by place, so both."""
+
+    pairs = [
+        (trade, p)
+        for trade, p in zip(variant.trades, positions, strict=True)
+        if not pr.no_cash(p)
+    ]
+    return replace(variant, trades=[t for t, _ in pairs]), [p for _, p in pairs]
+
+
 def maturity(
     days: Sequence[sp.ListDay],
     group: str,
@@ -568,9 +582,13 @@ def column(
     if curve is None or not curve.kept:
         out["matured"] = False
         return out
-    positions = curve.positions[group]
+    # A buy without cash is not a buy (#1934): out before the duplicates are
+    # flagged, so it is never a name's first buy.
+    whole, positions = paid_only(curve.variants[group], curve.positions[group])
     flags = duplicate_flags(positions)
-    variant = first_only(curve.variants[group], positions)
+    variant = first_only(whole, positions)
+    everyone, _ = paid_only(curve.variants["pool"], curve.positions["pool"])
+    empty = [p for p in curve.positions[group] if pr.no_cash(p)]
     marks = {"taiex": curve.taiex, "pool": curve.variants["pool"].returns}
     rows = list(range(len(curve.dates)))
     block = bb.evaluate_block(variant, rows, marks)
@@ -580,7 +598,7 @@ def column(
         first_session=curve.dates[0].isoformat(),
         last_session=curve.dates[-1].isoformat(),
         block=block,
-        pool=bb.evaluate_block(curve.variants["pool"], rows, {"taiex": curve.taiex}),
+        pool=bb.evaluate_block(everyone, rows, {"taiex": curve.taiex}),
         counts={
             "bought": len(positions),
             "duplicate_holds": sum(flags),
@@ -588,12 +606,20 @@ def column(
             "not_tradable": curve.variants[group].counts.get("not_tradable", 0),
             "gone_before_buy": curve.variants[group].counts.get("gone_before_buy", 0),
             "delayed_sales": sum(1 for p in positions if p.how == "delayed"),
+            **(
+                {"no_cash": len(empty), "no_cash_days": len({p.bought for p in empty})}
+                if empty
+                else {}
+            ),
         },
     )
+    # The misses' reasons read every buy of the engine: a listed name without
+    # cash taken out here would be told ``not_tradable``.
     bought: dict[date, set[int]] = {}
+    for p in curve.positions[group]:
+        bought.setdefault(sessions[p.bought - 1], set()).add(p.instrument_id)
     for p, dup in zip(positions, flags):
         list_date = sessions[p.bought - 1]
-        bought.setdefault(list_date, set()).add(p.instrument_id)
         exchange, symbol, _name = market.panel.symbols.get(
             p.instrument_id, ("", "", "")
         )
@@ -609,7 +635,7 @@ def column(
                 "buy_date": sessions[p.bought].isoformat(),
                 "sell_date": "" if p.sold is None else sessions[p.sold].isoformat(),
                 "state": p.how or "unsold",
-                "return": bb.trade_return(p),
+                "return": pr.paid_return(p),
                 "duplicate_hold": dup,
             }
         )
@@ -869,6 +895,8 @@ def _samples(data: Mapping[str, Any]) -> str:
     counts = data.get("counts") or {}
     if counts.get("duplicate_holds"):
         text += f"，重複持有 {counts['duplicate_holds']} 筆不計"
+    if counts.get("no_cash"):
+        text += f"，子帳戶沒有現金 {counts['no_cash']} 筆不算買進"
     return text
 
 
