@@ -118,7 +118,8 @@ def test_a_buy_without_cash_is_no_buy_no_first_buy_and_no_miss():
     (left,) = [p for p in curve.positions["ai"] if p.bought == 4]
     assert 0 < left.cost < 1e-12  # it was a trade of the statistics
     counts = out["counts"]
-    assert (counts["bought"], counts["no_cash"], counts["no_cash_days"]) == (11, 1, 1)
+    assert counts["bought"] == 11
+    assert (counts["no_cash"], counts["no_cash_days"]) == (1, 1)
     # the buy on 5 is 99's first: the one without cash does not make it a repeat
     assert counts["duplicate_holds"] == 0
     assert out["block"]["trades"] == 1 and out["pool"]["trades"] == 1

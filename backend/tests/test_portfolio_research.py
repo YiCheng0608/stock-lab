@@ -234,7 +234,8 @@ def test_a_buy_without_cash_is_not_a_buy(case):
 
     # the two counts a report prints
     win = _tool("explore_research").win_rate(engine)
-    assert (win["bought"], win["no_cash"]) == (buys, sum(empty.values()))
+    assert win["bought"] == buys
+    assert win["no_cash"] == sum(empty.values())
     counted = tool._trade_counts(engine, list(range(15)), 0)
     assert (counted["bought"], counted["no_cash"]) == (buys, sum(empty.values()))
     assert counted["no_cash_days"] == len(empty)

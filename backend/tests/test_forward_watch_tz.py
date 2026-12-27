@@ -683,7 +683,8 @@ def test_a_buy_without_cash_is_in_no_count_and_no_expectancy():
     (left,) = [p for p in engine.positions if p.bought == 5]
     assert 0 < left.cost < 1e-12 and left.proceeds is not None
     for counts in run["counts"].values():
-        assert (counts["bought"], counts["no_cash"]) == (10, 1)
+        assert counts["bought"] == 10
+        assert counts["no_cash"] == 1
     assert run["win"]["bought"] == len(run["positions"]) == 10
     assert tool.net_expectancy(run["positions"])["trades"] == 10
     # the positions as the engine gives them: the same mean
