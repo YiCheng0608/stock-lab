@@ -26,11 +26,11 @@ once a minute (``worker.fugle``) and sends a Telegram message to the user's own 
   ``stop``, ``target_1``, ``target_2``), its messages marked 「AI 推論，未經驗證」; a plan's
   own copy (an ``ai_list`` plan's messages marked the same). Not ``strategy_levels``.
 - **Corporate actions** (#1148 Q2 A): the levels are on the list date's basis (a plan's,
-  ``plan_date``), Fugle's prices on today's. An AI pick or ``ai_list`` plan with a stored
-  corporate action after that date and on or before today is not watched: one message
-  says so (``corporate_action``). A day's own action is stored by that evening's daily,
-  so it is not known on the morning of the day (docs/spec/ai_list.md 限制). The rule
-  signals' plans are watched as before.
+  ``plan_date``), Fugle's prices on today's. An AI pick or ``ai_list`` plan with a
+  corporate action after that date and on or before today, stored or announced by the
+  exchange (``app.announced_actions``: today's own is stored only this evening, #1942),
+  is not watched: one message says so (``corporate_action``). The rule signals' plans
+  are watched as before.
 - **The open check** (今日不適用, #1142 2/4 Q2-7 A): a listed pick's first quote with an
   open (not a trial) is checked with ``app.ai_list_score.open_check`` on Fugle's open: at
   or below the stop, at or above target one, or (a breakout) above the no-chase price, it
@@ -498,8 +498,8 @@ def open_check(track: Track, quote: fugle.Quote) -> str | None:
     """The reason a listed AI pick is not applicable today by Fugle's open (#1142 2/4
     Q2-7 A), or None: applicable, or no open yet (a trial quote or no trade). The rules
     are ``app.ai_list_score.open_check``'s (the one the page's evening mark calls), on
-    the open as it is: a pick with a corporate action since its list date is not
-    watched, and the day's own action is not known before its evening."""
+    the open as it is: a pick with a corporate action since its list date, stored or
+    announced, is not watched."""
 
     if quote.is_trial or not _price(quote.open):
         return None
@@ -707,15 +707,17 @@ def pick_levels(display: Any) -> _Levels | None:
 
 
 def _list_tracks(
-    db, today: date, kind: str, plan_picks: dict, instrument
+    db, today: date, kind: str, plan_picks: dict, instrument, announced
 ) -> tuple[list[Track], set[int]]:
     """KIND's tracks (the list the page shows today, by rank) and the ids of its picks a
-    plan with the same levels joins; none for a short list past its ``horizon_end``."""
+    plan with the same levels joins; none for a short list past its ``horizon_end``.
+    ANNOUNCED: the run's ``app.announced_actions.AnnouncedActions``."""
 
     from sqlalchemy import select
 
-    from app.ai_list import SHORT, _horizon_end, corporate_action_after, shown_reading
+    from app.ai_list import SHORT, _horizon_end, shown_reading
     from app.ai_list_score import levels_passed
+    from app.announced_actions import basis_changed
     from app.models import AiListPick
 
     tracks: list[Track] = []
@@ -752,8 +754,8 @@ def _list_tracks(
             entered=same and plan.status == "triggered",
             ai=True,
             no_chase=display["entry"].get("high"),
-            corporate=corporate_action_after(
-                db, pick.instrument_id, reading.list_date, today
+            corporate=basis_changed(
+                db, pick.instrument_id, reading.list_date, today, announced
             ),
             list_kind=kind,
         )
@@ -783,7 +785,8 @@ def read_tracks(
 
     from sqlalchemy import select
 
-    from app.ai_list import KINDS, corporate_action_after
+    from app.ai_list import KINDS
+    from app.announced_actions import AnnouncedActions, basis_changed
     from app.domain import PLAN_OPEN_STATUSES
     from app.models import AiListPick, Instrument, TrackingPlan
 
@@ -810,11 +813,14 @@ def read_tracks(
     plan_picks = {
         plan.ai_list_pick_id: plan for plan in plans if plan.ai_list_pick_id is not None
     }
+    announced = AnnouncedActions(db)
     tracks: list[Track] = []
     listed: set[int] = set()
     for kind in KINDS:
         try:
-            made, joined = _list_tracks(db, today, kind, plan_picks, instrument)
+            made, joined = _list_tracks(
+                db, today, kind, plan_picks, instrument, announced
+            )
         except Exception as error:  # noqa: BLE001 - one list, not the day
             db.rollback()
             if unreadable is not None:
@@ -856,7 +862,7 @@ def read_tracks(
             ai=ai,
             # Only an ai_list plan's basis is checked; a rule signal's plan as before.
             corporate=ai
-            and corporate_action_after(db, plan.instrument_id, plan.plan_date, today),
+            and basis_changed(db, plan.instrument_id, plan.plan_date, today, announced),
             list_kind=kinds.get(plan.ai_list_pick_id) if ai else None,
         )
         if made is not None:

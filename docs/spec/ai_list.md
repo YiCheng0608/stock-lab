@@ -202,7 +202,7 @@ AI 名單：每個交易日 D 08:21（台北），從候選池挑出今日名單
 | `levels_status`、`levels`、`levels_text` | `pass`／`fail`；`levels` 是 `display_levels_json`（全過才有：取整後的 `entry{type,low,high}`、`stop`、`target_1`、`target_2`、`risk_reward`、`valid_sessions`、`valid_until`），核對不過或已過有效期是 null；核對不過時 `levels_text`「價位未通過核對，未顯示」 |
 | `risk_reward`、`valid_sessions`、`valid_until` | 程式算的 RR（核對過才有）、AI 給的有效交易日數與程式換算的最後一天 |
 | `expired`、`expired_text` | 核對過、`valid_until` 早於今天：true 與「價位已過有效期（{N} 個交易日，至 {MM/DD}）」 |
-| `corporate_action_on_session`、`corporate_action_text` | 輸入快照該檔 `level_facts.corporate_action_on_session`，或名單日 T 之後到今天（`today`）已入庫的公司行動（`app.ai_list.corporate_action_after`；D 之後才除權息的檔也標，#1148 Q3 A）；價位照顯示（決定 [7238366814](https://github.com/YiCheng0608/stock-lab/issues/1146#issuecomment-7238366814)），有價位時帶警示句「名單日後有除權息，價位以 {T 的 MM/DD} 收盤為基準，今天的漲跌停與參考價可能不同」 |
+| `corporate_action_on_session`、`corporate_action_text` | 輸入快照該檔 `level_facts.corporate_action_on_session`，或名單日 T 之後到今天（`today`）已入庫或[已預告](#除權息預告)的公司行動（`app.announced_actions.basis_changed`；D 之後才除權息的檔也標，#1148 Q3 A、#1942）；價位照顯示（決定 [7238366814](https://github.com/YiCheng0608/stock-lab/issues/1146#issuecomment-7238366814)），有價位時帶警示句「名單日後有除權息，價位以 {T 的 MM/DD} 收盤為基準，今天的漲跌停與參考價可能不同」 |
 | `entry_condition`、`exit_conditions`、`reasons` | AI 的進場條件（有價位才有）、出場條件與理由（`{text, refs}`，`refs` 的寫法同 premarket_v1） |
 | `level_refs` | 有價位時每個價位的基準：「進場下緣 233.00＝20 日高點（11/26） ＋0.5 倍 ATR」 |
 | `pick_id`、`open_plan_id` | `ai_list_picks.id`（「加入追蹤」送它，#1148）；這檔未取消的追蹤計畫（`tracking_plans.ai_list_pick_id`），沒有是 null |
@@ -218,6 +218,14 @@ AI 名單：每個交易日 D 08:21（台北），從候選池挑出今日名單
 - **逐筆追蹤**：AI 名單區塊最後一行「AI 推薦逐筆追蹤」連到 `/ai-picks`，見 [AI 推薦逐筆](ai_list_trace.md)（[#1671](https://github.com/YiCheng0608/stock-lab/issues/1671)）。
 - **verify**：today T30（[features/today.md](../../.claude/skills/verify-stock-lab/features/today.md)）。
 
+### 除權息預告
+
+除權息那筆要到當晚 daily 才進 `corporate_actions`，當天早上只有交易所的預告知道（[#1942](https://github.com/YiCheng0608/stock-lab/issues/1942)）。`app.announced_actions.basis_changed` 回答「這檔在名單日之後、到今天（含）有沒有已入庫或已預告的公司行動」，頁面、08:45 Telegram 與盤中通知都用它；有的話三處照已入庫的一樣處理，不換算價位。
+
+- **讀哪一份**：該交易所預告表最近一份 raw（`raw_payloads.id` 最大的；來源與欄位見 [DATA_SOURCES 除權息預告](../DATA_SOURCES.md#除權息預告)）。只看最近一份，所以取消或改期的以它為準；最近一次 daily 沒抓到時，之前那份仍是最近一份。
+- **讀不到**：沒有原檔、檔案不見或壞掉、欄位不認得時只看已入庫的，不擋頁面與通知。有原檔卻讀不到才記一行 warning 日誌，沒有原檔不記 warning。
+- **範圍**：預告不寫進 `corporate_actions`，還原因子、追蹤、對答案與輸入快照都不受影響。只看已入庫的地方見[限制](#限制)。
+
 ## 開盤後檢查
 
 今日不適用（[#1148](https://github.com/YiCheng0608/stock-lab/issues/1148)，#1142 [2/4](https://github.com/YiCheng0608/stock-lab/issues/1142#issuecomment-7235671507) Q2-7 A）：程式判，不用 AI。規則是 `app.ai_list_score.open_check`（[對答案](#對答案)的 `open_check` 同一個函式）：開盤 ≤ 停損、≥ 目標一，或突破型 > 進場區上緣（不追價上限），任一成立是今日不適用；拉回型開在進場區之上不算（有效期內仍可能回來）。判兩次，各有用途：
@@ -229,7 +237,7 @@ AI 名單：每個交易日 D 08:21（台北），從候選池挑出今日名單
 
 ## 盤中通知與加入追蹤
 
-- **盤中通知**（`worker.intraday`，#1142 3/4 Q3-6 A；兩份，[#1234](https://github.com/YiCheng0608/stock-lab/issues/1234)，#1223 決定 [7386772231](https://github.com/YiCheng0608/stock-lab/issues/1223#issuecomment-7386772231) Q14 A）：今日名單是頁面顯示的兩份 AI 名單（短線、持有各自的 `shown_reading`），價位核對過、沒有今日不適用、還在有效期內的檔觸及 AI 進場、停損或目標價時通知，寫「AI 推論，未經驗證」；背景的規則名單不通知。訊息第一行以份別開頭（「【短線】」或「【持有】」；從 AI 名單加入的計畫標那一檔的份別）。短線過了 `horizon_end`（第 5 個交易日）就不再通知。同一檔在兩份裡時兩份各自通知（各自的價位、各自一次），富果每分鐘只問一次。一份讀不到（任何錯誤）時跳過那一份、日誌記 `--- list kind=… unreadable error=…`，另一份與我的追蹤照常（PR #1252 review）。名單日之後到今天已入庫的公司行動，那檔當天不通知、只發一則說明（#1148 Q2 A）。
+- **盤中通知**（`worker.intraday`，#1142 3/4 Q3-6 A；兩份，[#1234](https://github.com/YiCheng0608/stock-lab/issues/1234)，#1223 決定 [7386772231](https://github.com/YiCheng0608/stock-lab/issues/1223#issuecomment-7386772231) Q14 A）：今日名單是頁面顯示的兩份 AI 名單（短線、持有各自的 `shown_reading`），價位核對過、沒有今日不適用、還在有效期內的檔觸及 AI 進場、停損或目標價時通知，寫「AI 推論，未經驗證」；背景的規則名單不通知。訊息第一行以份別開頭（「【短線】」或「【持有】」；從 AI 名單加入的計畫標那一檔的份別）。短線過了 `horizon_end`（第 5 個交易日）就不再通知。同一檔在兩份裡時兩份各自通知（各自的價位、各自一次），富果每分鐘只問一次。一份讀不到（任何錯誤）時跳過那一份、日誌記 `--- list kind=… unreadable error=…`，另一份與我的追蹤照常（PR #1252 review）。名單日之後到今天有公司行動（已入庫或[已預告](#除權息預告)），那檔當天不通知、只發一則說明（#1148 Q2 A、#1942）。
 - **加入追蹤**（#1142 3/4 Q3-7 A；兩份，#1234）：兩份核對過、還在有效期內的檔都可以加入；計畫存 AI 價位（`source_kind=ai_list`、`ai_list_pick_id`，份別由那一檔看出），照 `plan_tracking_v2` 模擬（短線的計畫不另設到期），見 [tracking 使用者追蹤計畫](tracking.md#使用者追蹤計畫)；追蹤頁的計畫卡標份別（[UI_COPY_SPEC §12](../UI_COPY_SPEC.md#12-追蹤計畫)）。
 
 ## 對答案
@@ -289,6 +297,6 @@ AI 名單：每個交易日 D 08:21（台北），從候選池挑出今日名單
 ## 限制
 
 - 價位事實換到 T 的基準；T 之後有除權息時，當天的漲跌停與價位基準不同，只標 `corporate_action_on_session`，核對照 T 的漲跌停；頁面與 Telegram 價位照顯示並加警示（[顯示](#顯示)）。盤中通知遇到時那檔不通知，加入追蹤遇到時拒絕（#1148）。
-- 除權息的那筆要到除權息日當晚 daily 才入庫（`TWT48U_ALL` 的未來預告不寫入，[DATA_SOURCES 公司行動](../DATA_SOURCES.md)）：08:21 組輸入時 D 當天的除權息還不在 DB，`level_facts.corporate_action_on_session` 在正式排程下幾乎都是 false；除權息日當天早上的頁面、08:45 Telegram 與盤中通知也查不到它，當晚之後才標。
+- 除權息的那筆要到除權息日當晚 daily 才入庫（預告不寫入 `corporate_actions`）：08:21 組輸入時 D 當天的除權息還不在 DB，`level_facts.corporate_action_on_session` 在正式排程下幾乎都是 false；晚上存檔的 `ai_list_open_checks` 與加入追蹤也只看已入庫的。頁面、08:45 Telegram 與盤中通知另讀[除權息預告](#除權息預告)，當天早上就標。
 - 減資停止買賣不一樣（[#1347](https://github.com/YiCheng0608/stock-lab/issues/1347)）：官方恢復買賣參考價在恢復日前就公布，collect 讀到就寫一列 `capital_reduction`（日期是恢復日），所以恢復日早上的輸入、頁面、Telegram 與盤中通知都已經看得到：名單日之後碰上減資的 AI 名單與 AI 計畫不盯、加入追蹤拒絕，和除權息一樣。恢復日到了官方仍沒給參考價的（例如 2026-12-07 時的 6108、6141）沒有這一列，照樣盯，collect 記非核心 warning（[DATA_SOURCES 減資停止買賣](../DATA_SOURCES.md#減資停止買賣)）。
 - 重放過去的日子（`--date`）時，今日名單、自選、H2 與台指期日盤讀的是現在存的值，同 [premarket_v1 的限制](premarket_ai.md#限制)。

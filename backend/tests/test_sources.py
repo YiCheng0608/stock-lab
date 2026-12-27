@@ -258,6 +258,16 @@ class FixtureFetcher:
                     "OpeningReferencePrice": "50",
                 }
             ]
+        if url == sources.TPEX_ANNOUNCED_ACTION_ENDPOINT:
+            return [
+                {
+                    "ExRrightsExDividendDate": "1150907",
+                    "SecuritiesCompanyCode": "7001",
+                    "CompanyName": "TPEx Company",
+                    "ExRrightsExDividend": "除息",
+                    "CashDividend": "1.00000000",
+                }
+            ]
         if url == sources.TPEX_SUSPEND_ENDPOINT:
             return [{"SecuritiesCompanyCode": "7001", "CompanyName": "TPEx Company"}]
         if url == sources.TPEX_SUSPEND_HISTORY_ENDPOINT:

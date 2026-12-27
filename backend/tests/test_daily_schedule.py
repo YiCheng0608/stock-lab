@@ -1,6 +1,7 @@
 """Daily schedule run log, re-run idempotency and historical backfill fetch plan."""
 
 import os
+import json
 import socket
 import subprocess
 import sys
@@ -15,6 +16,7 @@ from app.db import enable_sqlite_foreign_keys
 from app.migrations import upgrade_database
 from app.models import (
     ChipSnapshot,
+    CorporateAction,
     DataQuality,
     IngestionRun,
     Instrument,
@@ -23,6 +25,7 @@ from app.models import (
     ScheduleRun,
     ScheduleRunStep,
 )
+from app.raw_paths import read_raw_bytes
 import worker.backfill as backfill
 import worker.pipeline as pipeline
 import worker.schedule_runs as schedule_runs
@@ -1254,6 +1257,7 @@ def test_historical_adapter_skips_current_feeds_and_reuses_the_universe(
         sources.TWSE_EVENT_ENDPOINT,
         sources.TWSE_FUNDAMENTAL_ENDPOINT,
         sources.TPEX_ACTION_ENDPOINT,
+        sources.TPEX_ANNOUNCED_ACTION_ENDPOINT,
         sources.TPEX_SUSPEND_ENDPOINT,
         sources.TPEX_SUSPEND_HISTORY_ENDPOINT,
         sources.TPEX_EVENT_ENDPOINT,
@@ -2208,6 +2212,101 @@ def test_noncore_source_warnings_keep_the_collect_successful(database):
         assert (
             run.status == "success" and len(run.metadata_json["noncore_warnings"]) == 14
         )
+
+
+# --- the announced ex-rights table (Issue #1942) ------------------------------
+
+
+class AnnouncedFetcher(CodedFetcher):
+    """CodedFetcher whose tpex_exright_prepost answers ANSWER (an exception: raised)."""
+
+    def __init__(self, answer):
+        super().__init__()
+        self.answer = answer
+
+    def __call__(self, url, **kwargs):
+        if url == sources.TPEX_ANNOUNCED_ACTION_ENDPOINT:
+            self.calls.append(url)
+            if isinstance(self.answer, Exception):
+                raise self.answer
+            return self.answer
+        return super().__call__(url, **kwargs)
+
+
+def _announced(day, code="7001"):
+    return {
+        "ExRrightsExDividendDate": f"{day.year - 1911}{day:%m%d}",
+        "SecuritiesCompanyCode": code,
+        "ExRrightsExDividend": "除息",
+        "CashDividend": "1.00000000",
+    }
+
+
+def _stored_actions(database):
+    with database() as db:
+        return [
+            (row.instrument_id, row.action_date, row.action_type, row.cash_dividend)
+            for row in db.scalars(select(CorporateAction).order_by(CorporateAction.id))
+        ]
+
+
+def _announced_raws(database):
+    with database() as db:
+        return [
+            json.loads(read_raw_bytes(row.payload_path))
+            for row in db.scalars(
+                select(RawPayload).where(
+                    RawPayload.source == "tpex",
+                    RawPayload.endpoint == sources.TPEX_ANNOUNCED_ACTION_ENDPOINT,
+                )
+            )
+        ]
+
+
+def test_collect_keeps_the_announced_ex_rights_and_writes_no_action(database):
+    outage = AnnouncedFetcher(sources.OfficialDataError("fixture outage"))
+    assert pipeline.collect(DAY, adapter=combined(outage))["status"] == "success"
+    without = _stored_actions(database)
+    assert without and _announced_raws(database) == []
+
+    # 7001 has a stored row of 2026-07-01: announced again with another dividend.
+    rows = [
+        {**_announced(date(2026, 7, 1)), "CashDividend": "9.00000000"},
+        _announced(DAY),
+        _announced(DAY + timedelta(days=3)),
+    ]
+    result = pipeline.collect(DAY, adapter=combined(AnnouncedFetcher(rows)), force=True)
+    assert result["status"] == "success", result
+    assert not [w for w in result["warnings"] if "announced" in w]
+    assert _announced_raws(database) == [rows]
+    assert _stored_actions(database) == without
+
+
+@pytest.mark.parametrize(
+    "answer, raws",
+    [
+        (sources.OfficialDataError("fixture outage"), 0),
+        ([], 1),
+        ([{"Renamed": "7001", "Day": "1150907"}], 1),
+        ({"stat": "error"}, 1),
+    ],
+    ids=["outage", "empty", "unknown-fields", "not-a-list"],
+)
+def test_a_missing_announced_table_is_one_noncore_warning(database, answer, raws):
+    result = pipeline.collect(DAY, adapter=combined(AnnouncedFetcher(answer)))
+    assert result["status"] == "success", result
+    assert result["core_warnings"] == []
+    assert (
+        len(
+            [
+                warning
+                for warning in result["noncore_warnings"]
+                if warning.startswith("TPEx announced ex-rights unavailable: ")
+            ]
+        )
+        == 1
+    )
+    assert len(_announced_raws(database)) == raws
 
 
 def test_core_source_warning_keeps_the_collect_partial(database):
