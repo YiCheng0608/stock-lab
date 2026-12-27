@@ -173,7 +173,7 @@
 
 | 順位 | 項目 | 已有的 | 只補 | 開始條件 |
 | --- | --- | --- | --- | --- |
-| 一 | 短線前 5 名裡，前一個名單日已在榜的（續榜）、同一天也在候選池前 5 名的（雙榜），讓名單變好還是變差（[#1937](https://github.com/YiCheng0608/stock-lab/issues/1937)） | 現行名次的拆解（[#1905](https://github.com/YiCheng0608/stock-lab/issues/1905)）、候選池持有 20 日的新進與續抱（[#1607](https://github.com/YiCheng0608/stock-lab/issues/1607)） | 各拿掉一次、由後面名次遞補，和現行每日配對；分得出而且夠大，才另開登記單 | 進行中 |
+| 一 | 短線前 5 名裡，前一個名單日已在榜的（續榜）、同一天也在候選池前 5 名的（雙榜），讓名單變好還是變差（[#1937](https://github.com/YiCheng0608/stock-lab/issues/1937)） | 現行名次的拆解（[#1905](https://github.com/YiCheng0608/stock-lab/issues/1905)）、候選池持有 20 日的新進與續抱（[#1607](https://github.com/YiCheng0608/stock-lab/issues/1607)） | 已完成：不從這兩刀找改進，名單與報告不分列。拿掉任何一群，持有 5 日的探索段都可以排除每日 0.068 個百分點以上的差；已用段單獨看分不出來，沒有達到否決條件（[結果](spec/backtest_data.md#續榜與雙榜的結論)） | 已完成 |
 
 七批都守的規則：
 
