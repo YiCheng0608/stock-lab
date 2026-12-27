@@ -2200,7 +2200,7 @@ python tools/research/list_overlap_ablation.py --inventory --out <新目錄> --l
 
 ## 早年段
 
-**只列不判：2014-12 以前有 74 個登記的假設判定過，不能當成乾淨的樣本外證據。** 兩個池的現行前 5 名，在現行定義沒讀過的 2012-05～2014-12，扣成本後有沒有賺、有沒有贏同池（[#1950](https://github.com/YiCheng0608/stock-lab/issues/1950)，#1314 第 158 項）。照[研究規則](evidence.md#研究規則)第 9 條的探索性回測做，定義在讀報酬之前核准：[核准的表](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-8127723317)、[草案 8128156301](https://github.com/YiCheng0608/stock-lab/issues/1950#issuecomment-8128156301)、[決定 8128191444](https://github.com/YiCheng0608/stock-lab/issues/1950#issuecomment-8128191444)。不登記假設、不計入累計、不改正式名單。
+**只列不判：2014-12 以前有 74 個登記的假設判定過，不能當成乾淨的樣本外證據。** 兩個池的現行前 5 名，在現行定義沒讀過的 2012-05～2014-12，扣成本後有沒有賺、有沒有贏同池（[#1950](https://github.com/YiCheng0608/stock-lab/issues/1950)，#1314 第 158 項）。照[研究規則](evidence.md#研究規則)第 9 條的探索性回測做；第 9 條只准讀探索段與已用段，2014-12 以前這一段由[決定 8127723317](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-8127723317) 另外核准。定義在讀報酬之前核准：[核准的表](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-8127723317)、[草案 8128156301](https://github.com/YiCheng0608/stock-lab/issues/1950#issuecomment-8128156301)、[決定 8128191444](https://github.com/YiCheng0608/stock-lab/issues/1950#issuecomment-8128191444)。不登記假設、不計入累計、不改正式名單。
 
 ### 早年段的跑法
 
@@ -2343,6 +2343,8 @@ python tools/research/early_history.py --inventory --db <研究 DB> --out <新�
 - **「分不出來」不等於沒有差別**，是交易日不夠。候選池只有 21 個獨立樣本，60 日區塊只有 7 個。
 - **上市三大法人從 2012-05-02 才有**，所以短線池不能再往前延；候選池另受月營收 2013-02 起的限制。
 - **上櫃的投信與自營商**沒有官方核對過；候選池的上櫃股缺值比探索段多。
+- **上櫃法人的可得日**是照現在的公布時間定的（當天收盤後），早年當時幾點公布沒有查證（[來源](../DATA_SOURCES.md#上櫃三大法人早年finmind)）。
+- **2013 年以前的上櫃減資沒有還原**：官方的上櫃減資停止買賣從 2013 年才有，之前的價格跳動留在日線裡。會影響短線池 2012 年的上櫃股，以及候選池 2013 年初往回看 240 日的高點；影響多大沒有量化。
 - **第一批月營收**沒有前一個月可比，「由負轉正」那條不會命中。
 - **合併那張表**有看過的探索段，候選池 K＝10、20 的未校正區間不含 0 也不能當證據。
 - 其餘限制同[名次拆解的限制](#名次拆解的限制)。
