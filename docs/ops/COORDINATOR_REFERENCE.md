@@ -183,12 +183,15 @@ patrol 寫心跳檔、讀自己的計數檔與換手標記，不讀排程日誌�
 1. 照[結案](../WORKFLOW.md#任務流程)做完，把 [#1314](https://github.com/YiCheng0608/stock-lab/issues/1314) 對應的列改成完成。
 2. 看這張單的「下一步」與缺口，跑 `python3.12 tools/research/topic_index.py next`。有題目就先 `check` 查重；合格、有名額、不在 daily 時段，就當下開單並派工。
 3. 沒有題目就照 [research-loop](../../.claude/skills/research-loop/SKILL.md) 留「沒有可開的項目」與重開條件，並跑 `patrol.sh --no-topic`。不為了接續而重開沒過的題目，也不放寬條件。
+   - 沒有題目時，由 GPT-assistant（`close_notify_to` 的對象）主動獨立查重、提案（#1 [決定 8113355168](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-8113355168)）；它也找不到合格的，才列試過的題目、不開的原因與重開條件。統籌照 research-loop 找題照舊。
+   - 任一方開始查之前，先用 Orca 告訴對方題目，對方回有沒有人在查。
+   - 提案由統籌以 `決定：` 核准後才開單。派工只由統籌做，同一題就不會派兩次。
 4. 通知 Home Chat：把下面四欄寫成一個 UTF-8 檔，跑 `python3.12 tools/ops/close_notify.py send <單號> --file <檔>`。細節見[結案通知](#結案通知)。
 
    ```text
    結案單：#<單號> <題目>
    結果：<一兩句>
-   下一步：<接著開哪一題，或沒有題目的原因>
+   下一步：<接著開哪一題；沒有題目就寫原因，並寫「由 GPT-assistant 主動獨立查重、提案」>
    卡住的事：無
    ```
 
