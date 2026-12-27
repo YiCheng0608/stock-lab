@@ -1,0 +1,40 @@
+重複：K3［沒有通過（探索段）］籌碼：法人持續賣超（不在原本的四個方向裡）：`inst_sell_5q`（外資＋投信最近 5 個 60 根區塊每一塊的淨買超合計都 < 0…
+  原單 #972、#980；docs/spec/evidence.md 第 14 輪；相同：三大法人買賣超、外資、投信
+  重開條件：索引沒有記，請看原單
+重複：C2［沒有通過（探索段）］月營收年增的 S1 選股，排序換成土洋同買：外資與投信同一天都買超的天數
+  原單 #884；docs/spec/evidence.md 第 4 輪；相同：外資、投信
+  重開條件：索引沒有記，請看原單
+疑似：U1［沒有通過（探索段）］法人關注（不在原本的四個方向裡）：`inst_quiet_60`（近 60 根裡當天三大法人都沒有進出的根數）大者先
+  原單 #966、#970；docs/spec/evidence.md 第 13 輪；相同：三大法人買賣超
+疑似：AJ1［沒有通過（探索段）］籌碼：外資持股（持有的存量，不在原本的四個方向裡）：`foreign_pct`（T 日官方的外資及陸資持股比率）大者先
+  原單 #1124、#1216；docs/spec/evidence.md 第 26 輪；相同：外資
+疑似：AJ2［不登記］外資持股一年增加，Chen, Hong & Stein 2002
+  原單 #1124；docs/spec/evidence.md 第 26 輪；相同：外資
+疑似：AJ3［不登記］外資持股接近上限
+  原單 #1124；docs/spec/evidence.md 第 26 輪；相同：外資
+疑似：AJ4［不登記］外資不持有、被忽略的股票，Arbel, Carvell & Strebel 1983
+  原單 #1124；docs/spec/evidence.md 第 26 輪；相同：外資
+疑似：AP4［不登記］外資持股一年增加，第二十六輪 AJ2 重提；Chen, Hong & Stein 2002, *Journal of Financial …
+  原單 #1254；docs/spec/evidence.md 第 31 輪；相同：外資
+疑似：BZ4［沒有通過（探索段）］法人：法人持續買超的股票，買盤還沒結束：`institutional_flow_20` 的分數（三大法人 20 日淨買超 ÷ 20 日均量…
+  原單 #1607；docs/spec/evidence.md 第 59 輪；相同：三大法人買賣超
+疑似：資料 #1610：上櫃外資持股早年［評估過，暫不收］上櫃外資持股早年
+  原單 #1610；docs/DATA_SOURCES.md「評估過，暫不收」；相同：外資
+疑似：X3［沒有通過（探索段）］籌碼＋基本面：只取 `revenue_yoy` > 0，依 `institutional_flow_20`（三大法人 20 日淨買超 ÷ …
+  原單 #697、#867；docs/spec/evidence.md 第 1 輪；相同：三大法人買賣超
+疑似：X6［沒有通過（探索段）］大型股傾向：母體中「60 日平均成交金額」前 150 名，依 `institutional_flow_20` 大者先
+  原單 #697、#864；docs/spec/evidence.md 第 1 輪；相同：三大法人買賣超
+疑似：L2［沒有通過（探索段）］籌碼：法人與散戶槓桿（不在原本的四個方向裡）：`institutional_flow_20` > 0 且 `margin_flow_20`…
+  原單 #950、#955；docs/spec/evidence.md 第 11 輪；相同：三大法人買賣超
+疑似：U2［沒有通過（探索段）］籌碼：產業資金流向（不在原本的四個方向裡）：所屬產業的 `ind_flow_20`（產業的三大法人 20 日淨買超合計 ÷ 成員的 20 …
+  原單 #966、#970；docs/spec/evidence.md 第 13 輪；相同：三大法人買賣超
+疑似：資料 #1315：三大法人期貨、選擇權部位［評估過，暫不收］三大法人期貨、選擇權部位
+  原單 #1315；docs/DATA_SOURCES.md「評估過，暫不收」；相同：三大法人買賣超
+疑似：AY3［不登記］議借比重低；`nego_60`＝T 往前 60 個交易日議借數量 ÷ 全部借券成交數量，小者先，20／20；機制是議借多為外資、法人放空較…
+  原單 #1359；docs/spec/evidence.md 第 38 輪；相同：外資
+疑似：文件提過 keywords（看過不同就在 not_same 寫 id「文件」）
+  「三大法人」65 處：docs/spec/evidence.md:927、docs/spec/evidence.md:1240、docs/spec/evidence.md:1444
+  「三大法人」21 處：docs/DATA_SOURCES.md:34、docs/DATA_SOURCES.md:107、docs/DATA_SOURCES.md:113
+  「三大法人」3 處：docs/ops/RESEARCH_DB.md:814、docs/ops/RESEARCH_DB.md:2125、docs/ops/RESEARCH_DB.md:2127
+結果：重複 2 筆、疑似 15 筆，不開單。名稱、代號與參數不列入比較，改名或調參仍是同一題
+（索引的 #1314 快照過期，這次已用線上的列：第 146、150、151、152 項。下一個 PR 跑 python3.12 tools/research/topic_index.py build --refresh）

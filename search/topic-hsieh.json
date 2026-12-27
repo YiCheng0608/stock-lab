@@ -1,0 +1,14 @@
+{
+ "title": "大漲日由哪一類投資人買",
+ "kind": "假設",
+ "mechanism": "投信、外資交易占比高的日子上漲，之後續漲；自營商占比高的回吐",
+ "data": "日線、三大法人",
+ "params": "持有 5 日",
+ "keywords": [
+  "三大法人",
+  "institutional trading return autocorrelation"
+ ],
+ "literature": [
+  "Hsieh (2009)"
+ ]
+}

@@ -1,0 +1,14 @@
+{
+ "title": "單日大漲之後續漲",
+ "kind": "假設",
+ "mechanism": "單日大漲的股票，之後 5～20 日繼續漲（短期動能，漲多的先）",
+ "data": "日線",
+ "params": "持有 5 日",
+ "keywords": [
+  "短期動能",
+  "large one-day advances"
+ ],
+ "literature": [
+  "Wong (1997)"
+ ]
+}
