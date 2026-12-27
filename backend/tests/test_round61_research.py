@@ -412,7 +412,10 @@ NOT_JUDGED = {
         "_taiex": "listed", "_turnover": "listed", "win_rate": "listed",
         "start_index": "listed",
     },
-    "portfolio_research": {"curve_metrics": "listed", "max_drawdown": "listed"},
+    "portfolio_research": {
+        "curve_metrics": "listed", "max_drawdown": "listed",
+        "no_cash": "the win rate's (#1934)",
+    },
     "evidence_lib": {
         "_load": "an import", "research_report": "an import",
         "connect_read_only": "the connection",

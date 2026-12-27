@@ -626,7 +626,7 @@ LISTED_ONLY = {
         "build_context", "read_members", "group_members", "members_path", "snapshot_on",
     },
     "explore_research": {"_taiex", "_turnover", "win_rate", "start_index"},
-    "portfolio_research": {"curve_metrics", "max_drawdown"},
+    "portfolio_research": {"curve_metrics", "max_drawdown", "no_cash"},
     "evidence_lib": {
         "spearman", "average_ranks",
         "_load", "research_report", "connect_read_only", "Series.<lambda>", "owner", "owners",
