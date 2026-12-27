@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import sys
 from logging.config import fileConfig
 from pathlib import Path
@@ -22,8 +23,12 @@ from app.instrument_identity_migration import (  # noqa: E402
 
 
 config = context.config
-if config.config_file_name is not None:
-    fileConfig(config.config_file_name)
+# A migration runs inside the caller's process (app.migrations.upgrade_database), so it must
+# not change the caller's logging (#1946): fileConfig disables every logger that already
+# exists unless told not to, and always replaces the root handlers. A process without root
+# handlers (every worker command, the alembic CLI) gets alembic.ini's console output.
+if config.config_file_name is not None and not logging.getLogger().handlers:
+    fileConfig(config.config_file_name, disable_existing_loggers=False)
 
 target_metadata = Base.metadata
 

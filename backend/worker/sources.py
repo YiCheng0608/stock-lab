@@ -1219,8 +1219,7 @@ def _raw_metadata_is_whole(metadata: Path, digest: str) -> bool:
 def warn_raw(message: str) -> None:
     """One warning line about a raw file (also pipeline._restore_cited_raw_file)."""
 
-    # stderr, not logging: backend/alembic/env.py's fileConfig disables the loggers
-    # that exist when a command migrates, and stdout is the command's JSON result.
+    # stderr: stdout is the command's JSON result.
     print(f"warning: {message}", file=sys.stderr, flush=True)
 
 
