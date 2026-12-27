@@ -536,8 +536,16 @@ def _simulated(
     ``last`` (both engines: the H1 ``--window forward`` rule)."""
 
     panel = run["panel"]
-    mine = pr.simulate(planned.picks, quote, first, last, spec["hold"], spec["top"])
-    population = pr.simulate(planned.population, quote, first, last, spec["hold"], None)
+    mine = pr.with_cash(
+        pr.simulate(planned.picks, quote, first, last, spec["hold"], spec["top"]),
+        quote,
+        last,
+    )
+    population = pr.with_cash(
+        pr.simulate(planned.population, quote, first, last, spec["hold"], None),
+        quote,
+        last,
+    )
     run.update(
         {
             "dates": panel.sessions[first : last + 1],
@@ -1251,13 +1259,12 @@ TZ_PROPOSAL = "提案只能寫併區、留在研究預覽或不做（#1 決定 7
 
 
 def net_expectancy(positions: list[Any]) -> dict[str, Any]:
-    """Each sold buy's return net of every cost (``trade_return``), averaged;
-    the unsold are not counted (backtest_data.md 輸出與指標)."""
+    """Each sold buy's return net of every cost (``paid_return``), averaged;
+    the unsold and the buys without cash are not counted (backtest_data.md
+    輸出與指標)."""
 
     values = [
-        value
-        for value in (tzp.bb.trade_return(p) for p in positions)
-        if value is not None
+        value for value in (pr.paid_return(p) for p in positions) if value is not None
     ]
     return {"trades": len(values), "mean": statistics.fmean(values) if values else None}
 
@@ -2239,6 +2246,11 @@ def markdown(result: dict[str, Any]) -> str:
         f"{counts.get('limit_up', 0):,}、不可交易 {counts.get('not_tradable', 0):,}、"
         f"跌停順延 {counts.get('limit_down', 0):,}、停牌／缺日線順延 "
         f"{counts.get('sale_held', 0):,}、期末未賣 {counts.get('unsold', 0):,}"
+        + (
+            f"、子帳戶沒有現金不算買進 {counts['no_cash']:,}"
+            if counts.get("no_cash")
+            else ""
+        )
         + (
             f"、買進日前已下市、轉出不買 {counts.get('gone_before_buy', 0):,}。"
             if pooled

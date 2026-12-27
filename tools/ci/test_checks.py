@@ -34,7 +34,11 @@ from stock_lab_checks import (
     RUNTIME_PATHS,
     WINDOWS_SCRIPT,
     repository_errors,
+    CASH_ENGINES,
+    CASH_KNOWN,
+    CASH_WRAPPERS,
     RESEARCH_OWN_URIS,
+    no_cash_errors,
     research_read_errors,
     research_tool_errors,
     topic_index_errors,
@@ -1361,6 +1365,211 @@ class ResearchTool(unittest.TestCase):
             "tools/ops/x.py": self.OWN,
         }
         self.assertEqual(self.check(files, {}), [])
+
+
+class NoCashBuys(unittest.TestCase):
+    """A research tool takes the engine's buys without cash out by the shared judgement
+    (#1934, the second time after #1411)."""
+
+    NEW = "tools/research/round99_research.py"
+    ENGINE = (
+        "import portfolio_research as pr\n"
+        "def run(picks, quote):\n"
+        "    done = pr.simulate(picks, quote, 0, 9, 5, None)\n"
+        "    return len(done.positions)\n"
+    )
+
+    def check(self, text: str, known: dict[str, int] | None = None) -> list[str]:
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (root / self.NEW).parent.mkdir(parents=True)
+        (root / self.NEW).write_text(text, encoding="utf-8")
+        return no_cash_errors([self.NEW], root, known or {})
+
+    def assert_red(self, text: str, line: int, what: str):
+        errors = self.check(text)
+        self.assertEqual(len(errors), 1, errors)
+        self.assertTrue(errors[0].startswith(f"{self.NEW}: 1 read(s)"), errors)
+        self.assertIn(f"line {line}: ", errors[0])
+        self.assertIn(what, errors[0])
+        self.assertIn("portfolio_research.with_cash", errors[0])
+
+    def test_the_working_tree_has_only_the_known_ones(self):
+        self.assertEqual(no_cash_errors(), [])
+
+    def test_the_repository_mode_asks_it(self):
+        with unittest.mock.patch(
+            "stock_lab_checks.no_cash_errors", return_value=["own"]
+        ):
+            self.assertIn("own", repository_errors())
+
+    def test_the_known_list_only_gets_shorter(self):
+        first = {
+            "backtest_baseline": 2,
+            "entry_compare": 5,
+            "explore_research": 4,
+            "forward_watch": 2,
+            "hold_grid": 2,
+            "loss_attribution": 3,
+            "mainstream_research": 2,
+            "model_research": 2,
+            "momentum_baseline": 6,
+            "momentum_gap": 4,
+            "pool_gap_concentration": 3,
+            "portfolio_research": 4,
+            "rank_ablation": 8,
+            "round10_research": 2,
+            "round11_research": 2,
+            "round12_research": 2,
+            "round13_research": 2,
+            "round14_research": 4,
+            "round15_research": 5,
+            "round16_research": 5,
+            "round17_research": 5,
+            "round18_research": 5,
+            "round19_research": 4,
+            "round20_research": 5,
+            "round21_research": 3,
+            "round23_research": 2,
+            "round24_research": 2,
+            "round25_research": 2,
+            "round26_research": 2,
+            "round28_al1_research": 2,
+            "round28_al2_research": 2,
+            "round29_research": 2,
+            "round30_research": 2,
+            "round32_research": 2,
+            "round33_research": 2,
+            "round34_research": 2,
+            "round37_research": 2,
+            "round39_research": 2,
+            "round40_research": 2,
+            "round41_research": 3,
+            "round42_research": 2,
+            "round43_research": 2,
+            "round47_research": 2,
+            "round50_research": 3,
+            "round55_research": 3,
+            "round56_research": 4,
+            "round57_research": 3,
+            "round58_research": 2,
+            "round59_research": 4,
+            "round5_research": 2,
+            "round60_research": 2,
+            "round61_research": 1,
+            "round64_research": 1,
+            "round65_research": 1,
+            "round66_research": 1,
+            "round6_research": 2,
+            "round7_research": 2,
+            "round8_research": 2,
+            "round9_research": 2,
+            "same_pool_compare": 4,
+            "simple_baselines": 3,
+            "trade_timing": 3,
+        }
+        for name, count in CASH_KNOWN.items():
+            self.assertLessEqual(count, first.get(name, 0), name)
+
+    def test_the_functions_it_names_exist(self):
+        for module, name in CASH_ENGINES | CASH_WRAPPERS:
+            path = ROOT / "tools/research" / f"{module}.py"
+            self.assertIn(f"\ndef {name}(", path.read_text(encoding="utf-8"), module)
+
+    def test_the_engine_called_by_its_module_fails(self):
+        self.assert_red(self.ENGINE, 3, "simulate()")
+        loaded = self.ENGINE.replace(
+            "import portfolio_research as pr", 'pr = lib._load("portfolio_research")'
+        )
+        self.assert_red(loaded, 3, "simulate()")
+
+    def test_the_engine_imported_by_name_fails(self):
+        for name in ("simulate", "simulate as trade_them"):
+            called = name.rpartition(" ")[2]
+            self.assert_red(
+                f"from portfolio_research import {name}\n"
+                f"def run(picks, quote):\n    return {called}(picks, quote, 0, 9, 5, 5)\n",
+                3,
+                "simulate()",
+            )
+
+    def test_the_engine_of_one_account_fails(self):
+        self.assert_red(
+            "import explore_research as ex\n"
+            "def run(a, b, quote):\n    return ex.simulate_events(a, b, quote, 0, 9, None)\n",
+            3,
+            "simulate_events()",
+        )
+
+    def test_a_frozen_wrapper_fails(self):
+        for module, call in (
+            ("same_pool_compare", "curves"),
+            ("backtest_baseline", "baseline"),
+            ("backtest_baseline", "trade_return"),
+            ("momentum_baseline", "trade"),
+            ("round66_research", "engines"),
+        ):
+            with self.subTest(call=call):
+                self.assert_red(
+                    f"import {module} as m\ndef run(x):\n    return m.{call}(x)\n",
+                    3,
+                    f"{module}.{call}()",
+                )
+        # reached through another tool
+        self.assert_red(
+            "def run(x):\n    return tzp.bb.trade_return(x)\n", 2, "return()"
+        )
+
+    def test_a_return_of_ones_own_fails(self):
+        self.assert_red(
+            "def net(p):\n    return p.proceeds / p.cost - 1\n", 2, ".proceeds"
+        )
+
+    def test_two_engines_and_one_of_them_wrapped_fails(self):
+        text = (
+            "import portfolio_research as pr\n"
+            "def run(a, b, q):\n"
+            "    one = pr.with_cash(pr.simulate(a, q, 0, 9, 5, 5), q, 9)\n"
+            "    return one, pr.simulate(b, q, 0, 9, 5, None)\n"
+        )
+        self.assert_red(text, 4, "simulate()")
+
+    def test_the_shared_judgement_passes(self):
+        self.assertEqual(
+            self.check(
+                "import backtest_baseline as bb\n"
+                "import portfolio_research as pr\n"
+                "import same_pool_compare as sp\n"
+                "def run(picks, quote):\n"
+                "    done = pr.with_cash(pr.simulate(picks, quote, 0, 9, 5, 5), quote, 9)\n"
+                "    return [pr.paid_return(p) for p in done.positions]\n"
+                "def column(x):\n"
+                "    curve = sp.curves(x)\n"
+                "    return [p for p in curve.positions['ai'] if not pr.no_cash(p)]\n"
+                "def write(p):\n"
+                "    return f'{p.proceeds:.10f}'\n"
+            ),
+            [],
+        )
+
+    def test_a_function_only_named_and_others_of_the_name_pass(self):
+        self.assertEqual(
+            self.check(
+                "import backtest_baseline as bb\n"
+                "import portfolio_research as pr\n"
+                "import trade_research as tr\n"
+                "CODE = [pr.simulate, bb.trade_return, bb.baseline]\n"
+                "def run(args):\n"
+                "    return args.simulate and tr.baseline(args)\n"
+            ),
+            [],
+        )
+
+    def test_a_known_number_fails_both_ways(self):
+        name = "round99_research"
+        self.assertEqual(self.check(self.ENGINE, {name: 1}), [])
+        twice = self.ENGINE + self.ENGINE.split("\n", 1)[1]
+        self.assertIn("2 read(s)", self.check(twice, {name: 1})[0])
+        self.assertIn("lower its number", self.check(self.ENGINE, {name: 2})[0])
 
 
 class CheckoutTime(unittest.TestCase):
