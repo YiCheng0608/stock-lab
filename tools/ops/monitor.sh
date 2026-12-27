@@ -31,7 +31,7 @@
 # <queue>/monitor-heartbeat.json, which the watchdog reads. After it, a calls line says what
 # each outside call of the poll took and how it ended (#1613; docs/ops/MONITOR.md
 # 每輪的呼叫耗時). The two Orca listings (task worktrees, engineer terminals) are not what
-# the wake waits on: they run beside the gh calls, each within MONITOR_LIST_TIMEOUT (45),
+# the wake waits on: they run beside the gh calls, each call within MONITOR_LIST_TIMEOUT (45; the worktrees take two, #1948),
 # so one that hangs costs the poll that much at most, not the gh timeout on top of it.
 #
 # The queue directory holds the monitor's files and the coordinator's (heartbeat,
@@ -70,7 +70,7 @@
 #                     the event sources (#1509). Left out, the heartbeat has neither and
 #                     MONITOR_RUNNER is unset
 # Test hooks: MONITOR_NOW (epoch seconds, with --once), MONITOR_CALL_TIMEOUT,
-#   MONITOR_LIST_TIMEOUT (seconds for each Orca listing, 45, #1613),
+#   MONITOR_LIST_TIMEOUT (seconds for each Orca listing call, 45, #1613),
 #   MONITOR_SLEEP (seconds between resident polls in place of --interval, #1509),
 #   MONITOR_LOCK_RETRY (seconds a resident monitor waits to try a held lock again, 7).
 set -u
@@ -397,7 +397,7 @@ poll() {
   rm -rf "$work" && mkdir -p "$work"
 
   # 0. the task worktrees and the engineer terminals (Orca, no gh), beside the gh calls
-  # (#1613): each in the background within list_timeout, waited for before the queue.
+  # (#1613): each call in the background within list_timeout, waited for before the queue.
   # The engineer terminals and their menus (#873): where Orca is not, the listener's
   # POST /terminals (http_orca.sh); on the host the same code run here
   # (wake_listener.py --terminals) with the real orca.
@@ -407,7 +407,18 @@ poll() {
     (
       timed worktrees list_call ${orca_runner[@]+"${orca_runner[@]}"} "$orca_exe" worktree list --json \
         >"$work/worktrees.json" 2>"$work/worktrees.err"
-      echo $? >"$work/worktrees.rc"
+      rc=$?
+      # Orca lists every project's worktrees: which are this one's (#1948). The listener
+      # behind a script in place of orca has left the others out.
+      if [ "$rc" = 0 ] && [ ${#orca_runner[@]} = 0 ]; then
+        timed repo_id list_call "$orca_exe" repo list --json >"$work/repos.json" 2>"$work/worktrees.err"
+        rc=$?
+        if [ "$rc" = 0 ] && ! cj repo-id "$ORCA_REPO_KEY" <"$work/repos.json" >"$work/repo-id" 2>/dev/null; then
+          rc=1
+          echo "orca repo list 沒有 $ORCA_REPO_KEY" >"$work/worktrees.err"
+        fi
+      fi
+      echo "$rc" >"$work/worktrees.rc"
     ) &
     lists+=($!)
     (
@@ -460,7 +471,8 @@ poll() {
     fi
   fi
 
-  # 4. the listings started at 0: each ends within list_timeout (+5 s for its kill)
+  # 4. the listings started at 0: each call ends within list_timeout (+5 s for its kill), and the
+  # worktrees are two calls, the second only after the first answered (#1948)
   if [ "$orca_exe" = none ]; then
     notes="$notes worktrees=skipped"
   else
@@ -478,6 +490,8 @@ poll() {
       fi
     done
   fi
+
+  [ ! -s "$work/repo-id" ] || args+=(--repo-id "$(tr -d '\r' <"$work/repo-id")")
 
   # 5. queue, then wake; not if another monitor took the lock over meanwhile
   args+=(--source-logs "$source_logs")

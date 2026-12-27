@@ -43,6 +43,7 @@ from test_coordinator_scripts import (  # noqa: F401  (the fixtures)
     _link,
     _promise,
     _promise_kept,
+    _set_docker,
     _sweep,
     close,
     dispatch,
@@ -139,6 +140,182 @@ def test_sweep_prunes_while_only_production_runs(swept: Harness) -> None:
         "stock-lab_stock-data",
         "stock-lab-research",
     ]
+
+
+# --- another project's things of the same number (#1948) ---------------------------------
+OTHER_REPO = "repo-other"
+
+
+def _shared_names(h: Harness) -> None:
+    """Issue 2 is closed here and has no worktree of ours: ~/t2 and Docker resources named
+    for it, which used to be all the sweep asked before it deleted them."""
+    (h.home / "t2" / "b1").mkdir(parents=True)
+    (h.home / "t2" / "b1" / "x.txt").write_text("x", encoding="utf-8")
+    _issue(h, 2, "closed")
+    _set_docker(
+        h,
+        containers=[("task-2-db-1", "exited", "postgres:16", "task-2_data", "")],
+        images=["task-2-api:latest", "app:t2"],
+        volumes=["task-2_data"],
+        networks=["task-2_default"],
+    )
+
+
+def _assert_shared_names_kept(h: Harness, steps: list[str], why: str) -> None:
+    assert f"sweep_kept:dir:{(h.home / 't2').as_posix()}:{why}" in steps, steps
+    assert f"sweep_kept:docker:2:{why}" in steps
+    assert (h.home / "t2" / "b1" / "x.txt").is_file()
+    assert _docker_left(h, "containers") == ["task-2-db-1"]
+    assert _docker_left(h, "images") == ["task-2-api:latest", "app:t2"]
+    assert _docker_left(h, "volumes") == ["task-2_data"]
+    assert _docker_left(h, "networks") == ["task-2_default"]
+
+
+@pytest.mark.parametrize(
+    ("folder", "branch"),
+    [
+        ("task-2-dev", "task/2-dev"),
+        ("task-2-dev", ""),  # detached
+        ("escolar", "task/2-dev"),
+        ("task-2", ""),  # no slug, detached (PR #1949 review 3)
+        ("task-9-x", "task/2"),  # the two name different Issues: both stay
+    ],
+)
+def test_sweep_keeps_what_another_projects_worktree_may_own(
+    h: Harness, folder: str, branch: str
+) -> None:
+    """#1948 AC-1: Issue 2 is closed here, but another repo has a worktree of its own 2:
+    ~/t2 and the Docker resources stay, and the step says whose worktree it is."""
+    _shared_names(h)
+    path = (h.root / "other" / folder).as_posix()
+    h.orca_worktrees((OTHER_REPO, path, branch))
+    _, line = _sweep(h)
+    _assert_shared_names_kept(h, line["steps"], f"other_project:{path}")
+
+
+@pytest.mark.parametrize(
+    "how",
+    [
+        "fails",
+        "not_json",
+        "truncated",
+        "no_own",
+        "host_omitted",
+        "no_repo",
+        "repo_fails",
+    ],
+)
+def test_sweep_keeps_every_tasks_things_when_orca_cannot_be_read(
+    h: Harness, how: str
+) -> None:
+    """#1948 AC-2: no list, or one that is not whole, says nothing of the other projects."""
+    _shared_names(h)
+    listing = json.loads((h.fake / "orca_worktree_list.json").read_text("utf-8"))
+    if how == "fails":
+        h.answer("orca_worktree_list", {"ok": False, "error": {"code": "x"}})
+    elif how == "not_json":
+        h.write("orca_worktree_list.json", "Orca is not running")
+    elif how == "truncated":
+        listing["result"]["truncated"] = True
+        h.answer("orca_worktree_list", listing)
+    elif how == "no_own":
+        listing["result"]["worktrees"] = []
+        h.answer("orca_worktree_list", listing)
+    elif how == "host_omitted":
+        listing["result"]["hostScope"] = {"hostIds": [], "omittedHostIds": ["local"]}
+        h.answer("orca_worktree_list", listing)
+    elif how == "no_repo":
+        h.answer("orca_repo_list", {"ok": True, "result": {"repos": []}})
+    else:
+        h.answer("orca_repo_list", {"ok": False, "error": {"code": "x"}})
+    _, line = _sweep(h)
+    _assert_shared_names_kept(h, line["steps"], "other_projects_unreadable")
+
+
+@pytest.mark.parametrize("task_file", [None, "ours"])
+def test_sweep_still_deletes_what_no_other_project_uses(
+    h: Harness, task_file: str | None
+) -> None:
+    """#1948 AC-2: another project with worktrees of other numbers holds nothing of 2, nor
+    does a task file of this project's; Orca is asked once for the directory and Docker."""
+    _shared_names(h)
+    h.orca_worktrees(
+        (OTHER_REPO, "/x/other", "master"),
+        (OTHER_REPO, "/x/task-20-a", "task/20-a"),
+    )
+    if task_file:
+        (h.home / "t2" / "task").mkdir()
+        (h.home / "t2" / "task" / "task.md").write_text(
+            "Issue：https://github.com/yicheng0608/stock-lab/issues/2 ，另見 "
+            "https://github.com/YiCheng0608/workflow/issues/20\n",
+            encoding="utf-8",
+        )
+    _, line = _sweep(h)
+    assert f"sweep_removed:dir:{(h.home / 't2').as_posix()}" in line["steps"]
+    assert not (h.home / "t2").exists()
+    for kind in ("containers", "images", "volumes", "networks"):
+        assert _docker_left(h, kind) == [], kind
+    asked = [c for c in h.calls("orca") if c.startswith("worktree list")]
+    assert len(asked) == 1
+
+
+def test_sweep_keeps_another_projects_directory_after_its_worktree_is_gone(
+    h: Harness,
+) -> None:
+    """#1948: the other project's worktree is removed, its ~/t2 is not yet: the task file
+    in it links that project's Issue 2, so it and the Docker resources stay."""
+    _shared_names(h)
+    (h.home / "t2" / "task").mkdir()
+    task = h.home / "t2" / "task" / "task.md"
+    task.write_text(
+        "Issue：https://github.com/YiCheng0608/workflow/issues/2\n", "utf-8"
+    )
+    _, line = _sweep(h)
+    _assert_shared_names_kept(h, line["steps"], "other_project:YiCheng0608/workflow")
+    # A task file that cannot be read (here a directory of that name) keeps it too.
+    task.unlink()
+    task.mkdir()
+    _, line = _sweep(h)
+    _assert_shared_names_kept(h, line["steps"], "task_file_unreadable")
+
+
+@pytest.mark.parametrize("how", ["no_permission", "link_loop"])
+def test_sweep_keeps_docker_when_the_directory_cannot_be_looked_into(
+    h: Harness, how: str
+) -> None:
+    """PR #1949 review 2: ~/t2 that cannot be entered may hold another project's task file:
+    its Docker resources stay. Only a task/ that is not there says there is none."""
+    _shared_names(h)
+    d = h.home / "t2"
+    if how == "link_loop":
+        shutil.rmtree(d)
+        d.symlink_to(d)
+    else:
+        if os.geteuid() == 0:
+            pytest.skip("root enters any directory")
+        d.chmod(0)
+    try:
+        _, line = _sweep(h)
+    finally:
+        if how == "no_permission":
+            d.chmod(0o755)
+    assert "sweep_kept:docker:2:task_file_unreadable" in line["steps"], line["steps"]
+    assert f"sweep_kept:dir:{d.as_posix()}:task_file_unreadable" in line["steps"]
+    assert _docker_left(h, "volumes") == ["task-2_data"]
+
+
+def test_a_worktree_row_without_a_repo_is_ours_only_by_its_path(h: Harness) -> None:
+    """#1948: Orca rows that name no repo: one of `git worktree list` is this project's,
+    any other may be another's and holds its number."""
+    _shared_names(h)
+    own = {"path": h.repo.as_posix(), "branch": "refs/heads/master"}
+    rows = [own, {"path": "/x/task-2-dev", "branch": "refs/heads/task/2-dev"}]
+    h.answer("orca_worktree_list", {"ok": True, "result": {"worktrees": rows}})
+    _, line = _sweep(h)
+    _assert_shared_names_kept(h, line["steps"], "other_project:/x/task-2-dev")
+    h.answer("orca_worktree_list", {"ok": True, "result": {"worktrees": [own]}})
+    _, line = _sweep(h)
+    assert not (h.home / "t2").exists() and _docker_left(h, "volumes") == []
 
 
 def _scratch_dirs(h: Harness) -> dict[str, Path]:

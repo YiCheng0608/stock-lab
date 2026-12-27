@@ -11,6 +11,10 @@
 #     coordinator_lib.sh, the prefixes from workflow.json task_prefixes: t<n>, task-<n> with
 #     the ones there now; stopped containers, images as repository:tag, volumes, networks; none while
 #     one of them runs) for the same n: Issue closed, no worktree, no commitment;
+#     Both stay, the reason in the step, when n is another project's too (#1948,
+#     other_project in coordinator_lib.sh): a worktree of another repo in `orca worktree
+#     list`, or the task file in ~/t<n>/task linking another repo's Issue n; and when Orca's
+#     list cannot be read;
 #   - Claude Code scratchpads, <claude root>/<project>/<session id> (claude_tmp_root: $TEMP/claude
 #     on Windows, /private/tmp/claude-<uid> on macOS), when nothing in one changed for 7 days;
 #     this session's own (CLAUDE_CODE_SESSION_ID) stays, and without that id none is deleted;
@@ -188,12 +192,20 @@ task_done() {
   return 1
 }
 
+# task_gone N: task_done N, and nothing of N may be another project's (other_project in
+# coordinator_lib.sh, #1948). For what is named by the number alone, ~/t<n> and Docker;
+# evidence/<n>/ is in this project's data directory and asks task_done.
+task_gone() {
+  task_done "$1" || return 1
+  ! other_project "$1" || { why="$other_why"; return 1; }
+}
+
 shopt -s nullglob
 for dir in "$HOME"/t*; do
   name="${dir##*/}"
   [[ "$name" =~ ^t([0-9]+)$ ]] || continue
   [ -d "$dir" ] || [ -L "$dir" ] || continue
-  if ! task_done "${BASH_REMATCH[1]}"; then
+  if ! task_gone "${BASH_REMATCH[1]}"; then
     steps+=("sweep_kept:dir:$dir:$why")
     continue
   fi
@@ -226,7 +238,7 @@ else
         if (match(names[i], re)) {
           s = substr(names[i], 1, RLENGTH); gsub(/[^0-9]/, "", s); print s + 0 } }' | sort -un)
   for n in "${numbers[@]+"${numbers[@]}"}"; do
-    if task_done "$n"; then
+    if task_gone "$n"; then
       docker_cleanup "$n" none
     else
       steps+=("sweep_kept:docker:$n:$why")
