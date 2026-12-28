@@ -277,27 +277,23 @@ def _temporal_fields(event: Event) -> dict[str, object]:
     }
 
 
-def _theme_ids_for_event(db: Session, event: Event) -> list[str]:
-    if not event.instrument_id:
-        return []
-    instrument = db.get(Instrument, event.instrument_id)
-    if not instrument:
-        return []
-    rows = db.execute(
+def active_memberships(
+    db: Session, instrument_ids: Iterable[int]
+) -> dict[int, list[tuple[GroupMembership, ThemeGroup]]]:
+    """Each instrument's memberships of active groups, in group order, in one statement."""
+
+    rows: dict[int, list[tuple[GroupMembership, ThemeGroup]]] = {}
+    for membership, group in db.execute(
         select(GroupMembership, ThemeGroup)
         .join(ThemeGroup, ThemeGroup.id == GroupMembership.group_id)
         .where(
-            GroupMembership.instrument_id == event.instrument_id,
-            GroupMembership.valid_from <= event.event_date,
-            (
-                GroupMembership.valid_to.is_(None)
-                | (GroupMembership.valid_to >= event.event_date)
-            ),
+            GroupMembership.instrument_id.in_(instrument_ids),
             ThemeGroup.active.is_(True),
         )
-        .order_by(GroupMembership.group_id)
-    ).all()
-    return _verified_theme_ids_from_rows(event, instrument, rows)
+        .order_by(GroupMembership.instrument_id, GroupMembership.group_id)
+    ):
+        rows.setdefault(membership.instrument_id, []).append((membership, group))
+    return rows
 
 
 def _verified_theme_ids_from_rows(
@@ -440,20 +436,7 @@ def _project_events(db: Session, events: list[Event]) -> int:
     }
     memberships_by_instrument: dict[int, list[tuple[GroupMembership, ThemeGroup]]] = {}
     for batch in _batches(instrument_ids):
-        # Batches follow the sorted ids, so each instrument's rows stay in
-        # group order as with one query.
-        for membership, group in db.execute(
-            select(GroupMembership, ThemeGroup)
-            .join(ThemeGroup, ThemeGroup.id == GroupMembership.group_id)
-            .where(
-                GroupMembership.instrument_id.in_(batch),
-                ThemeGroup.active.is_(True),
-            )
-            .order_by(GroupMembership.instrument_id, GroupMembership.group_id)
-        ).all():
-            memberships_by_instrument.setdefault(membership.instrument_id, []).append(
-                (membership, group)
-            )
+        memberships_by_instrument.update(active_memberships(db, batch))
     canonical_keys = sorted({_canonical_key(event) for event in event_rows})
     items_by_key = {
         item.canonical_key: item
