@@ -18,6 +18,8 @@ read is never "no candidates".
 A search that found nothing covers the state it was asked for and the one it ended in: a
 決定 in between (may this be looked up?) asks for no second search. One that ended with a
 proposal covers the first only, so refusing the proposal asks again (#1963 8156916500).
+Either is recorded after the last 決定 of the round is on #1314: recorded before it, the
+next patrol lists a request too early (PR #1964 8158818788).
 
 File: LOGS/topic-request.jsonl (LOGS is <data>/logs), appended under its own lock, one JSON
 object per line: "type", "request_id" (a UUID made here), "at" (UTC ISO), "session_id" and
@@ -36,11 +38,13 @@ Usage: topic_request.py COMMAND [--logs DIR] [--session-id ID]
   taken --note TEXT     somebody is searching already (one gh call)
   result --none|--proposal --text TEXT
                         the search ended with nothing (one gh call), or with a proposal
-  drop --reason TEXT    a request whose outcome stays unknown did not arrive
+  drop --reason TEXT    a request whose outcome stays unknown did not arrive, or one that
+                        did not is given up
   patrol NOW            what patrol.sh prints; stdin is the answer of slots.QUERY
 Exit: 0 done, or nothing to send; 1 not sent or recorded, try later (GitHub not read, the
   day's limit, the daily window, Orca refused); 2 the file or the settings cannot be used;
-  3 no request to end or drop; 4 the outcome is not known, or another run is sending;
+  3 no request to end or drop; 4 the outcome (of the last request, for taken) is not
+  known, or another run is sending;
   64 bad arguments.
 Test hooks: PATROL_NOW (epoch seconds), CLOSE_NOTIFY_TIMEOUT (seconds per call).
 """
@@ -303,7 +307,7 @@ def said(kind: str, request: dict | None, now: int) -> str | None:
     if kind == "searching":
         at = commitments.taipei(request["at"])[5:]
         how = f"已請 {who}" if "body" in request else "已記下有人在找"
-        return f"找題中：{how}（{at}），還沒記結果；有結果就跑 {ENDED}"
+        return f"找題中：{how}（{at}），還沒記結果；裁決完、決定都留好了再跑 {ENDED}"
     if kind == "limit":
         return f"找題：#{LIST_ISSUE} 沒有「候選」，今天已請 {LIMIT} 次，隔天再算"
     if kind == "ask":
@@ -459,20 +463,30 @@ def taken(log: tuple[str, str], note: str) -> int:
     note, state = _said(note, "--note"), live_state()
     now = close_notify._now()
     with commitments.locked(log[0], FILE):
-        open_ = searching(usable(log[0]), now)
+        requests = usable(log[0])
+        open_ = searching(requests, now)
         if open_:
             print(f"沒有再記：{said('searching', open_, now)}")
             return 0
+        if any(r["kind"] == "sending" for r in requests.values()):
+            # A second record would leave that request to be sent again once this one ends.
+            raise Refused(
+                4,
+                f"沒有記：上次的請求結果不明。對方有收到，就等有結果再跑 {ENDED}；"
+                f"沒收到就先跑 {COMMAND} drop --reason <理由>，再記一次",
+            )
         write(log, "taken", str(uuid.uuid4()), state=state, note=note)
     print(f"已記下有人在找題：{note}")
     return 0
 
 
-def _newest(logs: str, kinds: tuple[str, ...], what: str) -> dict:
-    found = [r for r in usable(logs).values() if r["kind"] in kinds]
-    if not found:
-        raise Refused(3, f"沒有{what}的找題請求")
-    return found[-1]
+def _unended(requests: dict[str, dict], now: int) -> dict:
+    """The request a result is of: the newest of the last SEARCH seconds, else the newest."""
+    left = [r for r in requests.values() if r["kind"] in ("sent", "taken", "sending")]
+    if not left:
+        raise Refused(3, "沒有還沒記結果的找題請求")
+    fresh = [r for r in left if close_notify._age(r["at"], now) < SEARCH]
+    return (fresh or left)[-1]
 
 
 def result(log: tuple[str, str], outcome: str, text: str) -> int:
@@ -480,20 +494,30 @@ def result(log: tuple[str, str], outcome: str, text: str) -> int:
     if outcome == "none":
         fields["end_state"] = live_state()
     with commitments.locked(log[0], FILE):
-        request = _newest(log[0], ("sent", "taken", "sending"), "還沒記結果")
+        request = _unended(usable(log[0]), close_notify._now())
         write(
             log, "result", request["request_id"], outcome=outcome, text=text, **fields
         )
-    print(f"已記下結果（{'沒找到' if outcome == 'none' else '有提案'}）：{text}")
+    how = f"送給 {request['to']} " if "to" in request else "記下有人在找"
+    print(
+        f"已記下結果（{'沒找到' if outcome == 'none' else '有提案'}）：{text}"
+        f"（記到 {commitments.taipei(request['at'])} {how}的那一次）"
+    )
     return 0
 
 
 def drop(log: tuple[str, str], reason: str) -> int:
+    """The request of unknown outcome; without one, all known not to have arrived."""
     reason = _said(reason, "--reason")
     with commitments.locked(log[0], FILE):
-        request = _newest(log[0], ("sending",), "結果不明")
-        _refuse_busy(request, close_notify._now())
-        write(log, "dropped", request["request_id"], reason=reason)
+        every = list(usable(log[0]).values())
+        found = [r for r in every if r["kind"] == "sending"][-1:]
+        found = found or [r for r in every if r["kind"] == "failed"]
+        if not found:
+            raise Refused(3, "沒有結果不明或沒送到的找題請求")
+        for request in found:
+            _refuse_busy(request, close_notify._now())
+            write(log, "dropped", request["request_id"], reason=reason)
     print(f"已記下沒有送到，可以重新請：{reason}")
     return 0
 

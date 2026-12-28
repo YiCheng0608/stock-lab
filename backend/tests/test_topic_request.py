@@ -55,7 +55,11 @@ class Desk:
         shutil.copyfile(ROOT / "tools/research/topic_index.py", index)
         self.orca = harness.root / "orca-bin"
         self.orca.mkdir()
-        (self.orca / "orca").write_text(FAKE_ORCA % sys.executable, encoding="utf-8")
+        # Where the fake keeps silent until it is killed (modes lost and deaf), here it
+        # ends with no answer: the same to the caller, and no short limit to run into.
+        silent = FAKE_ORCA.replace("time.sleep(30)", "sys.exit(1)")
+        assert silent.count("sys.exit(1)") == 2
+        (self.orca / "orca").write_text(silent % sys.executable, encoding="utf-8")
         (self.orca / "orca").chmod(0o755)
         self.file = harness.data / "logs" / "topic-request.jsonl"
         self.body, self.research = _body("完成 #9：好"), []
@@ -137,7 +141,7 @@ class Desk:
             FAKE=str(self.h.fake),
             **{
                 "PATROL_NOW": str(NOW + at),
-                "CLOSE_NOTIFY_TIMEOUT": "10",
+                "CLOSE_NOTIFY_TIMEOUT": "60",
                 **env,
             },
         )
@@ -242,7 +246,11 @@ def test_a_candidate_in_the_table_asks_for_nothing(desk: Desk) -> None:
 # --- AC-2: never twice, never by itself --------------------------------------------------
 
 
-def test_ten_rejected_proposals_in_a_day_send_two_requests(desk: Desk) -> None:
+@pytest.mark.parametrize("decided_first", [True, False])
+def test_ten_rejected_proposals_in_a_day_send_two_requests(
+    desk: Desk, decided_first: bool
+) -> None:
+    """DECIDED_FIRST is the handbook's order: the 決定, then the result."""
     for turn in range(10):
         at = turn * 60
         listed = desk.listed(at)
@@ -250,11 +258,15 @@ def test_ten_rejected_proposals_in_a_day_send_two_requests(desk: Desk) -> None:
         result = desk.run("send", at=at)
         if turn < 2:
             assert result.returncode == 0, result.stderr
+            if decided_first:
+                desk.comment(f"決定：第 {turn} 題不開")
+                assert desk.listed(at)[0].startswith("找題中：")
             desk.ok("result", "--proposal", "--text", "提了一題", at=at)
         else:
             assert "今天已請 2 次" in listed[0] and "send" not in listed[0]
             assert result.returncode == 1 and "今天已請 2 次" in result.stderr
-        desk.comment(f"決定：第 {turn} 題不開")
+        if turn >= 2 or not decided_first:
+            desk.comment(f"決定：第 {turn} 題不開")
     assert len(desk.messages()) == 2
     # NOW is 20:00 in Taipei: the next day begins 4 hours later.
     assert "今天已請 2 次" in desk.listed(4 * HOUR - 1)[0]
@@ -320,6 +332,30 @@ def test_a_proposal_refused_after_such_a_decision_asks_once(desk: Desk) -> None:
     assert desk.printed() == [ASK]
     desk.ok("send")
     assert desk.listed()[0].startswith("找題中：") and len(desk.messages()) == 2
+
+
+@pytest.mark.parametrize("outcome", ["--proposal", "--none"])
+def test_nothing_is_listed_until_the_result_is_recorded(
+    desk: Desk, outcome: str
+) -> None:
+    """PR #1964 8158818788: the last 決定 first, then the result."""
+    _decided_while_searching(desk)
+    assert desk.listed()[0].startswith("找題中：")
+    desk.comment("決定：這一題不開；目前沒有可開的項目")
+    assert desk.listed()[0].startswith("找題中：")
+    desk.ok("result", outcome, "--text", "x")
+    assert desk.listed() == ([ASK] if outcome == "--proposal" else [])
+    assert len(desk.messages()) == 1
+
+
+def test_a_result_goes_to_the_search_of_the_last_day(desk: Desk) -> None:
+    desk.ok("taken", "--note", "舊的")
+    later = 40 * HOUR  # 12:00 in Taipei, two days on
+    desk.ok("send", at=later)
+    out = desk.ok("result", "--proposal", "--text", "x", at=later)
+    assert "記到 2026-10-27 12:00 送給 bot:GPT-assistant 的那一次" in out
+    out = desk.ok("result", "--proposal", "--text", "x", at=later)
+    assert "記到 2026-10-25 20:00 記下有人在找的那一次" in out
 
 
 def test_found_nothing_is_not_recorded_without_github(desk: Desk) -> None:
@@ -393,6 +429,7 @@ def test_github_not_read_sends_nothing(desk: Desk) -> None:
         (_body("完成", "待派"), "第 2 項的狀態不認得"),
         (_body("完成").replace("依據 |", "依據 | 多一欄 |"), "欄"),
     ],
+    ids=["no-table", "header", "row-name", "row-blank", "state", "columns"],
 )
 def test_a_table_not_understood_sends_nothing(desk: Desk, body: str, why: str) -> None:
     desk.publish(body=body)
@@ -419,7 +456,7 @@ def test_an_unknown_outcome_is_not_sent_and_keeps_its_id(desk: Desk) -> None:
     """The message was taken, the answer lost, and request-show cannot be read."""
     (desk.h.fake / "mode").write_text("lost")
     (desk.h.fake / "show_mode").write_text("fails")
-    result = desk.run("send", CLOSE_NOTIFY_TIMEOUT="2")
+    result = desk.run("send")
     assert result.returncode == 4 and "結果不明" in result.stderr
     assert "runtime_unavailable" in result.stderr and desk.types() == ["sending"]
     assert "上次結果不明" in desk.listed()[0]
@@ -437,7 +474,7 @@ def test_an_unknown_outcome_holds_back_every_new_request(desk: Desk) -> None:
     """Another state and another day make no new id (8156916500)."""
     (desk.h.fake / "mode").write_text("deaf")
     (desk.h.fake / "show_mode").write_text("fails")
-    assert desk.run("send", CLOSE_NOTIFY_TIMEOUT="1").returncode == 4
+    assert desk.run("send").returncode == 4
     desk.comment("決定：又一題不開")
     desk.publish(research=[30])
     for at in (300, 20 * HOUR):  # 16:00 in Taipei the next day
@@ -469,13 +506,25 @@ def test_a_refused_send_goes_out_again(desk: Desk, changed: bool) -> None:
     assert (f"{LIST_URL}700" in message[3]) is not changed
 
 
+def test_a_request_that_never_arrived_can_be_dropped(desk: Desk) -> None:
+    """After 30 days patrol.sh says drop, not send."""
+    _refused_once(desk)
+    at = 31 * 24 * HOUR
+    assert "topic_request.py drop --reason" in desk.listed(at)[0]
+    desk.ok("drop", "--reason", "太久了", at=at)
+    assert desk.listed(at) == [ASK]
+
+
 def test_a_dropped_request_is_as_if_never_made(desk: Desk) -> None:
     assert desk.run("drop", "--reason", "x").returncode == 3
     assert desk.run("result", "--proposal", "--text", "x").returncode == 3
     (desk.h.fake / "mode").write_text("deaf")
     (desk.h.fake / "show_mode").write_text("fails")
-    assert desk.run("send", CLOSE_NOTIFY_TIMEOUT="1").returncode == 4
+    assert desk.run("send").returncode == 4
     assert desk.run("drop", "--reason", "x").returncode == 4
+    result = desk.run("taken", "--note", "對方說在找", at=180)
+    assert result.returncode == 4 and "結果不明" in result.stderr
+    assert desk.types() == ["sending"]
     desk.ok("drop", "--reason", "對方說沒收到", at=180)
     assert desk.listed(180) == [ASK]
 
