@@ -1,0 +1,2 @@
+結果：新題，索引沒有相同的機制（同義詞表也沒有，開單時補一個）
+（索引的 #1314 快照過期，這次已用線上的列：第 108 項。下一個 PR 跑 python3.12 tools/research/topic_index.py build --refresh）
