@@ -21,9 +21,9 @@
 # hours, or with every --after holding, which the questions' answer tells; the others are
 # one line with their number, `commit.sh list` prints them all (#1759). After them the
 # notices of closed research Issues not sent yet, each with its command (close_notify.py,
-# #1918; nothing when there is none, no gh call, no exit code of its own). Then whether
-# the next research topics are to be asked for, with the command, from the questions'
-# answer (topic_request.py, #1963; listed only, no gh call, no exit code). When this
+# #1918; nothing when there is none, no gh call, no exit code of its own). Whether the
+# next research topics are to be asked for, with the command, is printed after the slots,
+# from the questions' answer (topic_request.py, #1963; no gh call, no exit code). When this
 # session reached the handoff condition (2 compactions, or the context of its last model
 # call above STOCK_CONTEXT_LIMIT, #710), the last line says so again and the exit code is
 # 10, so neither a grep of the event lines nor `| tail -1` misses it (#534: the header
@@ -499,10 +499,10 @@ exec 3< <(eq pending "$logs") \
     || echo "待送的結案通知：讀不到（$logs/close-notify.jsonl）") \
   6< <(printf '%s' "$out" | "$python" -X utf8 "$script_dir/topic_request.py" patrol "$now" --logs "$logs" \
     || echo "找題請求：判定不了（topic_request.py 失敗，見上一行）")
+emit topics "$(cat <&6)"
 emit events "$(cat <&3)"
 emit commitments "$(cat <&4)"
 emit notify "$(cat <&5)"
-emit topics "$(cat <&6)"
 exec 3<&- 4<&- 5<&- 6<&-
 print_parts
 # The overview page (#804), before the last lines so `| tail -1` still sees them.
