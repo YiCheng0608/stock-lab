@@ -21,7 +21,18 @@ from pydantic import (
     field_validator,
     model_validator,
 )
-from sqlalchemy import JSON, String, and_, case, cast, desc, func, or_, select
+from sqlalchemy import (
+    JSON,
+    String,
+    and_,
+    case,
+    cast,
+    desc,
+    func,
+    literal_column,
+    or_,
+    select,
+)
 from sqlalchemy.orm import Session, defer
 
 from .action_tier_store import read_action_tier_rows
@@ -138,7 +149,14 @@ from .news import (
     ensure_news_projection,
     is_verified_theme,
 )
-from .news_theme_filter import symbol_news_condition, theme_news_condition
+from .news_theme_filter import (
+    news_list_page,
+    related_news_condition,
+    symbol_news_condition,
+    text_news_condition,
+    theme_news_condition,
+    watched_news_condition,
+)
 from .news_candidate_check import (
     CANDIDATE_CHECK_VERSION,
     check_candidate,
@@ -1064,12 +1082,9 @@ def _summary_preview(value: str | None, max_length: int = 120) -> str | None:
 
 
 def _news_order_by() -> tuple[Any, ...]:
-    """Database-side preordering for the canonical product-news keyset.
+    """Newest first by the persisted display time, which an index covers.
 
-    The final key is also applied in Python because legacy rows can require an
-    Event-derived fallback while they are being reconciled.  Keeping the
-    persisted display time first makes the common path indexable without
-    changing the immutable cursor contract.
+    ``/api/news`` orders by the full key (``news_theme_filter.news_list_page``).
     """
 
     return (
@@ -1127,17 +1142,6 @@ def _news_time_view(db: Session, item: Any) -> tuple[datetime | None, str, str]:
     return None, "unverified", "none"
 
 
-def _news_sort_key(db: Session, item: Any) -> tuple[Any, ...]:
-    display_time, time_basis, time_precision = _news_time_view(db, item)
-    return (
-        display_time or datetime.min,
-        _NEWS_TIME_BASIS_RANK.get(time_basis, 0),
-        _NEWS_TIME_PRECISION_RANK.get(time_precision, 0),
-        item.canonical_key or "",
-        item.id,
-    )
-
-
 def _encode_news_cursor(db: Session, item: NewsItem) -> str:
     display_time, time_basis, time_precision = _news_time_view(db, item)
     payload = {
@@ -1170,11 +1174,12 @@ def _decode_news_cursor(cursor: str | None) -> tuple[Any, ...] | None:
         canonical_key = payload["canonical_key"]
         if not isinstance(canonical_key, str):
             raise ValueError
+        canonical_key.encode("utf-8")
         item_id = int(payload["id"])
         if (
             time_basis not in _NEWS_TIME_BASIS_RANK
             or time_precision not in _NEWS_TIME_PRECISION_RANK
-            or item_id < 1
+            or not 1 <= item_id < 2**63
         ):
             raise ValueError
         return (
@@ -2170,7 +2175,12 @@ def news(
         # addressable for audit, but never enters the default product feed.
         query = select(NewsItem).where(NewsItem.time_consistency == "conflict")
     else:
-        query = select(NewsItem).where(NewsItem.status == "active")
+        # Nearly every item is active: from the index of status SQLite reads all the news to
+        # keep one tab. The plus keeps it off that index (#1961).
+        status: Any = NewsItem.status
+        if (category or source_kind) and not theme_id:
+            status = literal_column("+news_items.status")
+        query = select(NewsItem).where(status == "active")
         query = query.where(
             or_(
                 NewsItem.time_consistency.is_(None),
@@ -2187,88 +2197,28 @@ def news(
         query = query.where(NewsItem.impact_direction == impact_direction)
     if theme_id:
         query = query.where(theme_news_condition(db, theme_id))
-    needle = q.strip().casefold() if q and q.strip() else None
     if symbol and symbol.strip():
         query = query.where(symbol_news_condition(symbol))
-    # The whole list is walked for the filters, the deduplication and the total, so it
-    # is read as the columns those need; only the page is loaded as items (#1824).
-    # _news_time_view falls back to the event's date; here without a query per row, and
-    # as a subquery, which reads the event only for an item without its own date (#1869).
-    its_events_date = (
-        select(Event.event_date)
-        .where(Event.id == NewsItem.event_id)
-        .correlate(NewsItem)
-        .scalar_subquery()
-    )
-    columns: list[Any] = [
-        NewsItem.id,
-        NewsItem.canonical_key,
-        NewsItem.dedupe_cluster_id,
-        NewsItem.content_hash,
-        NewsItem.display_time,
-        NewsItem.time_basis,
-        NewsItem.time_precision,
-        NewsItem.published_at,
-        NewsItem.event_at,
-        func.coalesce(NewsItem.event_date, its_events_date).label("event_date"),
-        NewsItem.event_id,
-        NewsItem.collected_at,
-    ]
-    if needle or verified_only or watchlist_only:
-        columns.append(NewsItem.symbols_json)
-    if needle:
-        columns += [NewsItem.title, NewsItem.summary, NewsItem.source_name]
-    rows = db.execute(
-        query.order_by(*_news_order_by()).with_only_columns(
-            *columns, maintain_column_froms=True
-        )
-    ).all()
-    # The watchlist is read once for the whole list, never per item (#523).
-    watch_keys = _watchlist_symbol_keys(db) if watchlist_only else set()
-    filtered: list[Any] = []
-    seen_keys: set[str] = set()
-    for item in rows:
-        identity_keys = {
-            value
-            for value in (item.canonical_key, item.dedupe_cluster_id, item.content_hash)
-            if value
-        }
-        if identity_keys & seen_keys:
-            continue
-        if needle:
-            haystack = " ".join(
-                [
-                    item.title or "",
-                    item.summary or "",
-                    item.source_name or "",
-                    " ".join(item.symbols_json or []),
-                ]
-            ).casefold()
-            if needle not in haystack:
-                continue
-        # NEWS_SPEC §6: the verified relations are symbols_json, the same list the
-        # card's tags come from (instruments, or the bare codes as a fallback).
-        if (verified_only or watchlist_only) and not item.symbols_json:
-            continue
-        if watchlist_only and not any(
-            str(value) in watch_keys for value in item.symbols_json
-        ):
-            continue
-        seen_keys.update(identity_keys)
-        filtered.append(item)
+    if q and q.strip():
+        query = query.where(text_news_condition(q.strip().casefold()))
+    # NEWS_SPEC §6: the verified relations are symbols_json, the same list the
+    # card's tags come from (instruments, or the bare codes as a fallback).
+    if watchlist_only:
+        # The watchlist is read once for the whole list, never per item (#523).
+        query = query.where(watched_news_condition(_watchlist_symbol_keys(db)))
+    elif verified_only:
+        query = query.where(related_news_condition())
     # Use the persisted/derived immutable key for both ordering and paging.
     # This is deliberately a keyset comparison; an offset cursor would shift
     # when a newly collected event arrives ahead of the current page.
-    filtered.sort(key=lambda item: _news_sort_key(db, item), reverse=True)
-    cursor_key = _decode_news_cursor(cursor)
-    if cursor_key is None:
-        after_cursor = filtered
-    else:
-        after_cursor = [
-            item for item in filtered if _news_sort_key(db, item) < cursor_key
-        ]
-    page_ids = [item.id for item in after_cursor[:limit]]
-    has_more = len(after_cursor) > len(page_ids)
+    page_ids, has_more, total = news_list_page(
+        db,
+        query,
+        after=_decode_news_cursor(cursor),
+        limit=limit,
+        basis_rank=_NEWS_TIME_BASIS_RANK,
+        precision_rank=_NEWS_TIME_PRECISION_RANK,
+    )
     items_by_id = {
         item.id: item
         for item in db.scalars(select(NewsItem).where(NewsItem.id.in_(page_ids)))
@@ -2287,7 +2237,7 @@ def news(
             "has_more": has_more,
             "sort": _NEWS_SORT_DESCRIPTION,
             "data_as_of": run.data_as_of if run else None,
-            "total": len(filtered),
+            "total": total,
         },
     }
 
