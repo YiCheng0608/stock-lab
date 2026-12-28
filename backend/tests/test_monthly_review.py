@@ -170,7 +170,7 @@ def test_every_entry_runs_in_order(copy_db, tmp_path):
     names = [step["name"] for step in mr.steps(copy_db, tmp_path, CUTOFF, 0)]
     assert names == [
         "H1",
-        *fw.WATCHES,
+        *fw.active(),
         "candidate_scorecard",
         "feature_evidence",
         "candidate_pool_score",
@@ -188,7 +188,7 @@ def test_the_review_runs_every_entry(review_run):
     assert code == 0
     assert set(review["steps"]) == {
         "H1",
-        *fw.WATCHES,
+        *fw.active(),
         "candidate_scorecard",
         "feature_evidence",
         "candidate_pool_score",
@@ -199,7 +199,7 @@ def test_the_review_runs_every_entry(review_run):
     }
     for name in (
         "H1",
-        *fw.WATCHES,
+        *fw.active(),
         "candidate_scorecard",
         "feature_evidence",
         "candidate_pool_score",
@@ -233,7 +233,7 @@ def normalized(path: Path) -> dict:
     "name",
     [
         "H1",
-        *fw.WATCHES,
+        *fw.active(),
         "candidate_scorecard",
         "feature_evidence",
         "candidate_pool_score",
@@ -416,9 +416,9 @@ def test_the_rule_list_is_the_baseline_only():
 
 
 def test_a_review_of_version_3_is_still_a_previous(copy_db, tmp_path):
-    """#1833: version 4 adds a section only; the layout and the lists stay."""
+    """#1833, #1955: versions 4 and 5 keep the layout and the lists' rules."""
 
-    assert mr.VERSION == 4 and mr.REVIEW_FORMAT == 1
+    assert mr.VERSION == 5 and mr.REVIEW_FORMAT == 1
 
     def runner(tool, argv):
         return 1, json.dumps({"refused": ["off"]}), ""
@@ -1134,12 +1134,13 @@ def test_the_combination_runs_as_a_watches_key(review_run):
 
 
 def test_the_three_zones_run_as_watches_keys(review_run):
-    """#1712: TZS, TZT and TZW are ``WATCHES`` keys, so the review runs them
-    and writes one section of the three for #699, 樣本不足 before 60 days."""
+    """#1712: TZT and TZW are active ``WATCHES`` keys, so the review runs them
+    and writes one section of the two for #699, 樣本不足 before 60 days; the
+    ended TZS is neither run nor listed (#1955)."""
 
     _code, out = review_run
     review = read_json(out / "review.json")
-    for key in ("TZS", "TZT", "TZW"):
+    for key in ("TZT", "TZW"):
         fact = review["forward"][key]
         assert (fact["kind"], fact["verdict"]) == ("研究預覽", "樣本不足")
     summary = (out / "summary.md").read_text(encoding="utf-8")
@@ -1148,15 +1149,44 @@ def test_the_three_zones_run_as_watches_keys(review_run):
     lines = [line for line in section.splitlines() if line.startswith("- ")]
     assert lines[0].startswith("- 三區預覽（研究預覽，未經驗證）：")
     assert "只能寫併區、留在研究預覽或不做" in lines[0]
-    zones = (("TZS", "短線"), ("TZT", "趨勢"), ("TZW", "波段"))
-    for line, (key, name) in zip(lines[1:4], zones):
+    assert "去重後的趨勢、波段兩區，" in lines[0]
+    zones = (("TZT", "趨勢"), ("TZW", "波段"))
+    for line, (key, name) in zip(lines[1:3], zones):
         assert line.startswith(f"- {name}（`{key}`")
         days = review["forward"][key]["days"]
         assert 0 < days < 60  # the fixture's sessions from 2026-12-21
         assert line.endswith(f"樣本不足（累積 {days}／60 日）")
-    assert lines[4].startswith("- 重疊（去重前、名單日平均）：短線對趨勢")
-    assert lines[5].startswith("- 原始輸出：`TZS/`、`TZT/`、`TZW/`")
+    # the short zone's overlap stays: a part of the trend zone's 第 3 點
+    assert lines[3].startswith("- 重疊（去重前、名單日平均）：短線對趨勢")
+    assert lines[4].startswith("- 原始輸出：`TZT/`、`TZW/`")
     assert "| 區 | 1 探索與驗證" not in section  # the table from 60 days only
+
+
+def test_an_ended_object_is_neither_run_nor_listed(review_run):
+    _code, out = review_run
+    text = (out / "review.json").read_text(encoding="utf-8")
+    review = json.loads(text)
+    assert "TZS" not in review["steps"] and "TZS" not in review["forward"]
+    assert "TZS" not in text and not (out / "TZS").exists()
+    assert "TZS" not in (out / "summary.md").read_text(encoding="utf-8")
+    # its definition was registered all the same: its features stay used ones
+    assert "TZS" in fw.WATCHES and "TZS" not in fw.active()
+
+
+def test_a_failed_ended_object_is_in_neither_list():
+    review = made_review(failed=["TZS", "TZT"])
+    assert names(mr.better(review, None, {}), "failed") == ["TZT"]
+    assert names(mr.worse(review, None), "failed") == ["TZT"]
+
+
+def test_any_row_with_an_end_leaves_the_review(copy_db, tmp_path, monkeypatch):
+    """The row's field decides, not the key; a product's features with it."""
+
+    ended = {"ended": CUTOFF, "ended_by": "https://example.invalid/decision"}
+    monkeypatch.setitem(fw.WATCHES, "H2-product", fw.WATCHES["H2-product"] | ended)
+    listed = [step["name"] for step in mr.steps(copy_db, tmp_path, CUTOFF, 0)]
+    assert "H2-product" not in listed and "H2" in listed
+    assert "H2-product" not in str(mr.product_features())
 
 
 def zone_tables(key: str, days: int, statuses: list[str]) -> dict:
@@ -1191,30 +1221,39 @@ def write_zone(out: Path, key: str, tables: dict) -> None:
 
 
 def test_the_zones_decision_table_comes_at_60_days(tmp_path):
-    status = {key: {"status": mr.OK} for key in ("TZS", "TZT", "TZW")}
+    """Both zones still followed at ``min_days`` (#1955), whatever is left of
+    the ended short zone."""
+
+    status = {key: {"status": mr.OK} for key in ("TZT", "TZW")}
     points = ["不成立", "成立", "成立", "不成立"]
     for key in status:
         write_zone(tmp_path, key, zone_tables(key, 60, points))
     lines = mr.zone_lines(status, tmp_path)
     assert "| 區 | 1 探索與驗證 | 2 回撤 | 3 重疊 | 4 向前紀錄 |" in lines
-    assert "| 短線（`TZS`） | 不成立 | 成立 | 成立 | 不成立 |" in lines
+    assert "| 趨勢（`TZT`） | 不成立 | 成立 | 成立 | 不成立 |" in lines
+    assert "| 波段（`TZW`） | 不成立 | 成立 | 成立 | 不成立 |" in lines
+    assert not any("TZS" in line for line in lines)
     assert any(line.startswith("提案只能寫併區、留在研究預覽或不做") for line in lines)
     assert all("樣本不足" not in line for line in lines)
-    # one zone short of 60 days: no table, that zone says 樣本不足
-    (tmp_path / "TZW" / "tables.json").unlink()
-    (tmp_path / "TZW").rmdir()
-    write_zone(tmp_path, "TZW", zone_tables("TZW", 59, points))
+
+
+@pytest.mark.parametrize("short", ["TZT", "TZW"])
+def test_one_zone_short_of_60_days_has_no_decision_table(tmp_path, short):
+    status = {key: {"status": mr.OK} for key in ("TZT", "TZW")}
+    for key in status:
+        days = 59 if key == short else 60
+        write_zone(tmp_path, key, zone_tables(key, days, ["不成立"] * 4))
     lines = mr.zone_lines(status, tmp_path)
     assert not any(line.startswith("| 區 |") for line in lines)
-    assert lines[5].endswith("樣本不足（累積 59／60 日）")
-    assert lines[4].endswith("滿 60 日（三區都滿 60 日才列決策條件表）")
+    by = {key: next(line for line in lines if f"（`{key}`" in line) for key in status}
+    full = by.pop("TZW" if short == "TZT" else "TZT")
+    assert full.endswith("滿 60 日（兩區都滿 60 日才列決策條件表）")
+    assert by[short].endswith("樣本不足（累積 59／60 日）")
 
 
 def test_a_failed_zone_says_so_in_the_zones_section(tmp_path):
-    status = {key: {"status": mr.OK} for key in ("TZS", "TZT")}
-    status["TZW"] = {"status": mr.FAILED}
-    for key in ("TZS", "TZT"):
-        write_zone(tmp_path, key, zone_tables(key, 60, ["不成立"] * 4))
+    status = {"TZT": {"status": mr.OK}, "TZW": {"status": mr.FAILED}}
+    write_zone(tmp_path, "TZT", zone_tables("TZT", 60, ["不成立"] * 4))
     lines = mr.zone_lines(status, tmp_path)
     assert "- TZW：**失敗**，見上面 `TZW` 那段" in lines
     assert not any(line.startswith("| 區 |") for line in lines)
