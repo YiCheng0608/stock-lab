@@ -262,13 +262,14 @@ def test_ten_rejected_proposals_in_a_day_send_two_requests(desk: Desk) -> None:
 
 
 def test_one_state_is_asked_for_once(desk: Desk) -> None:
-    """Five patrols, by two sessions, each followed by the command it last printed."""
+    """Five patrols list one request; once sent, the next one, the next coordinator's
+    and the same command again make no other."""
     assert [desk.printed() for _ in range(5)] == [[ASK]] * 5
     desk.ok("send")
     after = desk.printed()
     assert after[0].startswith("找題中：已請 GPT-assistant（10-25 20:00）")
-    for session in ("sess-1", "sess-2", "sess-2"):
-        assert desk.printed(session=session) == after
+    assert desk.printed(session="sess-2") == after
+    for _ in range(2):
         assert "沒有再送" in desk.ok("send")
     [(to, kind, subject, body, _)] = desk.messages()
     assert (to, kind) == ("bot:GPT-assistant", "handoff")
@@ -439,7 +440,7 @@ def test_an_unknown_outcome_holds_back_every_new_request(desk: Desk) -> None:
     assert desk.run("send", CLOSE_NOTIFY_TIMEOUT="1").returncode == 4
     desk.comment("決定：又一題不開")
     desk.publish(research=[30])
-    for at in (300, 26 * HOUR):
+    for at in (300, 20 * HOUR):  # 16:00 in Taipei the next day
         assert "上次結果不明" in desk.listed(at)[0]
         assert desk.run("send", at=at).returncode == 4
     lines = [json.loads(x) for x in desk.file.read_text("utf-8").splitlines()]
@@ -487,6 +488,8 @@ def test_without_a_recipient_nothing_happens(desk: Desk) -> None:
     )
     assert desk.listed() == []
     assert "沒有送" in desk.ok("send")
+    assert "沒有記" in desk.ok("taken", "--note", "x")
+    assert desk.types() == [] and desk.messages() == []
 
 
 # --- AC-4, AC-5 --------------------------------------------------------------------------

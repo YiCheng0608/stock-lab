@@ -62,6 +62,8 @@ SCANNED = (
             "commitments.py",
             # #1918: the notice of a closed research Issue
             "close_notify.py",
+            # #1963: the request for the next research topics
+            "topic_request.py",
             "session_cost.py",
             "memory_check.py",
             "take_over.sh",

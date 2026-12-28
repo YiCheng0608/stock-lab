@@ -380,9 +380,6 @@ def compose(state: dict) -> dict[str, str]:
 
 def send(log: tuple[str, str]) -> int:
     to = workflow_config.require()["close_notify_to"]
-    if not to:
-        print("workflow.json 沒有設定 close_notify_to，沒有送")
-        return 0
     state = live_state()
     now = close_notify._now()
     with commitments.locked(log[0], FILE):
@@ -539,6 +536,9 @@ def main(argv: list[str]) -> int:
             answer = sys.stdin.buffer.read().decode("utf-8", "replace")
             for line in patrol(logs, args.now, answer):
                 print(line)
+            return 0
+        if not name():
+            print("workflow.json 沒有設定 close_notify_to，沒有送也沒有記")
             return 0
         if args.command == "send":
             return send(log)
