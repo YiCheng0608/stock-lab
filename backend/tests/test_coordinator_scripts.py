@@ -69,6 +69,8 @@ SCRIPTS = (
     "commit.sh",
     # #1918: the notice of a closed research Issue
     "close_notify.py",
+    # #1963: the request for the next research topics
+    "topic_request.py",
     "comment.sh",
     "take_over.sh",
     # #1676: the coordinator's start, refused for a retired or a second coordinator
