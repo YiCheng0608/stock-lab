@@ -19,6 +19,11 @@ permissions:
   # When ci.yml last ran on this head (pr_live.py, a changed base branch).
   actions: read
 
+env:
+  # A stalled fetch fails and is tried again, as in ci.yml (#1959).
+  GIT_HTTP_LOW_SPEED_LIMIT: '1'
+  GIT_HTTP_LOW_SPEED_TIME: '60'
+
 # No concurrency group: a cancelled run would leave a cancelled `pr` on the head. Every run
 # reads the body and labels as they are then, so the order in which two runs end is no matter.
 jobs:
