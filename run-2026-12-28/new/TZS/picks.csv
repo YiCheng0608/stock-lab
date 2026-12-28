@@ -1,0 +1,16 @@
+signal_date,rank,exchange,symbol,status,kept_zone,also_meets,trend_met,pool_size,tie
+2026-12-21,1,TWSE,4576,also_meets,swing,,,39,1
+2026-12-21,2,TWSE,6285,also_meets,swing,,,39,2
+2026-12-21,3,TWSE,2049,pick,short,,,39,3
+2026-12-21,4,TPEx,3260,pick,short,,,39,4
+2026-12-21,5,TWSE,3706,pick,short,,,39,5
+2026-12-22,1,TWSE,2049,pick,short,,,36,1
+2026-12-22,2,TWSE,6285,pick,short,,,36,2
+2026-12-22,3,TWSE,5388,also_meets,swing,,,36,3
+2026-12-22,4,TPEx,3260,pick,short,,,36,4
+2026-12-22,5,TWSE,3704,also_meets,trend,,,36,5
+2026-12-23,1,TWSE,5388,also_meets,swing,,,30,1
+2026-12-23,2,TWSE,2379,pick,short,,,30,2
+2026-12-23,3,TWSE,3706,pick,short,,,30,3
+2026-12-23,4,TWSE,3036,pick,short,,,30,4
+2026-12-23,5,TPEx,3260,pick,short,,,30,5

@@ -1,0 +1,34 @@
+start Mon Dec 28 09:00:02 CST 2026
+磁碟：主機可用 20.1 GB（門檻 15）；Docker 可用 19.0 GB（門檻 12）
+{
+  "copy": "/out/stock.db",
+  "source": "/data/stock.db",
+  "source_latest_trading_date": "2026-12-24",
+  "alembic_version": "0089_news_feed_themes_index",
+  "source_open": "ro",
+  "quick_check": "ok",
+  "bytes": 6100373504,
+  "seconds": 530.8
+}
+copied Mon Dec 28 09:08:59 CST 2026
+{"out": "/out/TZS", "watch": "TZS", "days": 3, "min_days": 60, "verdict": "樣本不足", "elapsed_seconds": 18.5}
+{"out": "/out/TZS", "watch": "TZS", "days": 3, "min_days": 60, "verdict": "樣本不足", "elapsed_seconds": 18.5}
+new TZS cutoff 2026-12-24 exit 0
+old TZS cutoff 2026-12-24 exit 0
+{"out": "/out/TZT", "watch": "TZT", "days": 3, "min_days": 60, "verdict": "樣本不足", "elapsed_seconds": 12.8}
+{"out": "/out/TZT", "watch": "TZT", "days": 3, "min_days": 60, "verdict": "樣本不足", "elapsed_seconds": 12.8}
+new TZT cutoff 2026-12-24 exit 0
+old TZT cutoff 2026-12-24 exit 0
+{"out": "/out/TZW", "watch": "TZW", "days": 3, "min_days": 60, "verdict": "樣本不足", "elapsed_seconds": 14.8}
+{"out": "/out/TZW", "watch": "TZW", "days": 3, "min_days": 60, "verdict": "樣本不足", "elapsed_seconds": 14.8}
+new TZW cutoff 2026-12-24 exit 0
+old TZW cutoff 2026-12-24 exit 0
+{"refused": ["TZS 已結束，向前紀錄停在 2026-12-24（--cutoff 2026-12-28 比它晚）；決定 https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-8133724328；要重現歷史用 --cutoff 2026-12-24 或更早"]}
+refuse --cutoff 2026-12-28 exit 2
+{"refused": ["TZS 已結束，向前紀錄停在 2026-12-24（--cutoff 2026-12-25 比它晚）；決定 https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-8133724328；要重現歷史用 --cutoff 2026-12-24 或更早"]}
+refuse --cutoff 2026-12-25 exit 2
+month_cutoff 2026-12: 2026-12-24
+steps: ['H1', 'X4', 'H2', 'H2-product', 'F2', 'P2', 'A1', 'X4-product', 'C1', 'BZ1', 'CC3', 'TZT', 'TZW', 'candidate_scorecard', 'feature_evidence', 'candidate_pool_score', 'premarket_errors', 'premarket_score_report', 'ai_list_score_report', 'group_hit_rate']
+zones exit 0
+task-1955_copy
+done Mon Dec 28 09:10:22 CST 2026

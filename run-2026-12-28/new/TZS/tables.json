@@ -1,0 +1,243 @@
+{
+  "version": 1,
+  "design": "868",
+  "watch": "TZS",
+  "kind": "研究預覽",
+  "note": "研究預覽（三區早報預覽）：只當紀錄，不判下架；滿 60 個交易日由統籌照 #1695 決策條件在 #1 提案，只能寫併區、留在研究預覽或不做",
+  "entry": {
+    "kind": "研究預覽",
+    "source": "three_zone_preview",
+    "source_version": 1,
+    "code": "TZS",
+    "definitions_sha256": "3948584e8672cccbb95c8b9a402b191e394c5cc61331ec6d6086f04a24c0b7dc",
+    "since": "2026-12-21",
+    "min_days": 60,
+    "registered": "https://github.com/YiCheng0608/stock-lab/issues/1712#issuecomment-7894941365"
+  },
+  "definition": {
+    "zone": "short",
+    "name": "短線",
+    "span": "1～5 日",
+    "pool": "short_pool",
+    "hold": 5,
+    "definition": "短線池照池的名次前 5（#1604 基線 S0）",
+    "evidence": "短線池照池的名次前 5（#1604 基線 S0，不是登記的假設）：探索段對加權指數 t −4.31",
+    "label": "短線區（1～5 日）：短線池照池的名次前 5（#1604 基線 S0），去重後",
+    "top": 5,
+    "total": 15,
+    "order": [
+      "short",
+      "trend",
+      "swing"
+    ],
+    "dedupe": {
+      "keep": "the zone of the longest hold (the last of order)",
+      "compare": "the lists before the de-duplication",
+      "refill": false
+    },
+    "overlaps": [
+      [
+        "short",
+        "trend",
+        true
+      ],
+      [
+        "trend",
+        "swing",
+        true
+      ],
+      [
+        "short",
+        "swing",
+        false
+      ]
+    ],
+    "overlap_rule": "share(shorter, longer) before the de-duplication; a day with either zone empty is not counted"
+  },
+  "command": "python tools/research/forward_watch.py --db /db/stock.db --watch TZS --out /out/TZS --cutoff 2026-12-24",
+  "tool_commit": "0358981fde64885e5464ec80ed1b4522243b47dd",
+  "copy": {
+    "latest": "2026-12-24",
+    "alembic": "0089_news_feed_themes_index",
+    "mtime": "2026-12-28T01:02:48.628271+00:00"
+  },
+  "rule": {
+    "slippage_bps": 5.0,
+    "fee": 0.001425,
+    "tax": 0.003,
+    "min_t": 2.0
+  },
+  "since": "2026-12-21",
+  "cutoff": "2026-12-24",
+  "first_signal": "2026-12-21",
+  "first_session": "2026-12-22",
+  "last_session": "2026-12-24",
+  "signal_days": 3,
+  "days": 3,
+  "min_days": 60,
+  "verdict": "樣本不足",
+  "excess": {
+    "taiex": {
+      "days": 3,
+      "mean": 0.014398991612735354,
+      "annual": 3.628545886409309,
+      "t": 0.990699608317848
+    },
+    "population": {
+      "days": 3,
+      "mean": 0.002496475666291779,
+      "annual": 0.6291118679055283,
+      "t": 1.949566622262603
+    },
+    "reference": {
+      "days": 3,
+      "mean": -0.0017631954996450243,
+      "annual": -0.4443252659105461,
+      "t": -0.9321556351093403
+    }
+  },
+  "absolute": {
+    "days": 3,
+    "mean": 0.002041977803041791
+  },
+  "curves": {
+    "taiex": {
+      "days": 3,
+      "total": -0.03746569202106553,
+      "annual": -0.9595459201646812,
+      "volatility": 0.46791335143131374,
+      "max_drawdown": -0.056921070963082965,
+      "invested": 1.0,
+      "turnover": 0.0
+    },
+    "TZS": {
+      "days": 3,
+      "total": 0.006089686916200376,
+      "annual": 0.6652619784428597,
+      "volatility": 0.11059285075670745,
+      "max_drawdown": -0.006002050329952158,
+      "invested": 0.25635688399625817,
+      "turnover": 33.537244085160815
+    },
+    "population": {
+      "days": 3,
+      "total": -0.0014319064608285803,
+      "annual": -0.11340441817322944,
+      "volatility": 0.13175967511810535,
+      "max_drawdown": -0.009800405512378818,
+      "invested": 0.3989418124961721,
+      "turnover": 50.48612086891831
+    }
+  },
+  "win": {
+    "bought": 10,
+    "won": 5,
+    "rate": 0.5,
+    "unsold": 10
+  },
+  "counts": {
+    "TZS": {
+      "bought": 10,
+      "unsold": 10
+    },
+    "population": {
+      "bought": 105,
+      "unsold": 105
+    }
+  },
+  "coverage": {},
+  "sizing": {
+    "top": 5,
+    "hold": 5
+  },
+  "pool": {
+    "list_dates": 3,
+    "no_pool": [],
+    "mean_size": 35.0
+  },
+  "zone": {
+    "zone": "short",
+    "name": "短線",
+    "span": "1～5 日",
+    "hold": 5,
+    "label": "研究預覽，未經驗證",
+    "counts": {
+      "mean_after": 3.333333,
+      "mean_before": 5.0,
+      "empty_days": 0,
+      "under_top_days": 3
+    },
+    "overlaps": {
+      "short_trend": {
+        "adjacent": true,
+        "mean": 0.266667,
+        "days": 3,
+        "skipped_days": 0
+      },
+      "trend_swing": {
+        "adjacent": true,
+        "mean": 0.466667,
+        "days": 3,
+        "skipped_days": 0
+      },
+      "short_swing": {
+        "adjacent": false,
+        "mean": 0.266667,
+        "days": 3,
+        "skipped_days": 0
+      }
+    },
+    "net_expectancy": {
+      "trades": 0,
+      "mean": null
+    },
+    "before": {
+      "same": false,
+      "note": "去重前的名單（短線池照池的名次前 5，S0）：只列出",
+      "absolute_mean": 0.003805173302686815,
+      "curve": {
+        "days": 3,
+        "total": 0.011362976582661277,
+        "annual": 1.583403827592743,
+        "volatility": 0.15503108870580606,
+        "max_drawdown": -0.007254598422651859,
+        "invested": 0.4034881652675446,
+        "turnover": 50.274120031423955
+      }
+    }
+  },
+  "decision": {
+    "days": 3,
+    "min_days": 60,
+    "points": {
+      "1": {
+        "status": "不成立",
+        "text": "短線池前 5（#1604 基線 S0）不是登記的假設，驗證段沒有跑；探索段對加權指數 t −4.31（backtest_data.md「三區預覽」）",
+        "source": "https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7893786699"
+      },
+      "2": {
+        "status": "樣本不足",
+        "max_drawdown": -0.006002050329952158,
+        "pool_max_drawdown": -0.009800405512378818,
+        "gap": 0.0037983551824266604
+      },
+      "3": {
+        "status": "樣本不足",
+        "overlaps": {
+          "short_trend": 0.266667
+        }
+      },
+      "4": {
+        "status": "樣本不足",
+        "days": 3,
+        "net_expectancy": null,
+        "excess_mean": 0.002496475666291779,
+        "direction": "無法判定（驗證段沒有跑）",
+        "validation": null
+      }
+    },
+    "proposal": "提案只能寫併區、留在研究預覽或不做（#1 決定 7893786699 第 4 點）"
+  },
+  "elapsed_seconds": 18.46981865190901,
+  "peak_memory_gb": 0.214691162109375
+}

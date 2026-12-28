@@ -1,0 +1,8 @@
+$ python3.12 compare.py old new TZS TZT TZW
+TZS tables.json: 154 fields, 0 differ
+TZS summary.md same, equity.csv same, picks.csv same, trades.csv same
+TZT tables.json: 157 fields, 0 differ
+TZT summary.md same, equity.csv same, picks.csv same, trades.csv same
+TZW tables.json: 144 fields, 0 differ
+TZW summary.md same, equity.csv same, picks.csv same, trades.csv same
+exit 0
