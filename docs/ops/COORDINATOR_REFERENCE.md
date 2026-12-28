@@ -131,7 +131,7 @@ monitor 每輪最多 2 次 gh（open PR 的 CI 與 `mergeStateStatus`、repo 層
 
 統籌手冊[無人值守運作](../COORDINATOR.md#無人值守運作)「處理佇列」裡 `patrol.sh` 的讀法與輸出細節：
 
-[`patrol.sh`](../../tools/ops/patrol.sh) 印出 monitor 的心跳與它最後一輪看到的 open PR 與排程日誌最後一列、[未回覆的提問](../WORKFLOW.md#留言類型)、並行名額、未處理的事件、未兌現的承諾與還沒送的[結案通知](#結案通知)；達換手條件時最後一行另印、exit 10。它只在統籌被喚醒或開始一輪工作時跑一次，不是輪詢。先跑的 `wake_listener_start.sh` 在 wake listener 已在跑時什麼都不做。`--done <seq>` 標記到該 seq 為止的未處理事件，含下述不喚醒的事件。exit 12 時把列出的決定補進 #1 本文，一次性的決定在它的留言加 `本文：不同步`。
+[`patrol.sh`](../../tools/ops/patrol.sh) 印出 monitor 的心跳與它最後一輪看到的 open PR 與排程日誌最後一列、[未回覆的提問](../WORKFLOW.md#留言類型)、並行名額、[找題請求](#找題請求)、未處理的事件、未兌現的承諾與還沒送的[結案通知](#結案通知)；達換手條件時最後一行另印、exit 10。它只在統籌被喚醒或開始一輪工作時跑一次，不是輪詢。先跑的 `wake_listener_start.sh` 在 wake listener 已在跑時什麼都不做。`--done <seq>` 標記到該 seq 為止的未處理事件，含下述不喚醒的事件。exit 12 時把列出的決定補進 #1 本文，一次性的決定在它的留言加 `本文：不同步`。
 
 patrol 寫心跳檔、讀自己的計數檔與換手標記，不讀排程日誌（日誌在 scheduler 容器的 volume 裡，印的是 monitor 記下的狀態列）。PR、CI 與新留言讀佇列，不呼叫 gh；只有未回覆的提問與並行名額要讀每個 open Issue 與 PR 的最新留言（Issue 是否已關、`決定：` 連到哪則，佇列的留言事件看不出來）與 PR 的 commit、看板待辦，用同一次 GraphQL 讀完、不逐一呼叫，gh 呼叫最多 `--max-gh` 次（預設 1，`--overview` 時是 2；0 或到上限時印「未查完」，其他輸出照常）。`--overview`（[`overview.py`](../../tools/ops/overview.py)，#804）在最後幾行之前另印現況頁，用同一次查詢的回應（每張單多讀標題、本文與 milestone），內容見檔頭。分三層（#1836；前兩層的分法見決定 [6914347432](https://github.com/YiCheng0608/stock-lab/issues/804#issuecomment-6914347432)）：只寫 `--overview` 印每張單一到兩行的索引，接手時讀這一層；`--overview --full` 印每張單較完整的索引；`--overview <單號>…` 印那幾張單的完整段落，對某張單動作前讀；有單的留言超過 100 則時才多一次呼叫，以別名一次補齊這些單最舊的 totalCount−100 則（最多 100 則，以留言網址去重），補到的只給現況頁用，提問與名額照主查詢判定；補不到（超過 200 則、到上限或 gh 失敗）時那張單印「未查完」與缺的範圍（決定 [6913246451](https://github.com/YiCheng0608/stock-lab/issues/804#issuecomment-6913246451)）。同一次查詢另外只對 #1 多讀本文，對照下面「決策落地」：表頭印「#1 漏同步：N 則」（GitHub 沒讀到時印「未查完」，不當成 0 則），#1 本文超過上限（[流程工具設定](WORKFLOW_CONFIG.md)的 `governance_body_limit`，預設 14 KB）時另印「#1 本文 N 位元組（K KB），超過上限 M」，這行只是提示；有漏同步的留言時，在最後一行前逐則列出時間、id、第一行，最後一行寫「#1 漏同步 N 則」並以 exit 12 結束（#807）。exit 碼的優先序是換手 10 → 名額空缺 11 → 漏同步 12，同時成立時用前面的碼，但各段照印；有本 session 的換手標記時只印出、exit 0。open Issue 或 PR 超過 100 個、單一 Issue 留言超過 100 則時也印「未查完」並寫出沒讀到的範圍。
 
@@ -184,7 +184,8 @@ patrol 寫心跳檔、讀自己的計數檔與換手標記，不讀排程日誌�
 2. 看這張單的「下一步」與缺口，跑 `python3.12 tools/research/topic_index.py next`。有題目就先 `check` 查重；合格、有名額、不在 daily 時段，就當下開單並派工。
 3. 沒有題目就照 [research-loop](../../.claude/skills/research-loop/SKILL.md) 留「沒有可開的項目」與重開條件，並跑 `patrol.sh --no-topic`。不為了接續而重開沒過的題目，也不放寬條件。
    - 沒有題目時，由 GPT-assistant（`close_notify_to` 的對象）主動獨立查重、提案（#1 [決定 8113355168](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-8113355168)）；它也找不到合格的，才列試過的題目、不開的原因與重開條件。統籌照 research-loop 找題照舊。
-   - **不等結案才找下一批**（#1 [決定 8117907800](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-8117907800)）：派出 #1314 最後一張「候選」的同一輪，就用 Orca 請 GPT-assistant 提下一批。合格的先寫進 #1314，有空額就派；查重、開單前四項與登記標準照舊。
+   - **不等結案才找下一批**（#1 [決定 8117907800](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-8117907800)）：#1314 沒有「候選」時，`patrol.sh` 會列「要請 GPT-assistant 找題」與命令，照著跑就好，不自己另外送。派出最後一張或駁回最後一個候選之後，在同一輪再跑一次 `patrol.sh`。對方自己先說要找，或回了結果，也要用同一個工具記下，見[找題請求](#找題請求)。
+   - 提回來的合格題目先寫進 #1314，有空額就派；查重、開單前四項與登記標準照舊。
    - 任一方開始查之前，先用 Orca 告訴對方題目，對方回有沒有人在查。
    - 提案由統籌以 `決定：` 核准後才開單。派工只由統籌做，同一題就不會派兩次。
 4. 通知 Home Chat：把下面四欄寫成一個 UTF-8 檔，跑 `python3.12 tools/ops/close_notify.py send <單號> --file <檔>`。細節見[結案通知](#結案通知)。
@@ -218,6 +219,30 @@ patrol 寫心跳檔、讀自己的計數檔與換手標記，不讀排程日誌�
 | 第 N 列讀不懂 | 紀錄檔壞了一列，全部先不送：那一列可能記著用過的 ID | 修好那一列 |
 
 不會重複送的原因：腳本自己先產生一個 UUID 寫進紀錄檔，同一筆不管送幾次都帶 `--retry-request <同一個 UUID>` 與同樣的內容，Orca 只收一則。自己先產生 UUID 不在 Orca 的說明範圍內，是 Orca 1.4.322 實測的結果（[8092545172](https://github.com/YiCheng0608/stock-lab/issues/1918#issuecomment-8092545172)）；Orca 改版後要重驗時，照[那則提問的步驟](https://github.com/YiCheng0608/stock-lab/issues/1918#issuecomment-8092430675)再跑一次。
+
+### 找題請求
+
+[`topic_request.py`](../../tools/ops/topic_request.py)（#1963）在 #1314 本文的表沒有「候選」的列時，提醒統籌請 `close_notify_to` 的對象找下一批題目，不看研究單在做幾張。`patrol.sh` 只列出命令，不送，也不影響 exit；命令前面都是 `python3.12 tools/ops/topic_request.py`。
+
+| 什麼時候 | 跑什麼 |
+| --- | --- |
+| `patrol.sh` 列「要請…找題」 | `send` |
+| 對方自己先說要找題 | `taken --note <在找什麼>` |
+| 找完了，沒有合格的題目 | 先留完這一輪的 `決定：`，再 `result --none --text <一句結果>` |
+| 找完了，有提案 | 先裁決、留完 `決定：`，再 `result --proposal --text <一句結果>` |
+| 「上次結果不明」 | 2 分鐘後再跑 `send`，腳本先查有沒有送到。一直不明就問對方：有收到，等有結果再記 `result`；沒收到就 `drop --reason <理由>`。這時不能記 `taken` |
+| 「查不出有沒有送到」（第一次送已超過 30 天） | 先問對方，再 `drop --reason <理由>` |
+| 「判定不了」 | 照印的原因修：GitHub 沒讀到就再跑一次；表或紀錄檔讀不懂就修好那一列 |
+
+- **同一個狀態只請一次**。狀態是「候選」列、open 的 `research-loop` 單號、#1314 最新一則統籌的 `決定：`。`回報：`、`--no-topic`、送請求與記結果都不改變它。
+- **裁決完、`決定：` 都留好了，才記 `result`**。在那之前是「找題中」，不會列請求。先記再留 `決定：`，下一次 `patrol.sh` 就會提早列請求，照跑會真的多送一則。
+  - **沒找到**：送出時與記結果時的狀態都算找過，所以途中與收尾的 `決定：` 不會多請一次。
+  - **有提案**：只有送出時的狀態算找過，所以駁回提案後記結果，會再列一次。
+- `result` 記到 24 小時內最新的那一次，沒有才記到更早的，並印出記到哪一次。
+- **有人在找就不請**：`send` 或 `taken` 之後還沒記結果，只印「找題中」。滿 24 小時沒有結果就失效，同一個狀態可以再請。
+- **每個台北日最多請 2 次**，到了只印「今天已請 2 次」。daily 時段（[放行](#daily-時段的放行)前）不列也不送。
+- **結果不明時不產生新的請求**，換日或狀態改變也一樣；重送的 UUID 與內容相同，Orca 只收一則，原理同[結案通知](#結案通知)。
+- 紀錄在 `<資料目錄>/logs/topic-request.jsonl`，換手後看到同一份。`send`、`taken`、`result --none` 各打 1 次 gh，`patrol.sh` 沿用自己那一次。
 
 ## daily 時段的放行
 

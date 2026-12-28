@@ -393,33 +393,44 @@ def send(log: Log, issue: int, file: str | None) -> int:
                 body=compose(file, issue),
             )
         claim(log, notice)
+
+    def again() -> None:
+        with log.locked():
+            claim(log, notice)
+
+    return settle(log, notice, *deliver(notice, tried, failed, again))
+
+
+def deliver(notice: dict, tried: bool, failed: bool, again) -> tuple:
+    """Send NOTICE, claimed by the caller, at most once: (what Orca has of it, message id
+    or None, why). TRIED: it was sent before, so Orca is asked first, and AGAIN() claims it
+    once more before it is sent again; FAILED: that try is known not to have arrived.
+    topic_request.py sends with it too (#1963)."""
     if tried:
         try:
             state, message, why = ask(notice["request_id"])
         except NotStarted as error:
             # Nothing asked, nothing sent: what was known to have failed still has.
-            state = "absent" if failed else "unknown"
-            return settle(log, notice, state, None, str(error))
+            return "absent" if failed else "unknown", None, str(error)
         if state in ("completed", "unknown"):
-            return settle(log, notice, state, message, why)
+            return state, message, why
         if state == "absent" and _expired(notice, _now()):
             why = f"第一次送已超過 {RECEIPT_DAYS} 天，Orca 不再留收據，查不出有沒有送到"
-            return settle(log, notice, "unknown", None, why)
+            return "unknown", None, why
         # absent, or pending: Orca restarted before it wrote the outcome down, and only the
         # same request again settles it.
-        with log.locked():
-            claim(log, notice)
+        again()
     try:
         message, why = post(notice)
     except NotStarted as error:
-        return settle(log, notice, "absent", None, str(error))
+        return "absent", None, str(error)
     if message:
-        return settle(log, notice, "completed", message, "")
+        return "completed", message, ""
     try:
         state, message, unread = ask(notice["request_id"])
     except NotStarted as error:
         state, message, unread = "unknown", None, str(error)
-    return settle(log, notice, state, message, f"{why}；{unread}" if unread else why)
+    return state, message, f"{why}；{unread}" if unread else why
 
 
 def claim(log: Log, notice: dict) -> None:
