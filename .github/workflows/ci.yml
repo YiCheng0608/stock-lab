@@ -27,6 +27,12 @@ concurrency:
 env:
   PYTHONDONTWRITEBYTECODE: '1'
   PYTHONUTF8: '1'
+  # A git connection with no byte for 60 seconds fails, and actions/checkout tries again (3
+  # times): without these it hung until the job's limit (#1959). 1 byte/s, not more: a
+  # server still preparing its answer sends only 5 bytes every 5 seconds
+  # (tools/ci/test_checks.py CheckoutStall).
+  GIT_HTTP_LOW_SPEED_LIMIT: '1'
+  GIT_HTTP_LOW_SPEED_TIME: '60'
   # A schedule or workflow_dispatch event has neither: the all-zero SHA means every file.
   BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before || '0000000000000000000000000000000000000000' }}
 

@@ -6,9 +6,13 @@ import json
 import os
 from pathlib import Path
 import re
+import signal
+import socket
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 import unittest
 import unittest.mock
 
@@ -1607,6 +1611,173 @@ class CheckoutTime(unittest.TestCase):
                 self.assertGreaterEqual(
                     int(jobs[name]["timeout-minutes"]), self.MINIMUM
                 )
+
+
+class CheckoutStall(unittest.TestCase):
+    """A checkout whose connection goes silent fails and is tried again (#1959).
+
+    `git fetch` got no byte and hung until the 30-minute limit of its job in runs
+    51975754289 and 52195865596, which made `required` red. actions/checkout (d23441a4)
+    tries a failed fetch 3 times, 10 to 20 seconds apart, but sets no time limit, and git
+    has none either; it hands the job's environment to git, so the two variables give one.
+
+    The limit is 1 byte/s: upload-pack sends a 5-byte keepalive every 5 seconds while it
+    prepares the pack, and checkout asks for no progress output, so 1000 bytes/s cut off a
+    fetch that was only waiting for the server (measured 2026-12-28).
+    """
+
+    LIMIT = "GIT_HTTP_LOW_SPEED_LIMIT"
+    TIME = "GIT_HTTP_LOW_SPEED_TIME"
+    ATTEMPTS = 3
+    WAIT = 20
+    # curl averages the speed over some seconds: 60 took 66.6 to fail.
+    LAG = 10
+    KEEPALIVE = b"0005\x01"
+    KEEPALIVE_SECONDS = 5
+
+    def checkouts(self):
+        """(workflow/job, the job's limit in seconds, the environment) of every checkout."""
+        import yaml
+
+        for path in sorted((ROOT / ".github/workflows").glob("*.y*ml")):
+            workflow = yaml.load(
+                path.read_text(encoding="utf-8"), Loader=yaml.BaseLoader
+            )
+            for name, job in workflow["jobs"].items():
+                for step in job.get("steps", []):
+                    if step.get("uses", "").startswith("actions/checkout@"):
+                        env = {
+                            **workflow.get("env", {}),
+                            **job.get("env", {}),
+                            **step.get("env", {}),
+                        }
+                        yield (
+                            f"{path.name}/{name}",
+                            60 * int(job["timeout-minutes"]),
+                            env,
+                        )
+
+    def test_every_checkout_gives_up_within_its_job(self):
+        found = list(self.checkouts())
+        self.assertLessEqual(
+            {"ci.yml/backend", "ci.yml/suite", "pr.yml/pr"},
+            {name for name, *_ in found},
+        )
+        for name, job_seconds, env in found:
+            with self.subTest(job=name):
+                for key in (self.LIMIT, self.TIME):
+                    self.assertGreater(
+                        int(env.get(key, 0)),
+                        0,
+                        f"{name}: 沒設 {key}，卡住的 git fetch 會等到 job 上限（#1959）",
+                    )
+                self.assertLessEqual(
+                    int(env[self.LIMIT]),
+                    len(self.KEEPALIVE) // self.KEEPALIVE_SECONDS,
+                    f"{name}: {self.LIMIT} 高於保活封包的速度，會砍掉還在準備的 fetch",
+                )
+                worst = (
+                    self.ATTEMPTS * (int(env[self.TIME]) + self.LAG)
+                    + (self.ATTEMPTS - 1) * self.WAIT
+                )
+                self.assertLess(
+                    worst,
+                    job_seconds,
+                    f"{name}: 三次都卡死要 {worst} 秒，超過 job 上限",
+                )
+
+    def answer_with_keepalives(self, listener, waiting, stop):
+        """A server that lists one ref and then never gets the pack ready."""
+
+        def packet(data):
+            return b"%04x" % (len(data) + 4) + data
+
+        head = (
+            "HTTP/1.1 200 OK\r\nConnection: close\r\n"
+            "Content-Type: application/x-git-upload-pack-{}\r\n\r\n"
+        )
+        refs = b"1" * 40 + b" refs/heads/master\0side-band-64k\n"
+        with contextlib.suppress(OSError):
+            connection, _ = listener.accept()
+            with connection:
+                connection.recv(65536)
+                connection.sendall(
+                    head.format("advertisement").encode()
+                    + packet(b"# service=git-upload-pack\n")
+                    + b"0000"
+                    + packet(refs)
+                    + b"0000"
+                )
+            connection, _ = listener.accept()
+            with connection:
+                connection.recv(65536)
+                connection.sendall(head.format("result").encode() + packet(b"NAK\n"))
+                waiting.set()
+                while not stop.is_set():
+                    connection.sendall(self.KEEPALIVE)
+                    stop.wait(self.KEEPALIVE_SECONDS)
+
+    def test_a_silent_connection_fails_and_a_slow_server_does_not(self):
+        """The workflow's own limit with a shorter time, against servers on 127.0.0.1."""
+        limit = next(
+            env for name, _, env in self.checkouts() if name == "ci.yml/backend"
+        )[self.LIMIT]
+        # Longer than the time between keepalives, shorter than the deadline.
+        cases = {
+            "silent": {self.LIMIT: limit, self.TIME: "2"},
+            "silent, no variables": {},
+            "keepalives": {self.LIMIT: limit, self.TIME: "8"},
+        }
+        clean = {
+            key: value
+            for key, value in os.environ.items()
+            if not key.startswith("GIT_") and not key.lower().endswith("_proxy")
+        } | {"GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull}
+        waiting, stop = threading.Event(), threading.Event()
+        with (
+            tempfile.TemporaryDirectory() as folder,
+            # Never accepted here: the system completes the connection, nobody answers.
+            socket.create_server(("127.0.0.1", 0)) as silent,
+            socket.create_server(("127.0.0.1", 0)) as slow,
+        ):
+            server = threading.Thread(
+                target=self.answer_with_keepalives,
+                args=(slow, waiting, stop),
+                daemon=True,
+            )
+            server.start()
+            repos, running, codes, errors = {}, {}, {}, {}
+            try:
+                for name, variables in cases.items():
+                    repo = repos[name] = Path(folder, name.replace(" ", "-"))
+                    subprocess.run(["git", "init", "-q", repo], check=True, env=clean)
+                    port = (slow if name == "keepalives" else silent).getsockname()[1]
+                    with open(repo / "stderr", "wb") as stderr:
+                        running[name] = subprocess.Popen(
+                            ["git", "-c", "protocol.version=2", "fetch", "--no-tags"]
+                            + [f"http://127.0.0.1:{port}/r", "master"],
+                            cwd=repo,
+                            env=clean | variables,
+                            stderr=stderr,
+                            # Its own group: git leaves git-remote-http behind.
+                            start_new_session=True,
+                        )
+                time.sleep(11)
+                for name, process in running.items():
+                    codes[name] = process.poll()
+                    log = repos[name] / "stderr"
+                    errors[name] = log.read_text(errors="replace")
+            finally:
+                stop.set()
+                for process in running.values():
+                    if process.poll() is None:
+                        os.killpg(process.pid, signal.SIGKILL)
+                        process.wait()
+        self.assertNotIn(codes["silent"], (None, 0), errors["silent"])
+        self.assertIn("too slow", errors["silent"])
+        self.assertIsNone(codes["silent, no variables"], errors["silent, no variables"])
+        self.assertTrue(waiting.is_set(), errors["keepalives"])
+        self.assertIsNone(codes["keepalives"], errors["keepalives"])
 
 
 class BackendTime(unittest.TestCase):
