@@ -192,32 +192,41 @@ def news_list_page(
     that key of a cursor.
     """
 
+    # MATERIALIZED: what is read more than once is made once, whatever SQLite's own choice.
     time, basis, precision = _sort_columns(basis_rank, precision_rank)
-    listed = query.with_only_columns(
-        NewsItem.id,
-        NewsItem.canonical_key,
-        NewsItem.dedupe_cluster_id,
-        NewsItem.content_hash,
-        NewsItem.display_time,
-        time.label("sort_time"),
-        basis.label("sort_basis"),
-        precision.label("sort_precision"),
-        maintain_column_froms=True,
-    ).cte("listed")
+    listed = (
+        query.with_only_columns(
+            NewsItem.id,
+            NewsItem.canonical_key,
+            NewsItem.dedupe_cluster_id,
+            NewsItem.content_hash,
+            NewsItem.display_time,
+            time.label("sort_time"),
+            basis.label("sort_basis"),
+            precision.label("sort_precision"),
+            maintain_column_froms=True,
+        )
+        .cte("listed")
+        .prefix_with("MATERIALIZED")
+    )
     item = listed.c
     keys = (item.canonical_key, item.dedupe_cluster_id, item.content_hash)
-    keyed = union_all(
-        *(
-            select(
-                key.label("key"), item.id, item.display_time, item.canonical_key
-            ).where(
-                key != "",
-                # An item's own keys are often the same one; it is counted once.
-                *(key != func.coalesce(other, "") for other in keys[:n]),
+    keyed = (
+        union_all(
+            *(
+                select(
+                    key.label("key"), item.id, item.display_time, item.canonical_key
+                ).where(
+                    key != "",
+                    # An item's own keys are often the same one; it is counted once.
+                    *(key != func.coalesce(other, "") for other in keys[:n]),
+                )
+                for n, key in enumerate(keys)
             )
-            for n, key in enumerate(keys)
         )
-    ).cte("keyed")
+        .cte("keyed")
+        .prefix_with("MATERIALIZED")
+    )
     shared = select(keyed.c.key).group_by(keyed.c.key).having(func.count() > 1)
     linked = (
         select(
@@ -236,16 +245,21 @@ def news_list_page(
         .where(keyed.c.key.in_(shared))
         .cte("linked")
     )
-    placed = select(
-        linked.c.id,
-        linked.c.place,
-        func.min(linked.c.place).over(partition_by=linked.c.key).label("first"),
-    ).cte("placed")
+    placed = (
+        select(
+            linked.c.id,
+            linked.c.place,
+            func.min(linked.c.place).over(partition_by=linked.c.key).label("first"),
+        )
+        .cte("placed")
+        .prefix_with("MATERIALIZED")
+    )
     kept = (
         select(placed.c.place)
         .group_by(placed.c.place)
         .having(func.max(placed.c.place - placed.c.first) == 0)
         .cte("kept")
+        .prefix_with("MATERIALIZED")
     )
     dropped = (
         select(placed.c.id)
@@ -255,6 +269,7 @@ def news_list_page(
         )
         .distinct()
         .cte("dropped")
+        .prefix_with("MATERIALIZED")
     )
     unsettled = (
         select(placed.c.id)
@@ -264,6 +279,7 @@ def news_list_page(
         )
         .distinct()
         .cte("unsettled")
+        .prefix_with("MATERIALIZED")
     )
     sort_key = (
         item.sort_time,

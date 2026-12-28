@@ -387,7 +387,12 @@ def test_the_news_gets_never_read_the_event_rows_to_check(database, client, stat
     for path in ("/api/news?theme_id=none", f"/api/news/{item}"):
         statements.clear()
         assert client.get(path).status_code == 200
-        checks = [s for s in statements if "count(*)" in s and "FROM events" in s]
+        # The list's own statement counts too, and names events for the theme (#1961).
+        checks = [
+            s
+            for s in statements
+            if s.startswith("SELECT count(*)") and "FROM events" in s
+        ]
         assert checks, path
         with database() as db:
             for statement in checks:

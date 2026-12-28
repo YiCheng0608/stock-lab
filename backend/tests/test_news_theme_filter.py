@@ -784,7 +784,43 @@ def test_a_tab_is_read_from_its_own_index(db, engine, client):
             finally:
                 event.remove(engine, "before_cursor_execute", before)
         reads = [step for step in plans if "news_items" in step]
-        assert reads and all(index in step for step in reads), plans
+        assert len(reads) == 1 and index in reads[0], plans
+
+
+@pytest.mark.parametrize("params", [{}, {"theme_id": SEMI}], ids=["all", "theme"])
+def test_the_list_is_made_once_in_every_sqlite(db, engine, client, params):
+    """SQLite 3.40 makes a CTE that is read more than once by itself; 3.54 made this one nine times.
+
+    The plan shows it only in a version that would, so the hint is looked for as well (#1961).
+    """
+
+    industry(db, "Semiconductor")
+    member(db, SEMI, stock(db, "2330"))
+    news(db, "item", theme_ids_json=[SEMI])
+    db.commit()
+    sent = []
+
+    def before(_conn, _cursor, statement, parameters, _context, _many):
+        if "WITH listed" in statement:
+            sent.append((statement, parameters))
+
+    event.listen(engine, "before_cursor_execute", before)
+    try:
+        assert listed(client, **params) == (["item"], 1)
+    finally:
+        event.remove(engine, "before_cursor_execute", before)
+    [(statement, parameters)] = sent
+    with engine.connect() as connection:
+        plan = [
+            row[-1]
+            for row in connection.exec_driver_sql(
+                f"EXPLAIN QUERY PLAN {statement}", parameters
+            )
+        ]
+    for name in ("listed", "keyed", "placed", "kept", "dropped", "unsettled"):
+        made = plan.count(f"MATERIALIZE {name}")
+        assert made == 1, (name, made, sqlite3.sqlite_version, plan)
+        assert f"{name} AS MATERIALIZED" in statement
 
 
 @pytest.mark.parametrize("change", [{"id": 2**63}, {"canonical_key": "\ud800"}])
