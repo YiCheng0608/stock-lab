@@ -3,6 +3,8 @@
 ``app.api._news_theme_ids`` answers the same question for one item: which themes it has.  Asking that
 of every item to keep one theme cost several statements per item (about 70,000 a request); here the
 theme's memberships are read and checked once, and the database keeps the items that match.
+
+``symbol_news_condition`` does the same for the list's ``symbol`` (#1956).
 """
 
 from __future__ import annotations
@@ -24,6 +26,22 @@ from sqlalchemy.orm import Session, aliased
 
 from .models import Event, GroupMembership, Instrument, NewsItem, ThemeGroup
 from .news import _is_verified_theme_for_instrument, is_verified_theme
+
+
+def symbol_news_condition(symbol: str) -> ColumnElement[bool]:
+    """True for the items with a related stock whose stored code contains ``symbol``, in any case.
+
+    ``symbols_json`` holds bare codes and ``exchange:code``; both are ASCII, which is what SQLite's
+    ``lower`` folds.
+    """
+
+    stored = func.json_each(NewsItem.symbols_json).table_valued("value")
+    needle = symbol.strip().casefold()
+    return exists(
+        select(1)
+        .select_from(stored)
+        .where(func.instr(func.lower(stored.c.value), needle) > 0)
+    )
 
 
 def theme_news_condition(db: Session, theme_id: str) -> ColumnElement[bool]:

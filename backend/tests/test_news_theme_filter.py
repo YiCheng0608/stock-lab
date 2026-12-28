@@ -3,7 +3,8 @@
 The request used to run several statements per stored item (about 70,000 on the production copy, 49 to
 62 seconds, past nginx's 60 as 504).  One test pins the statement count to the page, whatever the list
 holds; the others compare the SQL condition with ``_news_theme_ids``, the per-item rule the news cards
-still use, so the two cannot drift apart.
+still use, so the two cannot drift apart.  The last ones do the same for ``symbol`` and for the page's
+relations (#1956).
 """
 
 from __future__ import annotations
@@ -21,7 +22,14 @@ import app.main as main_module
 from app.db import enable_sqlite_foreign_keys
 from app.main import app
 from app.migrations import upgrade_database
-from app.models import Event, GroupMembership, Instrument, NewsItem, ThemeGroup
+from app.models import (
+    Event,
+    GroupMembership,
+    Instrument,
+    NewsItem,
+    RawPayload,
+    ThemeGroup,
+)
 from app.taxonomy import INDUSTRY_DISPLAY_ZH, canonical_group_id
 
 DAY = date(2026, 10, 1)
@@ -433,3 +441,130 @@ def test_a_theme_is_read_from_its_own_events_not_from_the_whole_news_table(
     by_row = [line for line in others if "USING COVERING INDEX" not in line]
     assert len(others) == 2 and len(by_row) == 1, plan
     assert by_row[0] == "SEARCH events USING INTEGER PRIMARY KEY (rowid=?)", plan
+
+
+@pytest.fixture
+def coded(db):
+    """Bare codes, ``exchange:code``, several stocks in one item, and none."""
+
+    tsmc = stock(db, "2330")
+    news(db, "official", of=tsmc, symbols_json=["2330"])
+    news(db, "official, chronology in conflict", of=tsmc, symbols_json=[])
+    news(db, "feed", symbols_json=["TWSE:2330"])
+    news(db, "feed of two", symbols_json=["TPEX:6488", "TWSE:2330"])
+    news(db, "longer code", symbols_json=["TWSE:23301"])
+    news(db, "letter", symbols_json=["TWSE:00632R"])
+    news(db, "split over two", symbols_json=["TWSE:1123", "TWSE:3011"])
+    news(db, "another", symbols_json=["TPEX:5347"])
+    news(db, "no stock, code in the title 2330", symbols_json=[])
+    news(db, "null", symbols_json=JSON.NULL)
+    news(db, "hidden", symbols_json=["2330"], status="hidden")
+    db.commit()
+
+
+@pytest.mark.parametrize(
+    ("symbol", "count"),
+    [
+        ("2330", 4),
+        (" 2330 ", 4),
+        ("33", 4),
+        ("632r", 1),
+        ("00632R", 1),
+        ("tpex:", 2),
+        ("TWSE:2330", 3),
+        ("9999", 0),
+        ("%", 0),
+        ("_", 0),
+        ('"', 0),
+        ("[", 0),
+        ("null", 0),
+        ("臺", 0),
+        ("  ", 10),
+    ],
+)
+def test_a_symbol_keeps_the_news_with_the_text_in_one_of_its_codes(
+    db, client, coded, symbol, count
+):
+    """Any part of a code in any case, as the list compared them item by item before (#1956)."""
+
+    rows = db.scalars(select(NewsItem).where(NewsItem.status == "active")).all()
+    needle = symbol.strip().casefold()
+    by_rule = {
+        row.title
+        for row in rows
+        if not needle
+        or any(needle in str(code).casefold() for code in row.symbols_json or [])
+    }
+    titles, total = listed(client, symbol=symbol)
+    assert (set(titles), len(titles), total) == (by_rule, count, count)
+
+
+def test_a_symbols_list_does_not_read_the_news_of_other_stocks(db, engine, client):
+    """The database keeps the stock's items; every stored item used to be read (#1956)."""
+
+    for n in range(40):
+        news(db, f"other {n}", symbols_json=[f"TWSE:{1100 + n}"])
+    news(db, "elsewhere", dedupe_cluster_id="c", symbols_json=["TWSE:2303"])
+    news(db, "the stock's", dedupe_cluster_id="c", symbols_json=["TWSE:2330"])
+    db.commit()
+    sent = []
+
+    def before(_conn, _cursor, statement, parameters, _context, _many):
+        if "news_items" in statement:
+            sent.append((statement, parameters))
+
+    event.listen(engine, "before_cursor_execute", before)
+    try:
+        # Another stock's item of the same cluster does not hide it either.
+        assert listed(client, symbol="2330") == (["the stock's"], 1)
+    finally:
+        event.remove(engine, "before_cursor_execute", before)
+    read = set()
+    with engine.connect() as connection:
+        for statement, parameters in sent:
+            rows = connection.exec_driver_sql(statement, parameters).mappings()
+            read |= {row["canonical_key"] for row in rows if "canonical_key" in row}
+    assert read == {"the stock's"}
+
+
+def test_the_statement_count_does_not_grow_with_the_page(db, engine, client):
+    """Ten items and fifty cost the same: no relation is asked for item by item (#1956)."""
+
+    industry(db, "Semiconductor")
+    industry(db, "Shipping")
+    db.add_all(RawPayload(id=n + 1, source="s", endpoint=f"/{n}") for n in range(60))
+    db.flush()
+    for n in range(60):
+        item = stock(db, f"{3000 + n}")
+        member(db, SEMI, item)
+        at = {"display_time": datetime(2026, 10, 1) - timedelta(minutes=n)}
+        if n % 2:
+            news(db, f"{n}", of=item, symbols_json=["2330", item.symbol], **at)
+        else:
+            codes = ["TWSE:2330", f"TWSE:{item.symbol}"]
+            themes = [SHIPPING, SEMI][: 1 + n % 4 // 2]
+            relations = {"symbols_json": codes, "theme_ids_json": themes}
+            news(db, f"{n}", raw_payload_id=n + 1, **relations, **at)
+    db.commit()
+
+    def count(limit):
+        with statements(engine) as sent:
+            response = client.get(
+                "/api/news", params={"symbol": "2330", "limit": limit}
+            )
+        items = response.json()["items"]
+        assert len(items) == limit
+        return len(sent), items
+
+    client.get("/api/news")  # what a new process reads once
+    few, _ = count(10)
+    many, items = count(50)
+    assert many == few, f"{few} statements for 10 items, {many} for 50"
+    for n, item in enumerate(items):
+        official = bool(n % 2)
+        assert [row["symbol"] for row in item["instruments"]] == [f"{3000 + n}"]
+        assert item["theme_ids"] == (
+            [SEMI] if official else [SHIPPING, SEMI][: 1 + n % 4 // 2]
+        )
+        assert [row["theme_id"] for row in item["themes"]] == item["theme_ids"]
+        assert item["provenance"]["endpoint"] == (None if official else f"/{n}")

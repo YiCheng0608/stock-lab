@@ -6,6 +6,7 @@ import json
 import logging
 import math
 from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from typing import Annotated, Any, Literal
 
@@ -132,11 +133,12 @@ from .theme_member_view import (
 from .theme_table import THEME_CANDIDATE_GROUP_TYPE, parse_membership_source
 from .news import (
     _is_verified_theme_for_instrument,
-    _theme_ids_for_event,
+    _verified_theme_ids_from_rows,
+    active_memberships,
     ensure_news_projection,
     is_verified_theme,
 )
-from .news_theme_filter import theme_news_condition
+from .news_theme_filter import symbol_news_condition, theme_news_condition
 from .news_candidate_check import (
     CANDIDATE_CHECK_VERSION,
     check_candidate,
@@ -1210,20 +1212,78 @@ def _watchlist_symbol_keys(db: Session) -> set[str]:
     return keys
 
 
+@dataclass(frozen=True)
+class NewsRelations:
+    """The rows ``news_dict`` shows with a page of items, each table read once (#1956)."""
+
+    events: dict[int, Event]
+    instruments: dict[int, Instrument]
+    listed: dict[tuple[str, str], Instrument]
+    memberships: dict[int, list[tuple[GroupMembership, ThemeGroup]]]
+    themes: dict[str, ThemeGroup]
+    raw_payloads: dict[int, RawPayload]
+
+
+def news_relations(db: Session, items: Iterable[NewsItem]) -> NewsRelations:
+    """Six statements, whatever the number of items (empty lists are asked too)."""
+
+    items = list(items)
+
+    def by_id(model: Any, ids: set[Any]) -> dict[Any, Any]:
+        return {
+            row.id: row for row in db.scalars(select(model).where(model.id.in_(ids)))
+        }
+
+    events = by_id(Event, {item.event_id for item in items if item.event_id})
+    instrument_ids = {row.instrument_id for row in events.values() if row.instrument_id}
+    memberships = active_memberships(db, instrument_ids)
+    # An item whose event is gone is shown as a feed item.
+    feed = [item for item in items if item.event_id not in events]
+    codes = {
+        str(value).partition(":")[2]
+        for item in feed
+        for value in item.symbols_json or []
+    } - {""}
+    return NewsRelations(
+        events=events,
+        instruments=by_id(Instrument, instrument_ids),
+        listed={
+            (row.exchange, row.symbol): row
+            for row in db.scalars(
+                select(Instrument).where(Instrument.symbol.in_(codes))
+            )
+        },
+        memberships=memberships,
+        themes=by_id(
+            ThemeGroup,
+            {theme_id for item in feed for theme_id in item.theme_ids_json or []},
+        )
+        | {group.id: group for rows in memberships.values() for _, group in rows},
+        raw_payloads=by_id(
+            RawPayload, {item.raw_payload_id for item in feed if item.raw_payload_id}
+        ),
+    )
+
+
 def _news_theme_ids(
-    db: Session, item: NewsItem, event: Event | None = None
+    db: Session, item: NewsItem, relations: NewsRelations | None = None
 ) -> list[str]:
     """Recompute safe themes from current membership, never legacy JSON alone."""
 
     if getattr(item, "time_consistency", None) == "conflict":
         return []
-    event = event or (db.get(Event, item.event_id) if item.event_id else None)
+    relations = relations or news_relations(db, [item])
+    event = relations.events.get(item.event_id)
     if event is not None:
-        return _theme_ids_for_event(db, event)
+        return _verified_theme_ids_from_rows(
+            event,
+            relations.instruments.get(event.instrument_id),
+            relations.memberships.get(event.instrument_id, []),
+        )
     return [
         theme_id
         for theme_id in (item.theme_ids_json or [])
-        if is_verified_theme(db.get(ThemeGroup, theme_id))
+        if is_verified_theme(relations.themes.get(theme_id))
     ]
 
 
@@ -1399,26 +1459,32 @@ class _UtcNewsItem:
 
 
 def news_dict(
-    db: Session, item: NewsItem, ai: dict[int, dict[str, Any]] | None = None
+    db: Session,
+    item: NewsItem,
+    ai: dict[int, dict[str, Any]] | None = None,
+    relations: NewsRelations | None = None,
 ) -> dict[str, Any]:
-    # Pass ``ai`` from news_ai_map for a page of items; alone it costs two queries.
+    # For a page of items pass ``ai`` from news_ai_map and ``relations`` from
+    # news_relations; without them each item runs their queries again.
     if ai is None:
         ai = news_ai_map(db, [item])
-    event = db.get(Event, item.event_id) if item.event_id else None
+    if relations is None:
+        relations = news_relations(db, [item])
+    event = relations.events.get(item.event_id)
     display_time, time_basis, time_precision = _news_time_view(db, item)
     time_consistency = getattr(item, "time_consistency", None) or "unverified"
     product_time = build_news_product_time(_UtcNewsItem(item), event=event)
     themes = []
-    verified_theme_ids = _news_theme_ids(db, item, event)
+    verified_theme_ids = _news_theme_ids(db, item, relations)
     for theme_id in verified_theme_ids:
-        group = db.get(ThemeGroup, theme_id)
+        group = relations.themes.get(theme_id)
         if is_verified_theme(group):
             themes.append(
                 {"theme_id": group.id, "display_name": _group_display_name(group)}
             )
     related_instruments: list[dict[str, str]] = []
     if event and event.instrument_id and time_consistency != "conflict":
-        instrument = db.get(Instrument, event.instrument_id)
+        instrument = relations.instruments.get(event.instrument_id)
         if instrument and instrument.symbol in (item.symbols_json or []):
             related_instruments.append(
                 {
@@ -1431,15 +1497,7 @@ def news_dict(
         # Media items store rule relations as ``exchange:symbol``.
         for value in item.symbols_json or []:
             exchange, _, symbol = str(value).partition(":")
-            instrument = (
-                db.scalar(
-                    select(Instrument).where(
-                        Instrument.exchange == exchange, Instrument.symbol == symbol
-                    )
-                )
-                if symbol
-                else None
-            )
+            instrument = relations.listed.get((exchange, symbol))
             if instrument:
                 related_instruments.append(
                     {
@@ -1449,9 +1507,7 @@ def news_dict(
                     }
                 )
     raw_payload = (
-        db.get(RawPayload, item.raw_payload_id)
-        if event is None and item.raw_payload_id
-        else None
+        relations.raw_payloads.get(item.raw_payload_id) if event is None else None
     )
     return {
         "id": str(item.id),
@@ -2132,7 +2188,8 @@ def news(
     if theme_id:
         query = query.where(theme_news_condition(db, theme_id))
     needle = q.strip().casefold() if q and q.strip() else None
-    symbol_needle = symbol.strip().casefold() if symbol and symbol.strip() else None
+    if symbol and symbol.strip():
+        query = query.where(symbol_news_condition(symbol))
     # The whole list is walked for the filters, the deduplication and the total, so it
     # is read as the columns those need; only the page is loaded as items (#1824).
     # _news_time_view falls back to the event's date; here without a query per row, and
@@ -2157,7 +2214,7 @@ def news(
         NewsItem.event_id,
         NewsItem.collected_at,
     ]
-    if needle or symbol_needle or verified_only or watchlist_only:
+    if needle or verified_only or watchlist_only:
         columns.append(NewsItem.symbols_json)
     if needle:
         columns += [NewsItem.title, NewsItem.summary, NewsItem.source_name]
@@ -2189,11 +2246,6 @@ def news(
             ).casefold()
             if needle not in haystack:
                 continue
-        if symbol_needle and not any(
-            symbol_needle in str(value).casefold()
-            for value in (item.symbols_json or [])
-        ):
-            continue
         # NEWS_SPEC §6: the verified relations are symbols_json, the same list the
         # card's tags come from (instruments, or the bare codes as a fallback).
         if (verified_only or watchlist_only) and not item.symbols_json:
@@ -2224,8 +2276,9 @@ def news(
     page = [items_by_id[item_id] for item_id in page_ids if item_id in items_by_id]
     run, _as_of = latest_official_as_of(db)
     ai_by_id = news_ai_map(db, page)
+    relations = news_relations(db, page)
     return {
-        "items": [news_dict(db, item, ai_by_id) for item in page],
+        "items": [news_dict(db, item, ai_by_id, relations) for item in page],
         "meta": {
             "limit": limit,
             "next_cursor": _encode_news_cursor(db, page[-1])
@@ -2923,7 +2976,10 @@ def stock_detail(
             .limit(20)
         ).all()
         news_ai = news_ai_map(db, news_rows)
-        payload["news"] = [news_dict(db, item, news_ai) for item in news_rows]
+        relations = news_relations(db, news_rows)
+        payload["news"] = [
+            news_dict(db, item, news_ai, relations) for item in news_rows
+        ]
     # The stock's row in the latest daily candidate list on or before the cutoff.
     payload["candidate"] = candidate_for_instrument(db, instrument_row.id, cutoff)
     # One row per registered strategy on the latest signal date (#274).
