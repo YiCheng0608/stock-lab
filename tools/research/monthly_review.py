@@ -5,7 +5,8 @@ coordinator runs this on a copy and gets, for the month before,
 
 - each object's numbers as its own entry writes them: H1 forward
   (``portfolio_research.py --hypothesis H1 --window forward``), every key of
-  ``forward_watch.WATCHES`` (read from it, so a row added there runs here),
+  ``forward_watch.WATCHES`` not ended (``forward_watch.active``, so a row
+  added there runs here and an ended one is neither run nor listed),
   the candidates' scorecard, the feature evidence, the candidate pool's
   sources (``candidate_pool_score.py``), the month's wrong pre-market AI
   calls (``premarket_errors.py``, the cases ``prompt_proposal.py`` reads) and
@@ -56,7 +57,7 @@ import feature_evidence as fe  # noqa: E402
 import forward_watch as fw  # noqa: E402
 import portfolio_research as pr  # noqa: E402
 
-VERSION = 4
+VERSION = 5
 DESIGN = "1062"
 # What each VERSION changed in the lists (研究規則第 3 條)
 VERSION_NOTES = {
@@ -67,6 +68,9 @@ VERSION_NOTES = {
     "規則名單，「輸給基準」改成只記錄、不提案；新增「AI 名單對答案月報」一段，不進清單",
     4: "#1833：新增「熱門族群命中率與漏選」一段（`group_hit_rate.py`），不進清單；"
     "變差、變強的規則不變",
+    5: "#1955：已結束的前瞻對象（`forward_watch.WATCHES` 有結束日的列）不跑、不列，兩張清單"
+    "也不列；目前只有三區預覽的短線區（#1 決定 8133724328）。三區預覽的決策條件表改成"
+    "趨勢、波段兩區都滿 60 日就列；變差、變強的規則不變",
 }
 # review.json's layout; a --previous of another layout is refused, not read
 REVIEW_FORMAT = 1
@@ -132,7 +136,7 @@ def month_cutoff(db: Path, month: str) -> date | None:
 
 
 def steps(db: Path, out: Path, cutoff: date, min_free_gb: float) -> list[dict]:
-    """Every entry in the order run: H1, the ``WATCHES`` keys, the scorecard,
+    """Every entry in the order run: H1, the active ``WATCHES`` keys, the scorecard,
     the feature evidence, the pool's sources, the AI's misses, then the
     pre-market report and the AI list report (no tool: in process), and the
     hot groups' hit rate.  ``tables`` is the file an entry that succeeded has
@@ -149,7 +153,7 @@ def steps(db: Path, out: Path, cutoff: date, min_free_gb: float) -> list[dict]:
             + ["--out", str(out / H1), "--cutoff", end, *memory],
         }
     ]
-    for key in fw.WATCHES:
+    for key in fw.active():
         listed.append(
             {
                 "name": key,
@@ -347,7 +351,7 @@ def _excess(part: dict[str, Any]) -> dict[str, Any]:
 
 
 def forward_facts(out: Path, status: dict[str, dict]) -> dict[str, dict]:
-    """H1 and every ``WATCHES`` key: the verdict and the two excesses."""
+    """H1 and every active ``WATCHES`` key: the verdict and the two excesses."""
 
     facts: dict[str, dict] = {}
     if status[H1]["status"] == OK:
@@ -365,7 +369,7 @@ def forward_facts(out: Path, status: dict[str, dict]) -> dict[str, dict]:
                 POPULATION: _excess(t["excess"]["judged"][POPULATION]),
             },
         }
-    for key in fw.WATCHES:
+    for key in fw.active():
         if status[key]["status"] != OK:
             continue
         t = _read(out / key / "tables.json")
@@ -538,11 +542,11 @@ def feature_tokens(value: Any) -> set[str]:
 
 
 def product_features() -> dict[str, list[str]]:
-    """Feature key → the 已進產品 ``WATCHES`` keys whose definition names it."""
+    """Feature key → the active 已進產品 ``WATCHES`` keys whose definition names it."""
 
     used: dict[str, list[str]] = {}
-    for key, entry in fw.WATCHES.items():
-        if entry["kind"] != fw.PRODUCT:
+    for key in fw.active():
+        if fw.WATCHES[key]["kind"] != fw.PRODUCT:
             continue
         for feature in sorted(feature_tokens(fw.definition(key))):
             used.setdefault(feature, []).append(key)
@@ -555,8 +559,8 @@ def product_unmatched() -> dict[str, list[str]]:
 
     names = {key for key, *_ in fe.FEATURES}
     out: dict[str, list[str]] = {}
-    for key, entry in fw.WATCHES.items():
-        if entry["kind"] != fw.PRODUCT:
+    for key in fw.active():
+        if fw.WATCHES[key]["kind"] != fw.PRODUCT:
             continue
         spec = fw.definition(key)
         keys = [*spec.get("keys", ()), *(part[0] for part in spec.get("filters", ()))]
@@ -570,7 +574,8 @@ def registered_features(
     ledger: Path = HERE / "explore_ledger.json",
 ) -> dict[str, list[str]]:
     """Feature key → the registered hypotheses whose definition names it: every
-    ledger row's tool's ``HYPOTHESES[代號]``, H1 and the ``WATCHES`` objects."""
+    ledger row's tool's ``HYPOTHESES[代號]``, H1 and the ``WATCHES`` objects
+    (the ended ones too: they have used it)."""
 
     definitions: dict[str, Any] = {}
     for row in _read(ledger)["entries"]:
@@ -736,7 +741,7 @@ def _failed_items(review: dict[str, Any]) -> list[dict]:
     return [
         _item("failed", name, f"{name} 失敗，未判", "看該段的失敗原因")
         for name in review["failed"]
-        if name in fw.WATCHES or name == H1
+        if name in fw.active() or name == H1
     ]
 
 
@@ -874,17 +879,21 @@ ZONE_TITLE = "三區預覽（研究預覽，未經驗證）"
 
 
 def zone_lines(status: dict[str, Any], out: Path) -> list[str]:
-    """三區預覽's section (#1712): the #699 comment of the three zones, a line
-    each and one of the overlaps, read from the zones' ``tables.json``; the
-    merged decision table once every zone has its ``min_days`` sessions."""
+    """三區預覽's section (#1712): the #699 comment of the zones still followed
+    (not the short zone, ended by #1955), a line each and one of the overlaps
+    (the short zone's names with the trend zone's too: the trend zone's 第 3
+    點), read from the zones' ``tables.json``; the merged decision table once
+    every one of them has its ``min_days`` sessions."""
 
-    keys = [k for k, e in fw.WATCHES.items() if e["source"] == fw.TZ_SOURCE]
+    keys = [k for k in fw.active() if fw.WATCHES[k]["source"] == fw.TZ_SOURCE]
     if not keys:
         return []
+    count = "一兩三"[len(keys) - 1] + "區"
+    zones = "、".join(fw.tzp.ZONES[fw.TZ_ZONES[k]]["name"] for k in keys) + count
     lines = [
         f"## {ZONE_TITLE}",
         "",
-        f"- {ZONE_TITLE}：`three_zone_preview` 第 1 版去重後的三區，基準是各區的同池全部；"
+        f"- {ZONE_TITLE}：`three_zone_preview` 第 1 版去重後的{zones}，基準是各區的同池全部；"
         f"{fw.KIND_NOTES[fw.PREVIEW]}",
     ]
     tables: dict[str, dict[str, Any]] = {}
@@ -899,7 +908,7 @@ def zone_lines(status: dict[str, Any], out: Path) -> list[str]:
         verdict = (
             f"樣本不足（累積 {t['days']}／{t['min_days']} 日）"
             if t["days"] < t["min_days"]
-            else f"滿 {t['min_days']} 日（三區都滿 {t['min_days']} 日才列決策條件表）"
+            else f"滿 {t['min_days']} 日（{count}都滿 {t['min_days']} 日才列決策條件表）"
         )
         lines.append(
             f"- {z['name']}（`{key}`，K＝{z['hold']}）：向前 {t['days']}／{t['min_days']} 日；"
@@ -995,7 +1004,7 @@ def markdown(review: dict[str, Any], out: Path) -> str:
         ]
     else:
         lines += _failed_lines(status[H1])
-    for key in fw.WATCHES:
+    for key in fw.active():
         lines += [f"## {key}", ""]
         if status[key]["status"] != OK:
             lines += _failed_lines(status[key])

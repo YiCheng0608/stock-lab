@@ -76,6 +76,12 @@ table: CC3 needs none), rebuilds each signal date's pool, takes the tool's
 own ``trend_ids`` and ``ordered``, and runs its top 5 and the same pool, all
 of it, in ``simulate`` at K 10.
 
+An object the user ended keeps its row, with the last session it may be valued
+at (``ended``) and the decision (``ended_by``): a later cutoff is refused, an
+earlier one gives the same files as before it ended, and the monthly review
+neither runs nor lists it (``active``).  The short zone of
+three_zone_preview, ``TZS``, ended at 2026-12-24 (#1955).
+
 A next object registers its entry in ``WATCHES`` (its source tool, code,
 definition hash, since and kind), adds an engine to ``ENGINES`` if its tool's
 rule is not one of them, and gets a golden test; the command and the report
@@ -344,6 +350,17 @@ WATCHES: dict[str, dict[str, Any]] = {
         for key in ("TZS", "TZT", "TZW")
     },
 }
+# The user ended the short zone on 2026-12-28 (#1955): its last session is the
+# last one before the decision.  Its names are still rebuilt for the trend
+# zone's overlap (#1695 決策條件 第 3 點).
+WATCHES["TZS"] |= {
+    "ended": date(2026, 12, 24),
+    "ended_by": (
+        "https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-8133724328"
+    ),
+}
+# Not in an output's ``entry``: a run up to ``ended`` is what it was before
+END_FIELDS = ("ended", "ended_by")
 COMBO_SOURCE = "forward_watch"
 TZ_SOURCE = "three_zone_preview"
 # A three-zone row's zone (three_zone_preview's ``ORDER``)
@@ -393,6 +410,33 @@ def display(name: str) -> str:
     ``-`` (``H2-product`` is H2, #875 決定 7044311598 第 3 點)."""
 
     return name.split("-", 1)[0]
+
+
+def active() -> list[str]:
+    """The ``WATCHES`` keys still followed: the monthly review's."""
+
+    return [name for name, entry in WATCHES.items() if "ended" not in entry]
+
+
+def ended_problems(db: Path, name: str, cutoff: date | None) -> list[str]:
+    """Refuse a run past an ended object's last session (no cutoff: the
+    copy's latest session)."""
+
+    entry = WATCHES[name]
+    if "ended" not in entry:
+        return []
+    end = _end(db, entry["since"], cutoff)
+    if end <= entry["ended"]:
+        return []
+    what = "--cutoff" if cutoff else "沒有給 --cutoff，副本的最新交易日"
+    return [
+        f"{name} 已結束，向前紀錄停在 {entry['ended']}（{what} {end} 比它晚）；"
+        f"決定 {entry['ended_by']}；要重現歷史用 --cutoff {entry['ended']} 或更早"
+    ]
+
+
+def output_entry(entry: dict[str, Any]) -> dict[str, Any]:
+    return {key: value for key, value in entry.items() if key not in END_FIELDS}
 
 
 def definition(name: str) -> dict[str, Any]:
@@ -1734,7 +1778,7 @@ def run_combo(
         "watch": name,
         "kind": entry["kind"],
         "note": KIND_NOTES[entry["kind"]],
-        "entry": entry,
+        "entry": output_entry(entry),
         "definition": combo_definition(entry["code"]),
         "command": command,
         "tool_commit": er.tool_commit(),
@@ -2035,7 +2079,7 @@ def run_watch(
         "watch": name,
         "kind": entry["kind"],
         "note": KIND_NOTES[entry["kind"]],
-        "entry": entry,
+        "entry": output_entry(entry),
         "definition": spec,
         "command": command,
         "tool_commit": er.tool_commit(),
@@ -2487,6 +2531,8 @@ def main(argv: list[str] | None = None) -> int:
     db = Path(args.db)
     problems = lib._load("exit_research").refusals(db, args.min_free_gb)
     problems += source_problems(args.watch)
+    if not problems:  # reads the copy
+        problems = ended_problems(db, args.watch, args.cutoff)
     if problems:
         print(json.dumps({"refused": problems}, ensure_ascii=False))
         return 2
