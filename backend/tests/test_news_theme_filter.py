@@ -568,3 +568,52 @@ def test_the_statement_count_does_not_grow_with_the_page(db, engine, client):
         )
         assert [row["theme_id"] for row in item["themes"]] == item["theme_ids"]
         assert item["provenance"]["endpoint"] == (None if official else f"/{n}")
+
+
+@pytest.mark.parametrize(
+    "params",
+    [
+        {},
+        {"symbol": "2330"},
+        {"watchlist_only": True},
+        {"verified_only": True},
+        {
+            "symbol": "2330",
+            "category": "taiwan",
+            "source_kind": "official_disclosure",
+            "impact_direction": "unknown",
+        },
+    ],
+    ids=["all", "symbol", "watchlist", "verified", "with other filters"],
+)
+def test_the_list_reads_its_index_and_not_the_rows(db, engine, client, params):
+    """Reading every row took about 230 MB from disk for the first open of the day (#1956).
+
+    A column the list starts to read and ``ix_news_list`` lacks fails here.
+    """
+
+    tsmc = stock(db, "2330")
+    for n in range(30):
+        news(db, f"{n}", of=tsmc if n % 2 else None, symbols_json=["2330"])
+    db.commit()
+    sent = []
+
+    def before(_conn, _cursor, statement, parameters, _context, _many):
+        if "news_items.dedupe_cluster_id" in statement and "ORDER BY" in statement:
+            sent.append((statement, parameters))
+
+    event.listen(engine, "before_cursor_execute", before)
+    try:
+        assert client.get("/api/news", params=params).status_code == 200
+    finally:
+        event.remove(engine, "before_cursor_execute", before)
+    [(statement, parameters)] = sent
+    with engine.connect() as connection:
+        plan = [
+            row[-1]
+            for row in connection.exec_driver_sql(
+                f"EXPLAIN QUERY PLAN {statement}", parameters
+            )
+        ]
+    news_lines = [line for line in plan if "news_items" in line]
+    assert news_lines == ["SCAN news_items USING COVERING INDEX ix_news_list"], plan

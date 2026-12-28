@@ -781,6 +781,17 @@ def create_redundant_indexes(connection) -> None:
             )
 
 
+NEWS_LIST_INDEX = (
+    "CREATE INDEX IF NOT EXISTS ix_news_list ON news_items ("
+    "symbols_json, status, time_consistency, category, "
+    "source_kind, impact_direction, canonical_key, "
+    "dedupe_cluster_id, content_hash, display_time, "
+    "time_basis, time_precision, published_at, event_at, "
+    "event_date, event_id, collected_at)"
+)
+NEWS_LIST_COLUMNS = frozenset(NEWS_LIST_INDEX.partition("(")[2].rstrip(")").split(", "))
+
+
 def _fallback_upgrade_on_connection(connection) -> None:
     from . import models  # noqa: F401
     from .db import Base
@@ -1635,6 +1646,15 @@ def _fallback_upgrade_on_connection(connection) -> None:
         text(
             "INSERT OR REPLACE INTO schema_migrations(version, applied_at) "
             "VALUES ('0089_news_feed_themes_index', CURRENT_TIMESTAMP)"
+        )
+    )
+    # 0090 adds the index with every column the news list reads (#1956), as 0089 does.
+    if NEWS_LIST_COLUMNS <= news_columns:
+        connection.execute(text(NEWS_LIST_INDEX))
+    connection.execute(
+        text(
+            "INSERT OR REPLACE INTO schema_migrations(version, applied_at) "
+            "VALUES ('0090_news_list_index', CURRENT_TIMESTAMP)"
         )
     )
 

@@ -21,7 +21,18 @@ from pydantic import (
     field_validator,
     model_validator,
 )
-from sqlalchemy import JSON, String, and_, case, cast, desc, func, or_, select
+from sqlalchemy import (
+    JSON,
+    String,
+    and_,
+    case,
+    cast,
+    desc,
+    func,
+    literal_column,
+    or_,
+    select,
+)
 from sqlalchemy.orm import Session, defer
 
 from .action_tier_store import read_action_tier_rows
@@ -2165,12 +2176,23 @@ def news(
     # this read model is idempotent and keeps the API useful after migration.
     if ensure_news_projection(db):
         db.commit()
+
+    def listed(column: Any) -> Any:
+        """The column, hidden from SQLite's choice of an index unless a theme is asked for.
+
+        A theme starts from its own items.  Any other list goes through the news: with
+        the index of one column SQLite then reads each row, while ``ix_news_list`` holds
+        all the list needs (#1956).
+        """
+
+        return column if theme_id else literal_column(f"+news_items.{column.name}")
+
     if time_consistency == "conflict":
         # Quarantined chronology is intentionally opt-in.  It remains
         # addressable for audit, but never enters the default product feed.
         query = select(NewsItem).where(NewsItem.time_consistency == "conflict")
     else:
-        query = select(NewsItem).where(NewsItem.status == "active")
+        query = select(NewsItem).where(listed(NewsItem.status) == "active")
         query = query.where(
             or_(
                 NewsItem.time_consistency.is_(None),
@@ -2180,9 +2202,9 @@ def news(
         if time_consistency:
             query = query.where(NewsItem.time_consistency == time_consistency)
     if category:
-        query = query.where(NewsItem.category == category)
+        query = query.where(listed(NewsItem.category) == category)
     if source_kind:
-        query = query.where(NewsItem.source_kind == source_kind)
+        query = query.where(listed(NewsItem.source_kind) == source_kind)
     if impact_direction:
         query = query.where(NewsItem.impact_direction == impact_direction)
     if theme_id:
@@ -2219,9 +2241,9 @@ def news(
     if needle:
         columns += [NewsItem.title, NewsItem.summary, NewsItem.source_name]
     rows = db.execute(
-        query.order_by(*_news_order_by()).with_only_columns(
-            *columns, maintain_column_froms=True
-        )
+        query.order_by(
+            desc(listed(NewsItem.display_time)).nullslast(), *_news_order_by()[1:]
+        ).with_only_columns(*columns, maintain_column_froms=True)
     ).all()
     # The watchlist is read once for the whole list, never per item (#523).
     watch_keys = _watchlist_symbol_keys(db) if watchlist_only else set()
