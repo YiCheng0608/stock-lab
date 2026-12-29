@@ -12,7 +12,10 @@ build    writes topic_index.json from the registration tables, the 狀態紀錄 
          --check writes nothing: exit 1 when the committed index is not what the sources
          give. checks.py repository runs the same comparison.
 check    a new topic against the index: 0 new or allowed, 1 a repeat, 3 looks like one and
-         a person must read it, 64 too little to judge. Never passes in silence.
+         a person must read it, 64 too little to judge. Never passes in silence. Online it
+         also reads every comment of #1314 (#1970): the coordinator's that has a keyword or a
+         paper of the topic makes it 3. An --input file has their pages in "comments"; without
+         that, and with --offline, it says that no comment was read.
 next     what research-loop does next; prints only, opens and registers nothing.
          0 a row or the places to look, 10 a product Issue goes first, 11 two research Issues
          are open, 12 two rounds in a row without evidence.
@@ -55,6 +58,7 @@ YIELD, FULL, STOP = 10, 11, 12
 # Written down before the history was replayed (#1876 回報 8041142992); not tuned after it.
 RARE = 10  # a concept in at most this many entries is enough for 疑似 on its own
 SHARED = 2  # otherwise this many shared concepts
+COMMENTS = 5  # comments of #1314 listed for a topic at most; the rest are counted
 RESEARCH_LIMIT = 2  # open research-loop Issues at most (SKILL.md 1.)
 
 HYPOTHESIS, CANDIDATE, DATA, ROW = "假設", "不登記的候選", "資料", "清單的列"
@@ -859,6 +863,80 @@ def mentions(keywords: list[str], root: Path = ROOT) -> list[str]:
     return found
 
 
+def remarks(topic: dict, comments: list[dict]) -> list[dict]:
+    """The coordinator's comments of #1314 with a keyword or a paper of the topic, those
+    with the most of them first, then the newest. Literal: the same words may be about
+    another mechanism, so a comment is only ever 疑似."""
+    # A line can have other names before the author, so papers() of the line is not enough.
+    cited = {
+        paper: re.compile(
+            r"\b{}\b[^()\d。；]{{0,80}}?[ (（]{}\b".format(*paper.split())
+        )
+        for paper in papers(" ; ".join(topic.get("literature") or []))
+    }
+    words = list(dict.fromkeys(topic["keywords"]))
+    found = []
+    for comment in comments:
+        best, every = ([], ""), set()
+        for line in map(plain, comment["body"].splitlines()):
+            has = [w for w in words if _has(line.lower(), w)]
+            has += [paper for paper, form in cited.items() if form.search(line)]
+            every.update(has)
+            if len(has) > len(best[0]):
+                best = (has, line)
+        if every:
+            found.append(
+                {
+                    "id": comment["id"],
+                    "date": comment["date"],
+                    "same": [w for w in [*words, *cited] if w in every],
+                    "line": _around(best[1], best[0][0]),
+                }
+            )
+    found.sort(key=lambda m: int(m["id"]), reverse=True)
+    return sorted(found, key=lambda m: -len(m["same"]))
+
+
+def _around(line: str, word: str, width: int = 160) -> str:
+    """The part of a long line the word (of a paper, its author) is in."""
+    line = " ".join(line.split())
+    at = line.lower().find(word.lower())
+    if at < 0:
+        at = max(line.find(word.split()[0]), 0)
+    start = max(at - width // 3, 0) if len(line) > width else 0
+    return ("…" if start else "") + cut(line[start:], width)
+
+
+def _remarked(found: list[dict], different: dict[str, str]) -> tuple[int, list[str]]:
+    """How many comments still need a person, and the lines about all of them."""
+    left = [m for m in found if m["id"] not in different]
+    lines = [
+        f"留言 {m['id']} 已說明不同：{different[m['id']]}"
+        for m in found
+        if m["id"] in different
+    ]
+    for m in left[:COMMENTS]:
+        lines += [
+            f"疑似：#{LIST_ISSUE} 留言 {m['id']}（{m['date']}）提過 {'、'.join(m['same'])}",
+            f"  {m['line']}",
+        ]
+    if left:
+        lines.append(
+            f'  看過不同就在 not_same 寫留言 id，例如 {{"id": "{left[0]["id"]}", …}}'
+        )
+    if len(left) > COMMENTS:
+        count: dict[str, int] = {}
+        for m in left:
+            for word in m["same"]:
+                count[word] = count.get(word, 0) + 1
+        each = "、".join(f"{w} {n} 則" for w, n in count.items())
+        lines.append(
+            f"  另有 {len(left) - COMMENTS} 則沒列，也算疑似（{each}）："
+            "說明完上面的再跑會列出來"
+        )
+    return len(left), lines
+
+
 def _text(value) -> bool:
     return isinstance(value, str) and bool(value.strip())
 
@@ -943,8 +1021,11 @@ def unjudged(topic) -> list[str]:
     return wrong
 
 
-def judge(topic, entries: list[dict], lexicon: dict, found_in) -> tuple[int, list[str]]:
-    """The exit code and the lines; found_in(keywords) gives the documents' mentions."""
+def judge(
+    topic, entries: list[dict], lexicon: dict, found_in, comments: list[dict] = ()
+) -> tuple[int, list[str]]:
+    """The exit code and the lines; found_in(keywords) gives the documents' mentions,
+    comments are the coordinator's on #1314 (coordinators)."""
     missing = unjudged(topic)
     if missing:
         return UNJUDGED, ["判不了：" + "；".join(missing)]
@@ -1006,14 +1087,20 @@ def judge(topic, entries: list[dict], lexicon: dict, found_in) -> tuple[int, lis
         lines += [f"  {h}" for h in hits]
     elif hits:
         lines.append(f"文件提過 keywords，已說明不同：{different['文件']}")
+    remarked = remarks(topic, comments)
+    unread_yet, more = _remarked(remarked, different)
+    left[SUSPECT] += unread_yet
+    lines += more
     if left[REPEAT]:
         code = REPEAT
         end = f"結果：重複 {left[REPEAT]} 筆、疑似 {left[SUSPECT]} 筆，不開單"
         end += "。名稱、代號與參數不列入比較，改名或調參仍是同一題"
     elif left[SUSPECT]:
         code = SUSPECT
-        end = f"結果：疑似 {left[SUSPECT]} 筆，請人看原單；不同的逐筆寫進 not_same"
-    elif found or hits:
+        end = (
+            f"結果：疑似 {left[SUSPECT]} 筆，請人看原單或留言；不同的逐筆寫進 not_same"
+        )
+    elif found or hits or remarked:
         end = "結果：放行，憑上面寫的重開條件或不同之處，請統籌核對"
     else:
         end = "結果：新題，索引沒有相同的機制"
@@ -1091,6 +1178,74 @@ def answer(path: str | None) -> dict:
         except (OSError, ValueError) as error:
             raise SourceError(f"讀不了 {path}：{error}") from error
     return graphql(query(), project=_slots().WORKFLOW["project_number"])
+
+
+def comment_pages() -> list[dict]:
+    """The answers with every comment of #1314, 100 a page; for check only."""
+    text = (
+        "query($owner:String!,$name:String!,$after:String){"
+        "repository(owner:$owner,name:$name){"
+        f"list:issue(number:{LIST_ISSUE}){{comments(first:100,after:$after){{"
+        "totalCount pageInfo{hasNextPage endCursor} "
+        "nodes{databaseId createdAt body}}}}}"
+    )
+    pages: list[dict] = []
+    after = None
+    while True:
+        page = graphql(text, **({"after": after} if after else {}))
+        pages.append(page)
+        info = _connection(page)["pageInfo"]
+        if not info["hasNextPage"]:
+            return pages
+        if not info["endCursor"] or info["endCursor"] == after:
+            raise SourceError(f"#{LIST_ISSUE} 的留言讀不到下一頁")
+        after = info["endCursor"]
+
+
+def _connection(page: dict) -> dict:
+    """The comments of one answer; SourceError when GitHub gave only a part of it."""
+    try:
+        found = page["data"]["repository"]["list"]["comments"]
+        whole = (
+            not page.get("errors")
+            and isinstance(found["totalCount"], int)
+            and {"hasNextPage", "endCursor"} <= set(found["pageInfo"])
+            and all(
+                n["databaseId"] and n["createdAt"] and isinstance(n["body"], str)
+                for n in found["nodes"]
+            )
+        )
+    except (AttributeError, KeyError, TypeError):
+        whole = False
+    if not whole:
+        raise SourceError(f"#{LIST_ISSUE} 的留言 GitHub 只回了一部分，不判")
+    return found
+
+
+def coordinators(pages: list[dict]) -> tuple[list[dict], int]:
+    """The coordinator's comments and the number of all; SourceError unless the pages have
+    every comment, so one that was not read never looks like one that is not there."""
+    read = [_connection(page) for page in pages or []]
+    if not read or read[-1]["pageInfo"]["hasNextPage"]:
+        raise SourceError(f"#{LIST_ISSUE} 的留言沒有讀到最後一頁，不判")
+    nodes = {n["databaseId"]: n for part in read for n in part["nodes"]}
+    total = read[-1]["totalCount"]
+    if len(nodes) != total:
+        raise SourceError(
+            f"#{LIST_ISSUE} 的留言讀到 {len(nodes)} 則，GitHub 說有 {total} 則，不判；"
+            "剛好有人留言或刪留言時，再跑一次"
+        )
+    marked = _slots().coordinator_comment
+    found = [
+        {
+            "id": str(n["databaseId"]),
+            "date": _taipei(n["createdAt"]).date().isoformat(),
+            "body": n["body"],
+        }
+        for n in nodes.values()
+        if marked(n["body"])
+    ]
+    return found, total
 
 
 def refresh() -> dict:
@@ -1339,9 +1494,24 @@ def _run(args) -> int:
         if wrong := unjudged(topic):  # before GitHub is asked
             print("判不了：" + "；".join(wrong))
             return UNJUDGED
-        if not args.offline:
-            entries, stale = with_live_rows(entries, _live(answer(args.input)))
-        code, lines = judge(topic, entries, load(LEXICON), mentions)
+        comments = []
+        note = f"（沒查 #{LIST_ISSUE} 的留言，不代表留言裡沒有裁過："
+        if args.offline:
+            note += "--offline 只用 commit 的索引）"
+        else:
+            doc = answer(args.input)
+            entries, stale = with_live_rows(entries, _live(doc))
+            if args.input and "comments" not in doc:
+                note += "--input 的檔沒有 comments）"
+            else:
+                pages = doc["comments"] if args.input else comment_pages()
+                comments, total = coordinators(pages)
+                note = (
+                    f"（#{LIST_ISSUE} 的留言 {total} 則都讀了，"
+                    f"比對其中統籌寫的 {len(comments)} 則）"
+                )
+        code, lines = judge(topic, entries, load(LEXICON), mentions, comments)
+        lines.append(note)
     print("\n".join(lines))
     if stale:
         rows = "、".join(map(str, stale[:8]))

@@ -2,7 +2,7 @@
 
 fixtures/topic_index/cases.json has the replays of #1830, #1852, #1862 and #1875 with the exit
 each must give on index.json, the entries of 2026-12-25 they are compared with; next_*.json are
-saved GitHub answers for ``next``. The index itself is built from a small round 99 (``SMALL``),
+saved GitHub answers for ``next``; comments.json has comments of #1314 (#1970). The index itself is built from a small round 99 (``SMALL``),
 so registering the next real round turns nothing here red: that the committed index is current
 is asked by checks.py repository. The two 符合重開 cases are made-up evidence: they test the program, no such evidence exists.
 """
@@ -474,6 +474,193 @@ def test_a_paper_that_cannot_be_read_is_not_judged(entries):
 def test_the_closest_original_is_printed_first(entries):
     _, lines = judge(CASES["1875 診斷"]["topic"], entries)
     assert lines[0].startswith(("疑似：X1", "疑似：X2"))
+
+
+# --- check: the comments of #1314 (#1970) -------------------------------------------------
+
+# Three comments word for word, and the topics of 2026-12-29 that one of them had refused.
+SAID = json.loads((FIXTURES / "comments.json").read_text(encoding="utf-8"))
+MARK = "<!-- stock-lab:coordinator -->"
+
+
+def page_of(nodes, total, after=None):
+    """One answer of GitHub; after is the cursor of the next page."""
+    info = {"hasNextPage": after is not None, "endCursor": after}
+    found = {"totalCount": total, "pageInfo": info, "nodes": nodes}
+    return {"data": {"repository": {"list": {"comments": found}}}}
+
+
+def comment(id_, text, mark=MARK):
+    stamp = "2026-12-28T17:00:00Z"  # the 29th in Taipei
+    return {"databaseId": id_, "createdAt": stamp, "body": f"{text}\n\n{mark}"}
+
+
+def told(*nodes):
+    return ti.coordinators([page_of(list(nodes), len(nodes))])[0]
+
+
+def about(*keywords, **more):
+    return {**CASES["新題"]["topic"], "keywords": list(keywords), **more}
+
+
+def judge_told(topic, entries, comments):
+    code, lines = ti.judge(topic, entries, LEXICON, lambda words: [], comments)
+    return code, "\n".join(lines)
+
+
+@pytest.mark.parametrize("name", SAID["topics"])
+def test_a_topic_a_comment_refused_points_to_it(name, entries):
+    case = SAID["topics"][name]
+    comments, total = ti.coordinators([SAID["page"]])
+    assert total == len(comments) == 3
+    assert case["comment"] not in "\n".join(judge(case["topic"], entries)[1])
+    code, text = judge_told(case["topic"], entries, comments)
+    assert code == ti.SUSPECT and f"留言 {case['comment']}（2026-12-2" in text
+    assert "結果：新題" not in text
+    cleared = explained(case["topic"], entries)
+    assert judge_told(cleared, entries, comments)[0] == ti.SUSPECT
+    why = {"id": case["comment"], "why": "測試：看過留言，不同"}
+    cleared["not_same"].append(why)
+    code, text = judge_told(cleared, entries, comments)
+    assert code == ti.NEW and "已說明不同：測試：看過留言，不同" in text
+    cleared["not_same"][-1] = {**why, "why": " "}
+    assert judge_told(cleared, entries, comments)[0] == ti.SUSPECT
+
+
+def test_the_line_with_the_word_is_printed_around_it(entries):
+    long = f"{'前' * 300}漂流瓶{'後' * 300}"
+    _, text = judge_told(about("漂流瓶", "無關"), entries, told(comment(7, long)))
+    line = next(x for x in text.splitlines() if "漂流瓶" in x and "前" in x)
+    assert len(line) < 200 and "（2026-12-29）" in text
+
+
+def test_only_the_coordinators_comments_count(entries):
+    other = told(comment(7, "漂流瓶", mark="工程師"))
+    assert judge_told(about("漂流瓶", "無關"), entries, other)[0] == ti.NEW
+
+
+def test_a_paper_is_found_after_another_name_in_the_line(entries):
+    topic = about("甲乙", "丙丁", literature=["Green & Jame (2013)"])
+    said = told(comment(7, "Orca 讀到 Green & Jame 2013"), comment(8, "Green 2014"))
+    code, text = judge_told(topic, entries, said)
+    assert code == ti.SUSPECT and "留言 7" in text and "留言 8" not in text
+
+
+def test_a_comment_is_never_a_repeat_and_does_not_hide_one(entries):
+    topic = {**CASES["1830 改名"]["topic"], "keywords": ["漂流瓶", "無關"]}
+    code, text = judge_told(topic, entries, told(comment(7, "漂流瓶")))
+    assert code == ti.REPEAT and "疑似：#1314 留言 7" in text
+
+
+def test_five_comments_are_listed_and_the_rest_counted(entries):
+    """The rest still hold the topic back: nothing passes that nobody was shown."""
+    said = told(
+        *(comment(n, "漂流瓶") for n in range(1, 8)), comment(9, "漂流瓶、海報")
+    )
+    topic = about("漂流瓶", "海報")
+
+    def shown(text):
+        listed = [x for x in text.splitlines() if x.startswith("疑似：#1314 留言")]
+        return [x.split("留言 ")[1].split("（")[0] for x in listed]
+
+    code, text = judge_told({**topic, "keywords": ["海報", "漂流瓶"]}, entries, said)
+    assert code == ti.SUSPECT and shown(text) == ["9", "7", "6", "5", "4"]
+    assert "另有 3 則沒列" in text and "漂流瓶 8 則" in text and "疑似 8 筆" in text
+    topic["not_same"] = [{"id": i, "why": "不同"} for i in shown(text)]
+    code, text = judge_told(topic, entries, said)
+    assert code == ti.SUSPECT and shown(text) == ["3", "2", "1"]
+    assert "沒列" not in text
+
+
+@pytest.fixture
+def github(monkeypatch):
+    """GitHub as a list of the comment pages it gives; the calls it got."""
+    calls = []
+
+    def ask(pages, first="exhausted"):
+        doc = json.loads((FIXTURES / f"next_{first}.json").read_text(encoding="utf-8"))
+        left = list(pages)
+
+        def graphql(text, **fields):
+            calls.append((text, fields))
+            if "comments(" not in text:
+                return doc
+            page = left.pop(0)
+            if isinstance(page, Exception):
+                raise page
+            return page
+
+        monkeypatch.setattr(ti, "graphql", graphql)
+        return calls
+
+    return ask
+
+
+def topic_file(tmp_path, topic):
+    path = tmp_path / "topic.json"
+    path.write_text(json.dumps(topic), encoding="utf-8")
+    return str(path)
+
+
+def test_the_second_page_is_read(github, tmp_path, capsys):
+    first, last = comment(1, "別的事"), comment(2, "漂流瓶")
+    calls = github([page_of([first], 2, "abc"), page_of([last], 2)])
+    path = topic_file(tmp_path, about("漂流瓶", "絕不會出現的詞彙"))
+    assert ti.main(["check", path]) == ti.SUSPECT
+    out = capsys.readouterr().out
+    assert "疑似：#1314 留言 2（" in out and "的留言 2 則都讀了" in out
+    assert [fields.get("after") for _, fields in calls[1:]] == [None, "abc"]
+
+
+ONE = comment(1, "別的事")
+CUT_SHORT = {
+    "a page fails": [page_of([ONE], 2, "abc"), ti.SourceError("GitHub 沒讀到")],
+    "fewer than the total": [page_of([ONE], 2)],
+    "more than the total": [page_of([ONE, comment(2, "別的事")], 1)],
+    "the same page twice": [page_of([ONE], 2, "abc"), page_of([ONE], 2)],
+    "the cursor stands still": [page_of([ONE], 2, "abc"), page_of([ONE], 2, "abc")],
+    "no cursor": [page_of([ONE], 2, "")],
+    "errors next to data": [{**page_of([ONE], 1), "errors": [{}]}],
+    "a null comment": [page_of([ONE, None], 2)],
+    "no body": [page_of([{**ONE, "body": None}], 1)],
+    "no Issue": [{"data": {"repository": {"list": None}}}],
+}
+
+
+@pytest.mark.parametrize("name", CUT_SHORT)
+def test_comments_not_read_to_the_end_are_not_judged(name, github, tmp_path, capsys):
+    github(CUT_SHORT[name])
+    path = topic_file(tmp_path, about("絕不會出現的詞彙", "也不會出現的詞彙"))
+    assert ti.main(["check", path]) == ti.UNJUDGED
+    out, err = capsys.readouterr()
+    assert "新題" not in out and err and "Traceback" not in err
+
+
+def test_a_replay_says_whether_it_had_the_comments(tmp_path, capsys):
+    path = topic_file(tmp_path, about("絕不會出現的詞彙", "也不會出現的詞彙"))
+    doc = json.loads((FIXTURES / "next_exhausted.json").read_text(encoding="utf-8"))
+    saved = tmp_path / "saved.json"
+
+    def replay(**more):
+        saved.write_text(json.dumps({**doc, **more}), encoding="utf-8")
+        code = ti.main(["check", path, "--input", str(saved)])
+        return code, capsys.readouterr().out
+
+    code, out = replay()
+    assert code == ti.NEW and "沒查 #1314 的留言" in out
+    code, out = replay(comments=[SAID["page"]])
+    assert code == ti.NEW and "的留言 3 則都讀了" in out and "沒查" not in out
+    for short in ([], None, [page_of([ONE], 2, "abc")], [page_of([ONE], 1, "abc")]):
+        code, out = replay(comments=short)
+        assert code == ti.UNJUDGED and "新題" not in out
+    assert ti.main(["check", path, "--offline"]) == ti.NEW
+    assert "沒查 #1314 的留言" in capsys.readouterr().out
+
+
+def test_next_asks_github_once_and_no_comment(github):
+    calls = github([])
+    ti.main(["next"])
+    assert len(calls) == 1 and "comments(" not in calls[0][0]
 
 
 # --- next -------------------------------------------------------------------------------
