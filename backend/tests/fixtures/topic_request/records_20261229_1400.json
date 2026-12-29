@@ -1,0 +1,127 @@
+{
+ "$about": "2026-12-29 14:00 (Taipei), for #1969 AC-1: the lines of the real topic-request.jsonl, and #1314's comments after issue_1314_20261228_1935.json (first line and coordinator mark); the body had not changed since, no research-loop Issue was open",
+ "records": [
+  {
+   "type": "taken",
+   "request_id": "ecdf16ae-a061-4682-a152-56a5ec66bf48",
+   "state": {
+    "candidates": [],
+    "research": [],
+    "decision": "8156741172"
+   },
+   "note": "補記 12-29 手動請的第 1 次（#1314 決定 8156715280，工具合併前用 Orca 送）",
+   "at": "2026-12-28T18:04:01Z",
+   "session_id": "fd868004-1e6a-490a-ba03-8cb2afaaa0e1"
+  },
+  {
+   "type": "result",
+   "request_id": "ecdf16ae-a061-4682-a152-56a5ec66bf48",
+   "outcome": "none",
+   "text": "三類都停在第一關，沒有可開的項目（#1314 回報 8156809737）",
+   "end_state": {
+    "candidates": [],
+    "research": [],
+    "decision": "8156741172"
+   },
+   "at": "2026-12-28T18:04:03Z",
+   "session_id": "fd868004-1e6a-490a-ba03-8cb2afaaa0e1"
+  },
+  {
+   "type": "taken",
+   "request_id": "ebd43785-8092-451b-94e5-58fa9a39f6bc",
+   "state": {
+    "candidates": [],
+    "research": [],
+    "decision": "8156741172"
+   },
+   "note": "GPT-assistant 12-29 08 時自發批次：首家學名藥（已停）、專利對外授權、分航線貨量、iF 設計獎（msg_3dae9b8494fa、msg_0b4040e95d2e、msg_6dc7fca34616）",
+   "at": "2026-12-29T00:07:51Z",
+   "session_id": "fd868004-1e6a-490a-ba03-8cb2afaaa0e1"
+  },
+  {
+   "type": "result",
+   "request_id": "ebd43785-8092-451b-94e5-58fa9a39f6bc",
+   "outcome": "none",
+   "text": "08 時批次沒有合格題：授權停在第一關，學名藥、航線、設計獎不查（#1314 回報 8168754636）",
+   "end_state": {
+    "candidates": [],
+    "research": [],
+    "decision": "8168693198"
+   },
+   "at": "2026-12-29T00:10:37Z",
+   "session_id": "fd868004-1e6a-490a-ba03-8cb2afaaa0e1"
+  },
+  {
+   "type": "taken",
+   "request_id": "d541f100-7cac-4693-9930-dced2a4f1b2d",
+   "state": {
+    "candidates": [],
+    "research": [],
+    "decision": "8168693198"
+   },
+   "note": "GPT-assistant 12-29 13 時自發批次：美國反傾銷逐廠商稅率下降、CPSC 召回時未被召回的競爭者（msg_884befa4befd）",
+   "at": "2026-12-29T05:06:14Z",
+   "session_id": "845cf184-5b13-4f82-be20-c7386ac5a2d7"
+  },
+  {
+   "type": "result",
+   "request_id": "d541f100-7cac-4693-9930-dced2a4f1b2d",
+   "outcome": "none",
+   "text": "13 時批次兩題都不查：反傾銷 12-24 已裁過、則數不足；CPSC 召回沒有當時的競爭者對照（#1314 決定 8175008749）",
+   "end_state": {
+    "candidates": [],
+    "research": [],
+    "decision": "8175008749"
+   },
+   "at": "2026-12-29T05:06:38Z",
+   "session_id": "845cf184-5b13-4f82-be20-c7386ac5a2d7"
+  }
+ ],
+ "comments": [
+  {
+   "url": "https://github.com/YiCheng0608/stock-lab/issues/1314#issuecomment-8156576147",
+   "createdAt": "2026-12-28T16:17:28Z",
+   "body": "決定：GPT-assistant 的四題（A 股東臨時會、B 上游停工、C SEAJ 設備銷售、D 趨勢區空席）都不開；巡檢不另做「候選歸零」偵測；從沒列過的新資料可以查台灣與亞洲原始研究，有上限（統籌 `fd68c31a`，2026-12-29；研究單 0／2 張）\n\n<!-- stock-lab:coordinator -->"
+  },
+  {
+   "url": "https://github.com/YiCheng0608/stock-lab/issues/1314#issuecomment-8156647916",
+   "createdAt": "2026-12-28T16:20:03Z",
+   "body": "決定：巡檢改成現在就做，開 [#1963](https://github.com/YiCheng0608/stock-lab/issues/1963)，改掉 [8156576147](https://github.com/YiCheng0608/stock-lab/issues/1314#issuecomment-8156576147) 的「現在不改」；第二批三題：維基百科瀏覽量、夜間燈光可以查文件，空氣污染不開（統籌 `fd68c31a`，2026-12-29；研究單 0／2 張）\n\n<!-- stock-lab:coordinator -->"
+  },
+  {
+   "url": "https://github.com/YiCheng0608/stock-lab/issues/1314#issuecomment-8156685463",
+   "createdAt": "2026-12-28T16:21:24Z",
+   "body": "決定：第三類「確定福利退休金的提撥充足度」可以查文件，先答做多那一邊；維基百科瀏覽量與夜間燈光由提案方自己停了（統籌 `fd68c31a`，2026-12-29；研究單 0／2 張；接 [8156647916](https://github.com/YiCheng0608/stock-lab/issues/1314#issuecomment-8156647916)）\n\n<!-- stock-lab:coordinator -->"
+  },
+  {
+   "url": "https://github.com/YiCheng0608/stock-lab/issues/1314#issuecomment-8156715280",
+   "createdAt": "2026-12-28T16:22:28Z",
+   "body": "決定：退休金提撥充足度不做覆蓋評估，沒有可開的項目；已請 GPT-assistant 找下一批（統籌 `fd68c31a`，2026-12-29；研究單 0／2 張；接 [8156685463](https://github.com/YiCheng0608/stock-lab/issues/1314#issuecomment-8156685463)）\n\n<!-- stock-lab:coordinator -->"
+  },
+  {
+   "url": "https://github.com/YiCheng0608/stock-lab/issues/1314#issuecomment-8156741172",
+   "createdAt": "2026-12-28T16:23:25Z",
+   "body": "決定：12-29 第 1 次找題的三類：PTT 逐股情緒可以查文件；股票代碼的數字偏好、簡稱的發音流暢度不查（統籌 `fd68c31a`，2026-12-29；研究單 0／2 張；接 [8156715280](https://github.com/YiCheng0608/stock-lab/issues/1314#issuecomment-8156715280)）\n\n<!-- stock-lab:coordinator -->"
+  },
+  {
+   "url": "https://github.com/YiCheng0608/stock-lab/issues/1314#issuecomment-8156809737",
+   "createdAt": "2026-12-28T16:25:54Z",
+   "body": "回報：沒有可開的項目：GPT-assistant 12-29 第 1 次找題的三類都停在第一關，沒有獨立、正的、顯著的做多數字（統籌 `fd68c31a`，2026-12-29；研究單 0／2 張；接 [8156741172](https://github.com/YiCheng0608/stock-lab/issues/1314#issuecomment-8156741172)）\n\n<!-- stock-lab:coordinator -->"
+  },
+  {
+   "url": "https://github.com/YiCheng0608/stock-lab/issues/1314#issuecomment-8168693198",
+   "createdAt": "2026-12-29T00:07:57Z",
+   "body": "決定：GPT-assistant 12-29 08 時自己發起的一批：專利對外授權可以查文獻；分航線貨量、iF 設計獎不查；首家學名藥是舊題，已停（統籌 `fd868004`，2026-12-29；研究單 0／2 張；接 [8156809737](https://github.com/YiCheng0608/stock-lab/issues/1314#issuecomment-8156809737)）\n\n<!-- stock-lab:coordinator -->"
+  },
+  {
+   "url": "https://github.com/YiCheng0608/stock-lab/issues/1314#issuecomment-8168754636",
+   "createdAt": "2026-12-29T00:10:35Z",
+   "body": "回報：沒有可開的項目：GPT-assistant 12-29 08 時那一批，專利對外授權停在第一關，另外三題不查（統籌 `fd868004`，2026-12-29；研究單 0／2 張；接 [8168693198](https://github.com/YiCheng0608/stock-lab/issues/1314#issuecomment-8168693198)）\n\n<!-- stock-lab:coordinator -->"
+  },
+  {
+   "url": "https://github.com/YiCheng0608/stock-lab/issues/1314#issuecomment-8175008749",
+   "createdAt": "2026-12-29T05:06:28Z",
+   "body": "決定：GPT-assistant 12-29 13 時自己發起的一批：美國反傾銷逐廠商稅率下降、CPSC 召回時未被召回的競爭者，兩題都不查；今天的額度已用完，這輪到此為止（統籌 `845cf184`，2026-12-29；研究單 0／2 張；接 [8168693198](https://github.com/YiCheng0608/stock-lab/issues/1314#issuecomment-8168693198)）\n\n<!-- stock-lab:coordinator -->"
+  }
+ ]
+}
