@@ -23,7 +23,8 @@
 # notices of closed research Issues not sent yet, each with its command (close_notify.py,
 # #1918; nothing when there is none, no gh call, no exit code of its own). Whether the
 # next research topics are to be asked for, with the command, is printed after the slots,
-# from the questions' answer (topic_request.py, #1963; no gh call, no exit code). When this
+# from the questions' answer (topic_request.py, #1963; no gh call, no exit code; what it read
+# of #1314 is kept in <data>/logs/topic-state.json for the monitor, #1969). When this
 # session reached the handoff condition (2 compactions, or the context of its last model
 # call above STOCK_CONTEXT_LIMIT, #710), the last line says so again and the exit code is
 # 10, so neither a grep of the event lines nor `| tail -1` misses it (#534: the header
