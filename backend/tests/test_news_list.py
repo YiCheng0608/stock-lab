@@ -617,7 +617,9 @@ def test_the_migration_goes_down_and_up_and_is_the_models(tmp_path, engine):
         with Session(migrated) as db:  # no trigger is left to write to a dropped table
             db.add(item("b"))
             db.commit()
-        command.upgrade(config, REVISION)
+        # To the head: a later migration that makes news_items or events again (as
+        # batch_alter_table does) drops their triggers, and must put them back.
+        command.upgrade(config, "head")
         made = _made(migrated)
         assert made == _made(engine)
         assert len(made[2]) == 5
