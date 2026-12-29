@@ -1,8 +1,9 @@
 """tools/ops/wake_listener.py and the container's clients http_wake.sh, http_orca.sh (#338).
 
 The listener runs from the sandbox copy of tools/ops (test_coordinator_scripts.Harness) on
-a free 127.0.0.1 port, with the harness's fake orca; the clients and monitor.sh call it
-as the scheduler container does, with STOCK_WAKE_URL pointing at that port. The fake orca
+a leased 127.0.0.1 port (port_lease.py), with the harness's fake orca; the clients and
+monitor.sh call it as the scheduler container does, with STOCK_WAKE_URL pointing at that
+port. The fake orca
 is a bash script: the wake reaches it through bash (orca_wake.sh) anywhere, but /worktrees
 runs it as a program, which Windows cannot; those tests run on Linux only (the CI
 backend job; tools/ci/docker_suite.json does not list this file).
@@ -20,9 +21,12 @@ import sys
 import time
 import urllib.error
 import urllib.request
+from contextlib import contextmanager
+from pathlib import Path
 
 import pytest
 
+from port_lease import lease_port
 from test_coordinator_scripts import BASH, NOW, REPO_ID, Harness, _ok
 from test_event_monitor import _comment, _coordinator, _pr, _records, _sends
 
@@ -35,16 +39,10 @@ TOKEN = "t" * 40
 TEMPLATE = "有 {n} 個事件，請處理佇列：bash tools/ops/patrol.sh（處理完以 --done 標記）"
 
 
-def _free_port() -> int:
-    with socket.socket() as probe:
-        probe.bind(("127.0.0.1", 0))
-        return probe.getsockname()[1]
-
-
 class Listener:
-    def __init__(self, h: Harness) -> None:
+    def __init__(self, h: Harness, port: int | None = None) -> None:
         self.h = h
-        self.port = _free_port()
+        self.port = port or lease_port()
         self.url = f"http://127.0.0.1:{self.port}"
         self.token_file = h.root / "auth.env"
         self.token_file.write_text(
@@ -759,6 +757,54 @@ def test_no_listener_is_reported_and_a_start_that_fails_says_why(h) -> None:
     result = _start(h, port, token_file=bad)
     assert result.returncode == 1 and "STOCK_WAKE_TOKEN" in result.stderr
     assert _start(h, port, "--status").returncode == 1
+
+
+@contextmanager
+def _another_workers_listener(root, wanted: int):
+    """A listener of another test process that asks for a port just after this test got
+    WANTED, and would get the same one if WANTED were still free (#1976)."""
+    worker = subprocess.Popen(
+        [
+            sys.executable,
+            "-c",
+            "import sys; sys.path.insert(0, sys.argv[1])\n"
+            "from port_lease import lease_port\n"
+            "print(lease_port(int(sys.argv[2])), flush=True); sys.stdin.read()",
+            str(Path(__file__).resolve().parent),
+            str(wanted),
+        ],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        text=True,
+    )
+    other = None
+    try:
+        other = Listener(Harness(root), port=int(worker.stdout.readline()))
+        other.start()
+        yield other
+    finally:
+        if other:
+            other.stop()
+        worker.communicate(timeout=30)
+
+
+def test_a_listener_starts_while_another_worker_starts_its_own(h, tmp_path) -> None:
+    """#1976, 2026-12-23: the other worker had the port, "Address already in use"."""
+    one = Listener(h)
+    with _another_workers_listener(tmp_path / "other", one.port):
+        one.start()
+        one.stop()
+
+
+def test_another_workers_listener_does_not_answer_for_a_missing_one(
+    h, tmp_path
+) -> None:
+    """#1976, 2026-12-29: a start that must fail said the listener ran: another's."""
+    port = Listener(h).port
+    with _another_workers_listener(tmp_path / "other", port):
+        result = _start(h, port, token_file=h.root / "missing.env")
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "wake listener：啟動失敗" in result.stderr
 
 
 def test_a_shell_that_exported_msys_no_pathconv_still_starts_and_patrols(h) -> None:

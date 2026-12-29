@@ -28,7 +28,6 @@ import json
 import os
 import re
 import shutil
-import socket
 import subprocess
 import sys
 import time
@@ -36,6 +35,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
+
+from port_lease import lease_port
 
 ROOT = Path(__file__).resolve().parents[2]
 OPS = ROOT / "tools" / "ops"
@@ -102,13 +103,8 @@ MEMORY_FILE = (
 REPO_ID = "repo-1"
 
 
-def _unused_port() -> int:
-    with socket.socket() as probe:
-        probe.bind(("127.0.0.1", 0))
-        return probe.getsockname()[1]
-
-
-NO_LISTENER_PORT = _unused_port()
+# Leased (#1976): no test of another worker starts its listener on it.
+NO_LISTENER_PORT = lease_port()
 SHA = "a" * 40
 MERGE_SHA = "b" * 40
 # The codebase-memory project the fake CLI answers for (STOCK_CBM_PROJECT in Harness.run).
