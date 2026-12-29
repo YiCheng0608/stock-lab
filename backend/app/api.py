@@ -2173,7 +2173,8 @@ def news(
 
     # ix_news_list holds every column the list reads. SQLite would rather take the index of
     # one filter and read the row of each item; the plus keeps it off those. A theme starts
-    # from its own few items instead (#1961, #1956).
+    # from its own few items instead, so there the plus keeps it off the list of a whole
+    # category. A search reads the rows anyway: those of one source are fewer (#1961, #1956).
     def listed(column: Any) -> Any:
         return column if theme_id else literal_column(f"+news_items.{column.name}")
 
@@ -2188,9 +2189,14 @@ def news(
         if time_consistency:
             query = query.where(consistency == time_consistency)
     if category:
-        query = query.where(NewsItem.category == category)
+        of_category = (
+            literal_column("+news_items.category") if theme_id else NewsItem.category
+        )
+        query = query.where(of_category == category)
     if source_kind:
-        query = query.where(listed(NewsItem.source_kind) == source_kind)
+        searched = q and q.strip()
+        of_source = NewsItem.source_kind if searched else listed(NewsItem.source_kind)
+        query = query.where(of_source == source_kind)
     if impact_direction:
         query = query.where(NewsItem.impact_direction == impact_direction)
     if theme_id:

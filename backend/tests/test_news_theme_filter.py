@@ -763,6 +763,30 @@ WHOLE_INDEX = "SCAN news_items USING COVERING INDEX ix_news_list"
 ONE_CATEGORY = "SEARCH news_items USING COVERING INDEX ix_news_list (category=?)"
 
 
+def list_plan(engine, client, **params):
+    """How SQLite reads the list of the one item ``item``."""
+
+    sent = []
+
+    def before(_conn, _cursor, statement, parameters, _context, _many):
+        if "WITH listed" in statement:
+            sent.append((statement, parameters))
+
+    event.listen(engine, "before_cursor_execute", before)
+    try:
+        assert listed(client, **params) == (["item"], 1)
+    finally:
+        event.remove(engine, "before_cursor_execute", before)
+    [(statement, parameters)] = sent
+    with engine.connect() as connection:
+        return [
+            row[-1]
+            for row in connection.exec_driver_sql(
+                f"EXPLAIN QUERY PLAN {statement}", parameters
+            )
+        ]
+
+
 @pytest.mark.parametrize(
     "params, read",
     [
@@ -772,6 +796,7 @@ ONE_CATEGORY = "SEARCH news_items USING COVERING INDEX ix_news_list (category=?)
         ({"category": "domestic", "symbol": "2330"}, ONE_CATEGORY),
         ({"source_kind": "media"}, WHOLE_INDEX),
         ({"symbol": "2330"}, WHOLE_INDEX),
+        ({"time_consistency": "verified"}, WHOLE_INDEX),
         ({}, WHOLE_INDEX),
     ],
     ids=[
@@ -781,6 +806,7 @@ ONE_CATEGORY = "SEARCH news_items USING COVERING INDEX ix_news_list (category=?)
         "tab symbol",
         "official tab",
         "symbol",
+        "time consistency",
         "all",
     ],
 )
@@ -802,26 +828,33 @@ def test_the_list_reads_its_index_and_not_the_rows(db, engine, client, params, r
         source_kind="media",
     )
     db.commit()
-    sent = []
-
-    def before(_conn, _cursor, statement, parameters, _context, _many):
-        if "WITH listed" in statement:
-            sent.append((statement, parameters))
-
-    event.listen(engine, "before_cursor_execute", before)
-    try:
-        assert listed(client, **params) == (["item"], 1)
-    finally:
-        event.remove(engine, "before_cursor_execute", before)
-    [(statement, parameters)] = sent
-    with engine.connect() as connection:
-        plan = [
-            row[-1]
-            for row in connection.exec_driver_sql(
-                f"EXPLAIN QUERY PLAN {statement}", parameters
-            )
-        ]
+    plan = list_plan(engine, client, **params)
     assert [line for line in plan if "news_items" in line] == [read], plan
+
+
+def test_a_theme_in_a_tab_is_still_read_from_the_themes_own_items(db, engine, client):
+    """With ``ix_news_list`` SQLite went through the whole tab for the theme's few items (#1956)."""
+
+    industry(db, "Semiconductor")
+    tsmc = stock(db, "2330")
+    member(db, SEMI, tsmc)
+    news(db, "item", of=tsmc, category="domestic")
+    db.commit()
+    plan = list_plan(engine, client, theme_id=SEMI, category="domestic")
+    reads = [line for line in plan if "news_items" in line]
+    assert "rowid=?" in reads[0], plan
+    assert not [line for line in reads if "category=?" in line], plan
+
+
+def test_a_search_in_the_official_tab_reads_the_rows_of_that_source(db, engine, client):
+    """A search reads the title and the summary, which no index holds (#1956)."""
+
+    news(db, "item", source_kind="official_disclosure")
+    db.commit()
+    plan = list_plan(engine, client, source_kind="official_disclosure", q="item")
+    assert [line for line in plan if "news_items" in line] == [
+        "SEARCH news_items USING INDEX ix_news_source_kind (source_kind=?)"
+    ], plan
 
 
 @pytest.mark.parametrize("params", [{}, {"theme_id": SEMI}], ids=["all", "theme"])
