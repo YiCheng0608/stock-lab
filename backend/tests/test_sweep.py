@@ -539,7 +539,7 @@ def test_sweep_removes_trivy_temp_dirs_older_than_a_day(h: Harness) -> None:
 
 def test_sweep_without_docker_still_sweeps_the_directories(h: Harness) -> None:
     """#941: no docker answers: one docker_skipped step, no prune, the rest goes on."""
-    (h.home / "t100").mkdir()
+    _task_file(h, 100)
     _issue(h, 100, "closed")
     h.write("docker_down", "")
     _, line = _sweep(h)
