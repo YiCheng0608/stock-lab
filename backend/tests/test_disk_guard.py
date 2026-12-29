@@ -38,6 +38,7 @@ from test_event_monitor import (  # noqa: F401  (mon: fixture)
 from test_coordinator_scripts import (  # noqa: F401  (dispatch: fixture)
     _dispatch,
     _git_subcommands,
+    _task_file,
     dispatch,
 )
 
@@ -249,6 +250,11 @@ REMOVED = [
 DELETES = ("rm ", "rmi ", "volume rm", "builder prune", "image prune", "system prune")
 
 
+# coordinator_lib.sh's task_owners when every task image of _state() is this project's.
+OWNED = (5, 8, 9, 10, 11, 12, 13, 14)
+OWNERS = " ".join(f"{n}=ours" for n in OWNED)
+
+
 class Guard:
     def __init__(self, root: Path, logs: Path | None = None):
         # workflow.json's anonymous_volumes for main(); "file": as the repository has it
@@ -305,9 +311,9 @@ class Guard:
 
         raw = io.BytesIO()
         command, *rest = args
-        # As disk_guard.sh with no other project's task on the host (#1948).
-        if command != "patrol" and "--others" not in rest:
-            rest += ["--others", "none"]
+        # As disk_guard.sh when every task of the images is this project's (#1973).
+        if command != "patrol" and "--owners" not in rest:
+            rest += ["--owners", OWNERS]
         with pytest.MonkeyPatch.context() as patch:
             patch.setattr(tool, "call", call)
             if self.anonymous != "file":
@@ -607,6 +613,8 @@ def _install(h: Harness) -> Guard:  # noqa: F811
         text = text.replace('os.environ["FAKE_DIR"]', repr(str(guard.fake)))
         (h.bin / name).write_text(text, encoding="utf-8")
         (h.bin / name).chmod(0o755)
+    for n in OWNED:  # what says they are this project's (#1973)
+        _task_file(h, n)
     return guard
 
 
@@ -714,10 +722,7 @@ def test_an_image_another_project_may_own_stays(h: Harness) -> None:  # noqa: F8
     another project's: the images of 10 and 11 stay with the reason, that of 8 goes."""
     guard = _install(h)
     h.orca_worktrees(("repo-other", "/x/task-10-dev", "task/10-dev"))
-    (h.home / "t11" / "task").mkdir(parents=True)
-    (h.home / "t11" / "task" / "task.md").write_text(
-        "https://github.com/YiCheng0608/workflow/issues/11", encoding="utf-8"
-    )
+    _task_file(h, 11, "YiCheng0608/workflow")
     steps = _shell_run(h)
     assert "kept:image:task-10-backend:latest:other_project" in steps
     assert "kept:image:stock-lab-web:t11-a:other_project" in steps
@@ -746,12 +751,58 @@ def test_without_orcas_list_every_task_image_stays(h: Harness, how: str) -> None
     ]
 
 
-@pytest.mark.parametrize("others", ["", " ", "?", "1 x"])
-def test_no_answer_about_the_others_is_not_none(guard: Guard, others: str) -> None:
-    """PR #1949 review 1: only "none" says no other project uses a number. Nothing at all is
-    what a subshell of disk_guard.sh that was killed prints: every task image stays."""
-    guard.run("tick", "--names", NAMES, "--others", others)
+@pytest.mark.parametrize(
+    ("file", "worktree", "why"),
+    [
+        ("YiCheng0608/stock-lab", False, None),
+        (None, True, None),
+        (None, False, "no_task_file"),
+        ("both", True, "both_projects"),
+        ("nothing", False, "no_task_link"),
+        ("unreadable", True, "task_file_unreadable"),
+    ],
+)
+def test_an_image_goes_only_with_evidence_that_it_is_ours(
+    h: Harness,  # noqa: F811
+    file: str | None,
+    worktree: bool,
+    why: str | None,
+) -> None:
+    """#1973 AC-3: the same judgement as sweep.sh and close_task.sh (not_ours): the task file
+    or a worktree of this repo; else the image stays with their reason."""
+    guard = _install(h)
+    path = _task_file(h, 10, "YiCheng0608/workflow" if file == "both" else file or "x")
+    if file == "both":
+        other = path.read_text("utf-8")
+        path.write_text(f"{other}{other.replace('workflow', 'stock-lab')}", "utf-8")
+    elif file == "nothing":
+        path.write_text("#10", encoding="utf-8")
+    elif file in (None, "unreadable"):
+        path.unlink()
+        path.mkdir() if file else path.parent.rmdir()
+    if worktree:
+        h.write(
+            "git_worktrees.txt",
+            f"worktree {h.repo.as_posix()}\nHEAD {'a' * 40}\n\n"
+            f"worktree /x/task-10-a\nHEAD {'a' * 40}\nbranch refs/heads/task/10-a\n\n",
+        )
+    steps = _shell_run(h)
+    if why:
+        assert f"kept:image:task-10-backend:latest:{why}" in steps, steps
+        assert "rmi task-10-backend:latest" not in guard.deletes()
+    else:
+        assert "removed:image:task-10-backend:latest" in steps, steps
+    assert "removed:image:stock-lab-web:t11-a" in steps
+
+
+@pytest.mark.parametrize("owners", ["", " ", "?", "10=ours x", "10", "none"])
+def test_no_answer_about_the_owners_is_not_ours(guard: Guard, owners: str) -> None:
+    """PR #1949 review 1: nothing at all is what a subshell of disk_guard.sh that was killed
+    prints: every task image stays. #1973: with "none" too, as nothing says they are ours."""
+    guard.run("tick", "--names", NAMES, "--owners", owners)
     assert not [d for d in guard.deletes() if d.startswith("rmi")]
+    why = "no_task_file" if owners == "none" else "other_projects_unreadable"
+    assert f"kept:image:task-10-backend:latest:{why}" in guard.report()["steps"]
     assert "removed:build_cache" in guard.report()["steps"]
 
 

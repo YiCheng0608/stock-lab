@@ -37,10 +37,13 @@
 # GitHub acts on `Closes #<issue>` only in a PR into the default branch (#332). An Issue
 # already closed (a rerun) is left as it is; a failed close of an open Issue stops here,
 # nothing deleted.
-# When another project has a task of the same number, or Orca's list of every project's
-# worktrees cannot be read (#1948, other_project in coordinator_lib.sh), the task's Docker
-# resources stay: step docker_kept:<why>. So does an --extra-dir named t<n>, or inside one,
-# when that n (this Issue's or not) is another project's: step extra_kept:<dir>:<why>. The names do not tell whose they are; look, then delete by hand.
+# The task's Docker resources go only with evidence that they are this project's, its worktree
+# or its task file, and no sign of another project's of the same number (#1948, #1973,
+# not_ours in coordinator_lib.sh); else they stay: step docker_kept:<why>. So does an
+# --extra-dir named t<n>, or inside one, when that n is another project's, and ~/t<n> of
+# another Issue than this one without that evidence (other_dir): step extra_kept:<dir>:<why>.
+# The names do not tell whose they are; look, then delete by hand. What an --extra-dir held
+# at its first level is the step extra_contents:<dir>:<JSON, names and bytes>.
 # Then: close the terminals (each whole tab, read back as gone, #1761; the agents are not
 # ended first as take_over.sh does: their workspace goes next), `orca worktree rm --force`, `git worktree prune`, delete the
 # local branch (one orca already deleted counts: step branch_already_gone, #290) and the
@@ -550,10 +553,10 @@ if [ -n "$wt_path" ]; then
   done < <(printf '%s' "$listing" | cj terminals "$wt_path")
 fi
 
-# Read before anything is deleted: others_why is set when the names of this task may be
-# another project's as well (#1948).
+# Read before anything is deleted: others_why is set when nothing says that what is named
+# for this task is this project's, or something says it is another's (#1948, #1973).
 others_why=""
-other_project "$issue" && others_why="$other_why"
+not_ours "$issue" docker && others_why="$other_why"
 extra_live=()
 for dir in "${extra[@]+"${extra[@]}"}"; do
   reason="$(guard_dir "$dir")"
@@ -561,7 +564,7 @@ for dir in "${extra[@]+"${extra[@]}"}"; do
   # A file is not checked for references (evidence_check looks under directories), so it is
   # no --extra-dir (PR #1554 review).
   [ -L "$dir" ] || [ ! -e "$dir" ] || [ -d "$dir" ] || refuse "--extra-dir $dir 不是目錄"
-  if other_dir "$dir"; then
+  if other_dir "$dir" "$issue"; then
     steps+=("extra_kept:$dir:$other_why")
     continue
   fi
@@ -636,6 +639,8 @@ if [ -n "$wt_branch" ] && git -C "$repo_root" show-ref --verify --quiet "refs/he
 fi
 other_task_branches
 for dir in "${extra_live[@]+"${extra_live[@]}"}"; do
+  # Named by hand: one that cannot be listed goes all the same. A link's target stays.
+  [ -L "$dir" ] || contents_step extra_contents "$dir" || steps+=("extra_contents:$dir:unreadable")
   remove_tree "$dir" || report 3 "刪不掉 --extra-dir $dir"
   steps+=("extra_removed:$dir")
 done

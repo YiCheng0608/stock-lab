@@ -16,10 +16,12 @@ value is missing or the condition is false, so a script can test the exit code.
                       names in `orca worktree list` (other_tasks, #1948); REPO is this
                       project's Orca repo id, PATHs its git worktrees; exit 1 with the
                       reason on stderr when the list cannot be relied on
-  other-task-file ISSUE REPO DIR
-                      the owner/name of another project than REPO whose Issue ISSUE the
-                      task file in DIR (~/t<n>) links, or nothing (other_task_file,
-                      #1948; no stdin); exit 1 when a file there cannot be read
+  task-file ISSUE REPO DIR
+                      whose DIR (~/t<n>) is by the links in its task file: "ours" (REPO's
+                      Issue or PR ISSUE), or why it stays (task_file, #1973; no stdin);
+                      exit 1 when a file there cannot be read
+  contents DIR        the first level of DIR, names and bytes, as one JSON line (contents,
+                      #1973; no stdin); exit 1 when DIR cannot be listed
   terminals PATH      "handle agent lastOutputAt" per terminal of the worktree at PATH
   worktrees PREFIX [ISSUE]
                       "path<TAB>branch<TAB>folder<TAB>id" per orca worktree on branch
@@ -905,27 +907,61 @@ def other_tasks(doc, repo: str, own_paths: list[str]) -> dict[int, str]:
     return out
 
 
-def other_task_file(issue: int, repo: str, directory: str) -> str:
-    """The owner/name of a project other than REPO whose Issue ISSUE is linked in
-    DIRECTORY/task/*.md, or "": another project's ~/t<n> outlives its worktree (#1948).
-    OSError when it is there and cannot be read."""
+def task_file(issue: int, repo: str, directory: str) -> str:
+    """Whose DIRECTORY (~/t<n>) is, by the Issue or PR ISSUE its task/*.md link (#1948,
+    #1973): "ours" when they link REPO's and no other project's; else why it stays:
+    other_project:<owner/name>, both_projects:<owner/name>, no_task_link (a task file that
+    links neither) or no_task_file. OSError when it is there and cannot be read."""
     folder = os.path.join(directory, "task")
     try:
         os.lstat(folder)
     except (FileNotFoundError, NotADirectoryError):
-        return ""  # any other error is not "none": no permission, a link loop
-    link = re.compile(rf"github\.com/([\w.-]+/[\w.-]+)/issues/{issue}(?!\d)", re.I)
-    for name in sorted(os.listdir(folder)):
-        if not name.endswith(".md"):
-            continue
+        return "no_task_file"  # any other error: no permission, a link loop
+    link = re.compile(
+        rf"github\.com/([\w.-]+/[\w.-]+)/(?:issues|pull)/{issue}(?!\d)", re.I
+    )
+    names = [x for x in sorted(os.listdir(folder)) if x.endswith(".md")]
+    ours, other = False, ""
+    for name in names:
         with open(
             os.path.join(folder, name), encoding="utf-8", errors="replace"
         ) as handle:
             text = handle.read()
         for found in link.findall(text):
-            if found.lower() != repo.lower():
-                return found
-    return ""
+            if found.lower() == repo.lower():
+                ours = True
+            else:
+                other = other or found
+    if other:
+        return f"{'both_projects' if ours else 'other_project'}:{other}"
+    if ours:
+        return "ours"
+    return "no_task_link" if names else "no_task_file"
+
+
+def contents(directory: str) -> list[dict]:
+    """The first level of DIRECTORY, for the record of what a delete took (#1973): name and
+    bytes, a directory's with what is under it (None when that cannot be read); links are
+    not followed. OSError when DIRECTORY cannot be listed."""
+
+    def size(entry: os.DirEntry) -> int:
+        if not entry.is_dir(follow_symlinks=False) or entry.is_junction():
+            return entry.stat(follow_symlinks=False).st_size
+        with os.scandir(entry.path) as rows:
+            return sum(size(row) for row in rows)
+
+    out = []
+    with os.scandir(directory) as entries:
+        for entry in sorted(entries, key=lambda e: e.name):
+            folder = entry.is_dir(follow_symlinks=False) and not entry.is_junction()
+            try:
+                n = size(entry)
+            except OSError:
+                n = None
+            # A name that is no UTF-8 would stop the print.
+            name = entry.name.encode("utf-8", "replace").decode("utf-8")
+            out.append({"name": name + ("/" if folder else ""), "bytes": n})
+    return out
 
 
 def on_task_branch(issue: int, branch: str | None) -> bool:
@@ -1779,9 +1815,12 @@ def main(argv: list[str]) -> int:
         return 0
     if command == "guard":
         return _guard_args(args)
-    if command == "other-task-file":
+    if command in ("task-file", "contents"):
         try:
-            print(other_task_file(int(args[0]), args[1], args[2]))
+            if command == "task-file":
+                print(task_file(int(args[0]), args[1], args[2]))
+            else:
+                print(json.dumps(contents(args[0]), ensure_ascii=False))
         except OSError as error:
             print(error, file=sys.stderr)
             return 1

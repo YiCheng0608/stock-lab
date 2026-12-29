@@ -232,18 +232,28 @@ task_name_re=""
 # owned_name ISSUE NAME: NAME is a resource name of task ISSUE (task_name_re).
 owned_name() { [ -n "$task_name_re" ] && [[ "$2" =~ $task_name_re ]] && [ "${BASH_REMATCH[2]}" = "$1" ]; }
 
-# other_project ISSUE: whether what is named for ISSUE (~/t<n>, t<n>/task-<n> in Docker) may
-# be another project's (#1948): projects on this host share the names, and only the Issue
-# numbers of this one are looked up. Sets other_why, the reason it stays:
-#   other_project:<path>   a worktree of another repo names ISSUE (`orca worktree list` has
-#                          every repo's), by its folder or its branch;
-#   other_project:<repo>   its worktree is gone, but the task file in ~/t<n>/task links
-#                          Issue <n> of another repo;
-#   other_projects_unreadable, task_file_unreadable: it could not be told, so it stays.
+# Whose is what is named for ISSUE, ~/t<n> and t<n>/task-<n> in Docker (#1948, #1973)?
+# Projects on this host share the names, and only the Issue numbers of this one are looked
+# up. So it is deleted only with evidence that it is this project's, and none that it is
+# another's; what cannot be told stays.
+#   other_project ISSUE     0 when there is a sign of another project, or no telling:
+#     other_project:<path>   a worktree of another repo names ISSUE (`orca worktree list`
+#                            has every repo's), by its folder or its branch;
+#     other_project:<repo>, both_projects:<repo>   the task file in ~/t<n>/task links
+#                            Issue or PR <n> of another repo (and this one's as well);
+#     other_projects_unreadable, task_file_unreadable.
+#   not_ours ISSUE KIND     0 when what is named for ISSUE must stay: the above, or no
+#     evidence of this project (no_task_file, no_task_link). The evidence is the task file
+#     linking this repo's Issue or PR <n>; for KIND docker also a worktree of this repo that
+#     names ISSUE (a task being closed, or open: disk_guard.sh). KIND dir takes the task
+#     file alone.
+# Both set other_why, the reason it stays. A Docker resource says nothing of its repo itself:
+# only containers have compose's working_dir label, and a worktree gone cannot be traced.
 # Nothing is written to stderr: monitor.sh logs what disk_guard.sh tick prints.
-# Orca is asked once a run, 15 seconds a call at most. Not run in $(…): the answer is kept for the next call.
-other_read="" other_why=""
-declare -gA other_paths=()
+# Orca is asked once a run, 15 seconds a call at most, and each task file is read once: the
+# answer stands after ~/t<n> is deleted. So not run in $(…): it is kept for the next call.
+other_read="" other_why="" own_tasks=" "
+declare -gA other_paths=() file_why=()
 other_projects() {
   local id out line own=()
   other_read=failed
@@ -251,6 +261,8 @@ other_projects() {
   [ -n "$id" ] || return 0
   out="$(git -C "$repo_root" worktree list --porcelain)" || return 0
   mapfile -t own < <(printf '%s\n' "$out" | tr -d '\r' | sed -n 's/^worktree //p')
+  out="$(printf '%s\n' "$out" | cj task-worktrees --any 2>/dev/null)" || return 0
+  own_tasks=" $(printf '%s\n' "$out" | tr -d '\r' | cut -f1 | tr '\n' ' ')"
   out="$(timeout -k 5 15 orca worktree list --limit 1000 --json 2>/dev/null)" || return 0
   out="$(printf '%s' "$out" | cj other-tasks "$id" "${own[@]+"${own[@]}"}" 2>/dev/null)" || return 0
   while IFS=$'\t' read -r id line; do
@@ -264,42 +276,78 @@ other_project() {
   [ -n "$other_read" ] || other_projects
   [ "$other_read" = ok ] || { other_why=other_projects_unreadable; return 0; }
   [ -z "${other_paths[$n]+x}" ] || { other_why="other_project:${other_paths[$n]}"; return 0; }
-  dir="$(native "$HOME/t$n")" \
-    && out="$(cj other-task-file "$n" "$GH_REPO" "$dir" 2>/dev/null)" \
-    || { other_why=task_file_unreadable; return 0; }
-  out="$(printf '%s' "$out" | tr -d '\r')"
-  [ -z "$out" ] || { other_why="other_project:$out"; return 0; }
-  return 1
+  if [ -z "${file_why[$n]+x}" ]; then
+    out=""
+    ! dir="$(native "$HOME/t$n")" || out="$(cj task-file "$n" "$GH_REPO" "$dir" 2>/dev/null)" || out=""
+    out="$(printf '%s' "$out" | tr -d '\r')"
+    file_why[$n]="${out:-task_file_unreadable}"
+  fi
+  case "${file_why[$n]}" in
+    ours | no_task_file | no_task_link) return 1 ;;
+    *) other_why="${file_why[$n]}"; return 0 ;;
+  esac
+}
+not_ours() {
+  other_project "$1" && return 0
+  [ "${file_why[$1]}" != ours ] || return 1
+  [ "$2" != docker ] || [[ "$own_tasks" != *" $1 "* ]] || return 1
+  other_why="${file_why[$1]}"
+  return 0
 }
 
-# other_issues: every number other_project holds, space-separated, for disk_guard.py; "none"
-# when there is none, "?" when Orca's list cannot be read (then it holds them all). Nothing
-# printed is a run that was cut short: disk_guard.py reads that as "?".
-other_issues() {
+# task_owners: not_ours N docker for disk_guard.py, "N=ours" or "N=<reason>" (without what
+# follows its ":") space-separated, for every number there is a sign of; any other number has
+# no_task_file. "none" when there is no number, "?" when Orca's list cannot be read (then all
+# stay). Nothing printed is a run that was cut short: disk_guard.py reads that as "?".
+task_owners() {
   local dir n out=()
+  local -A seen=()
   other_project 0 || :
   [ "$other_read" = ok ] || { echo "?"; return 0; }
-  out=("${!other_paths[@]}")
+  for n in "${!other_paths[@]}" $own_tasks; do seen[$n]=1; done
   for dir in "$HOME"/t[0-9]*; do
-    [[ "${dir##*/}" =~ ^t([0-9]+)$ ]] || continue
-    n="${BASH_REMATCH[1]}"
-    ! other_project "$n" || out+=("$n")
+    [[ "${dir##*/}" =~ ^t([0-9]+)$ ]] && seen[${BASH_REMATCH[1]}]=1
+  done
+  for n in "${!seen[@]}"; do
+    if not_ours "$n" docker; then out+=("$n=${other_why%%:*}"); else out+=("$n=ours"); fi
   done
   [ ${#out[@]} -gt 0 ] || out=(none)
   echo "${out[*]}"
 }
 
-# other_dir DIR: whether DIR is, or lies in, a directory named t<n> whose n other_project
-# holds (it sets other_why); close_task.sh's --extra-dir, whatever Issue it closes.
+# other_dir DIR ISSUE: whether close_task.sh ISSUE must leave the --extra-dir DIR: it is, or
+# lies in, a directory named t<n> of another project (other_project), or ~/t<n> of another
+# number than ISSUE with no evidence that it is this project's (not_ours). ISSUE's own
+# directory, named by hand, needs none. A path with . or .. in it does not say which directory
+# it is, so it stays (path_not_plain). Sets other_why.
 other_dir() {
-  local p part parts=()
-  p="$(native "$1")" || { other_why=path_unreadable; return 0; }
+  local p part n home at="" parts=()
+  p="$(native "$1")" && home="$(native "$HOME")" || { other_why=path_unreadable; return 0; }
+  home="${home%/}"
+  case "/$p/" in */./* | */../*) other_why=path_not_plain; return 0 ;; esac
   IFS=/ read -r -a parts <<<"$p"
   for part in "${parts[@]+"${parts[@]}"}"; do
-    [[ "$part" =~ ^[tT]0*([0-9]+)$ ]] || continue
-    ! other_project "${BASH_REMATCH[1]}" || return 0
+    [ -n "$part" ] || continue
+    if [[ "$part" =~ ^[tT]0*([0-9]+)$ ]]; then
+      n="${BASH_REMATCH[1]}"
+      # The case does not tell two directories apart on macOS and Windows.
+      if [ "$n" != "$2" ] && [ "${at,,}" = "${home,,}" ]; then
+        ! not_ours "$n" dir || return 0
+      else
+        ! other_project "$n" || return 0
+      fi
+    fi
+    case "$p" in /*) at="$at/$part" ;; *) at="${at:+$at/}$part" ;; esac
   done
   return 1
+}
+
+# contents_step PREFIX DIR: add the step PREFIX:<DIR>:<JSON of its first level, names and
+# bytes>, before DIR is deleted (#1973); fails, adding nothing, when it cannot be listed.
+contents_step() {
+  local dir out
+  dir="$(native "$2")" && out="$(cj contents "$dir" 2>/dev/null)" && [ -n "$out" ] || return 1
+  steps+=("$1:$2:$(printf '%s' "$out" | tr -d '\r')")
 }
 
 # docker_listing: the containers, images, volumes and networks, one tab-separated line each
@@ -424,7 +472,9 @@ docker_prune() {
 # alone, and so are dangling ones: those go with docker_prune, which runs only when PRUNE
 # allows it (never; if-found: ISSUE had resources; docker-task: ISSUE is a Docker subtask),
 # else docker_prune_skipped:<reason>; none (sweep.sh, which prunes once at its end) adds no
-# prune step at all.
+# prune step at all. PRUNE dry-run (sweep.sh --dry-run) deletes nothing: a
+# docker_would_remove:<kind>:<name> for each. Whether ISSUE is this project's is not asked
+# here, the callers ask not_ours first; only an image that names another task as well is.
 docker_cleanup() {
   local issue="$1" prune="$2" listing kind name state image mounts networks project ref x mine found
   local busy=() containers=() images=() volumes=() nets=() owned_images=" " used=() problem
@@ -443,6 +493,13 @@ docker_cleanup() {
         # name and state are the repository and the tag here.
         [ "$name" != '<none>' ] && [ "$state" != '<none>' ] || continue
         if owned_name "$issue" "$state" || owned_name "$issue" "$name"; then
+          # Its other name may be another task's: both must be ours, as in disk_guard.py.
+          for x in "$name" "$state"; do
+            [[ "$x" =~ $task_name_re ]] && [ "${BASH_REMATCH[2]}" != "$issue" ] || continue
+            not_ours "${BASH_REMATCH[2]}" docker || continue
+            steps+=("docker_kept:image:$name:$state:$other_why")
+            continue 2
+          done
           images+=("$name:$state")
           owned_images+="$name:$state "
         fi
@@ -477,6 +534,13 @@ docker_cleanup() {
   fi
   found=$((${#containers[@]} + ${#images[@]} + ${#volumes[@]} + ${#nets[@]}))
   [ "$found" -gt 0 ] || steps+=("docker_none")
+  if [ "$prune" = dry-run ]; then
+    for x in "${containers[@]+"${containers[@]}"}"; do steps+=("docker_would_remove:container:$x"); done
+    for x in "${images[@]+"${images[@]}"}"; do steps+=("docker_would_remove:image:$x"); done
+    for x in "${volumes[@]+"${volumes[@]}"}"; do steps+=("docker_would_remove:volume:$x"); done
+    for x in "${nets[@]+"${nets[@]}"}"; do steps+=("docker_would_remove:network:$x"); done
+    return 0
+  fi
   # Containers first: an image, volume or network still used by one cannot go.
   for x in "${containers[@]+"${containers[@]}"}"; do
     if docker_call rm "$x" >/dev/null; then steps+=("docker_removed:container:$x"); else steps+=("docker_failed:container:$x"); fi
