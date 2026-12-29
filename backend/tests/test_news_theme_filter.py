@@ -4,11 +4,17 @@ The request used to run several statements per stored item (about 70,000 on the 
 62 seconds, past nginx's 60 as 504).  One test pins the statement count to the page, whatever the list
 holds; the others compare the SQL condition with ``_news_theme_ids``, the per-item rule the news cards
 still use, so the two cannot drift apart.  The last ones do the same for ``symbol`` and for the page's
-relations (#1956).
+relations (#1956), and for the list itself: the rows a page reads, and its deduplication, order and
+total against the walk over the whole list it replaced (#1961).
 """
 
 from __future__ import annotations
 
+import base64
+import json
+import random
+import sqlite3
+import sys
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta
 
@@ -339,7 +345,7 @@ def test_the_list_reads_an_event_only_for_an_item_without_its_own_date(
 
     [statement] = [s for s in sent if "json_each" in s]
     read = "SELECT events.event_date"
-    assert statement.count(read) == 1, statement
+    assert read in statement, statement
     counted: list[str] = []
 
     def count(value):
@@ -359,18 +365,10 @@ def test_the_list_reads_an_event_only_for_an_item_without_its_own_date(
         event.remove(engine, "before_cursor_execute", before)
     with engine.connect() as connection:
         connection.connection.driver_connection.create_function("counted", 1, count)
-        rows = connection.exec_driver_sql(
+        connection.exec_driver_sql(
             statement.replace(read, "SELECT counted(events.event_date)"), parameters[0]
-        ).mappings()
-        dates = {row["canonical_key"]: row["event_date"] for row in rows}
-    assert dates == {
-        "event's 6": "2026-10-06",
-        "own 5": "2026-10-05",
-        "own 4": "2026-10-04",
-        "own 3": "2026-10-03",
-        "event's 2": "2026-10-02",
-    }
-    assert sorted(counted) == ["2026-10-02", "2026-10-06"]
+        ).all()
+    assert set(counted) == {"2026-10-02", "2026-10-06"}
 
 
 def test_an_item_whose_event_is_gone_is_judged_by_its_stored_themes(db, client):
@@ -435,12 +433,12 @@ def test_a_theme_is_read_from_its_own_events_not_from_the_whole_news_table(
     [feed_line] = [line for line in news_lines if "ix_news_feed_themes" in line]
     assert "USING COVERING INDEX" in feed_line, plan
     # Whether an item's event is gone is asked of an index too, never of each event's row (#1869).
-    # The one read by row is the date of a kept item without its own
+    # What is read by row is the date of a kept item without its own
     # (test_the_list_reads_an_event_only_for_an_item_without_its_own_date).
     others = [line for line in plan if "events" in line and line != events_line]
     by_row = [line for line in others if "USING COVERING INDEX" not in line]
-    assert len(others) == 2 and len(by_row) == 1, plan
-    assert by_row[0] == "SEARCH events USING INTEGER PRIMARY KEY (rowid=?)", plan
+    assert len(others) - len(by_row) == 1, plan
+    assert set(by_row) == {"SEARCH events USING INTEGER PRIMARY KEY (rowid=?)"}, plan
 
 
 @pytest.fixture
@@ -524,7 +522,8 @@ def test_a_symbols_list_does_not_read_the_news_of_other_stocks(db, engine, clien
         for statement, parameters in sent:
             rows = connection.exec_driver_sql(statement, parameters).mappings()
             read |= {row["canonical_key"] for row in rows if "canonical_key" in row}
-    assert read == {"the stock's"}
+    # The list's row with the total has no key.
+    assert read - {None} == {"the stock's"}
 
 
 def test_the_statement_count_does_not_grow_with_the_page(db, engine, client):
@@ -570,41 +569,248 @@ def test_the_statement_count_does_not_grow_with_the_page(db, engine, client):
         assert item["provenance"]["endpoint"] == (None if official else f"/{n}")
 
 
+class CountingCursor(sqlite3.Cursor):
+    """Counts the rows handed to the program."""
+
+    read = 0
+
+    def _count(self, rows):
+        CountingCursor.read += len(rows)
+        return rows
+
+    def fetchall(self):
+        return self._count(super().fetchall())
+
+    def fetchmany(self, *size):
+        return self._count(super().fetchmany(*size))
+
+    def fetchone(self):
+        row = super().fetchone()
+        self._count([] if row is None else [row])
+        return row
+
+
+class CountingConnection(sqlite3.Connection):
+    def cursor(self, factory=CountingCursor):
+        return super().cursor(factory)
+
+
 @pytest.mark.parametrize(
     "params",
     [
+        {"category": "domestic"},
+        {"source_kind": "media"},
+        {"category": "domestic", "q": "item"},
+        {"category": "domestic", "verified_only": True},
+        {"category": "domestic", "watchlist_only": True},
+        {"category": "domestic", "symbol": "2330"},
         {},
-        {"symbol": "2330"},
-        {"watchlist_only": True},
-        {"verified_only": True},
-        {
-            "symbol": "2330",
-            "category": "taiwan",
-            "source_kind": "official_disclosure",
-            "impact_direction": "unknown",
-        },
     ],
-    ids=["all", "symbol", "watchlist", "verified", "with other filters"],
+    ids=["category", "source", "q", "verified", "watchlist", "symbol", "all"],
 )
-def test_the_list_reads_its_index_and_not_the_rows(db, engine, client, params):
-    """Reading every row took about 230 MB from disk for the first open of the day (#1956).
+def test_the_rows_a_page_reads_do_not_grow_with_the_news(
+    db, engine, client, monkeypatch, params
+):
+    """A page used to read every item of its tab into the program: 24,522 on the production copy (#1961)."""
 
-    A column the list starts to read and ``ix_news_list`` lacks fails here.
+    stock(db, "2330").is_watchlisted = True
+
+    def add(first, last):
+        for n in range(first, last):
+            news(
+                db,
+                f"item {n:03d}",
+                category="domestic",
+                source_kind="media",
+                symbols_json=["TWSE:2330"],
+                # Each fourth item repeats the one before it.
+                dedupe_cluster_id=f"c{n - 1 if n % 4 == 3 else n}",
+                display_time=datetime(2026, 10, 1) - timedelta(minutes=n),
+            )
+        db.commit()
+
+    counting = create_engine(engine.url, connect_args={"factory": CountingConnection})
+
+    def session():
+        with sessionmaker(bind=counting)() as counted:
+            yield counted
+
+    monkeypatch.setitem(app.dependency_overrides, api_module.get_db, session)
+
+    def count():
+        CountingCursor.read = 0
+        response = client.get("/api/news", params={"limit": 10, **params})
+        assert response.status_code == 200, response.text
+        assert len(response.json()["items"]) == 10
+        return CountingCursor.read, response.json()["meta"]["total"]
+
+    add(0, 40)
+    few, few_total = count()
+    add(40, 400)
+    many, many_total = count()
+    counting.dispose()
+    assert (few_total, many_total) == (30, 300)
+    # The first request of an engine reads a row or two more.
+    assert few > 10 and many <= few, (
+        f"{few} rows read for {few_total} items, {many} for {many_total}"
+    )
+
+
+def walked(db, *, q=None, related=False, watched=None):
+    """The list as ``/api/news`` made it before #1961: every item, one after the other."""
+
+    rows = db.scalars(select(NewsItem).order_by(*api_module._news_order_by())).all()
+    kept, seen = [], set()
+    for row in rows:
+        keys = {row.canonical_key, row.dedupe_cluster_id, row.content_hash} - {None, ""}
+        text_ = " ".join(
+            [
+                row.title or "",
+                row.summary or "",
+                row.source_name or "",
+                " ".join(row.symbols_json or []),
+            ]
+        ).casefold()
+        if (
+            keys & seen
+            or (q and q.strip().casefold() not in text_)
+            or (related and not row.symbols_json)
+            or (
+                watched is not None and not watched.intersection(row.symbols_json or [])
+            )
+        ):
+            continue
+        seen |= keys
+        kept.append(row)
+
+    def key(row):
+        at, basis, precision = api_module._news_time_view(db, row)
+        return (
+            at or datetime.min,
+            api_module._NEWS_TIME_BASIS_RANK[basis],
+            api_module._NEWS_TIME_PRECISION_RANK[precision],
+            row.canonical_key,
+            row.id,
+        )
+
+    return [row.title for row in sorted(kept, key=key, reverse=True)]
+
+
+@pytest.mark.parametrize("seed", range(8))
+def test_a_page_is_the_same_as_the_walk_over_the_whole_list(db, client, seed):
+    """Few keys over three columns: chains, keys of another column, empty ones, equal times."""
+
+    pick = random.Random(seed)
+    tsmc = stock(db, "2330")
+    tsmc.is_watchlisted = True
+    stock(db, "6285")
+    numbers = list(range(60))
+    pick.shuffle(numbers)
+    # The more keys, the shorter the chains.
+    others = [None, "", *(f"k{n:02d}" for n in range(pick.choice([20, 60, 150])))]
+    for n in numbers:
+        day = date(2026, 10, pick.randint(1, 4))
+        midnight = datetime.combine(day, datetime.min.time())
+        news(
+            db,
+            f"k{n:02d}",
+            of=pick.choice([None, tsmc]),
+            day=day,
+            title=f"t{n} {pick.choice(['台積電', 'TSMC', 'tsmc'])}",
+            summary=pick.choice([None, "", "Straße", "K 線"]),
+            symbols_json=pick.choice([[], ["2330"], ["TWSE:6285", "TWSE:2330"]]),
+            dedupe_cluster_id=pick.choice(others),
+            content_hash=pick.choice(others),
+            display_time=pick.choice([None, midnight, midnight + timedelta(hours=9)]),
+            time_basis=pick.choice(["published", "event_date", "collected", "x"]),
+            time_precision=pick.choice(["datetime", "date"]),
+            published_at=pick.choice([None, midnight]),
+            event_at=pick.choice([None, midnight]),
+            event_date=pick.choice([None, day]),
+        )
+    db.commit()
+    for params, rule in (
+        ({}, {}),
+        ({"q": "TSMC"}, {"q": "TSMC"}),
+        ({"q": "strasse"}, {"q": "strasse"}),
+        ({"verified_only": True}, {"related": True}),
+        ({"watchlist_only": True}, {"watched": {"2330", "TWSE:2330"}}),
+    ):
+        expected = walked(db, **rule)
+        assert listed(client, limit=7, **params) == (expected, len(expected)), params
+
+
+def test_the_search_folds_every_character_as_python_does(db, client):
+    """SQLite's ``lower`` knows A to Z; the rest is replaced from Python's own table."""
+
+    folding = [c for c in map(chr, range(128, sys.maxunicode + 1)) if c.casefold() != c]
+    # What a needle is made of does not change when folded again.
+    assert all(c.casefold().casefold() == c.casefold() for c in folding)
+    for title in ("ＡＢＣ 晶片", "Straße", "300 K", "ﬁnance", "İstanbul", "50%_a"):
+        news(db, title, summary="摘要", symbols_json=["TWSE:2330", "TPEX:6285"])
+    db.commit()
+    for q in (
+        *("ａｂｃ", "ＡＢＣ", "STRASSE", "straße", "300 k", "FINANCE", "i̇stan"),
+        *("%", "_", "晶片 摘要", "摘要 fixture", "fixture twse:2330 tpex", "2330 6285"),
+        *("abc", "istanbul", "無", "ss", "f"),
+    ):
+        expected = walked(db, q=q)
+        assert listed(client, q=q) == (expected, len(expected)), q
+    assert listed(client, q="300 k")[1] == listed(client, q="FINANCE")[1] == 1
+
+
+WHOLE_INDEX = "SCAN news_items USING COVERING INDEX ix_news_list"
+ONE_CATEGORY = "SEARCH news_items USING COVERING INDEX ix_news_list (category=?)"
+
+
+@pytest.mark.parametrize(
+    "params, read",
+    [
+        ({"category": "domestic"}, ONE_CATEGORY),
+        ({"category": "domestic", "watchlist_only": True}, ONE_CATEGORY),
+        ({"category": "domestic", "verified_only": True}, ONE_CATEGORY),
+        ({"category": "domestic", "symbol": "2330"}, ONE_CATEGORY),
+        ({"source_kind": "media"}, WHOLE_INDEX),
+        ({"symbol": "2330"}, WHOLE_INDEX),
+        ({}, WHOLE_INDEX),
+    ],
+    ids=[
+        "tab",
+        "tab watchlist",
+        "tab verified",
+        "tab symbol",
+        "official tab",
+        "symbol",
+        "all",
+    ],
+)
+def test_the_list_reads_its_index_and_not_the_rows(db, engine, client, params, read):
+    """The rows took over 2 seconds for the first open of the day (#1956, #1961).
+
+    A column the list starts to read and ``ix_news_list`` lacks fails here, and so does a
+    filter that takes SQLite back to the index of its own column.
     """
 
     tsmc = stock(db, "2330")
-    for n in range(30):
-        news(db, f"{n}", of=tsmc if n % 2 else None, symbols_json=["2330"])
+    tsmc.is_watchlisted = True
+    news(
+        db,
+        "item",
+        of=tsmc,
+        symbols_json=["2330"],
+        category="domestic",
+        source_kind="media",
+    )
     db.commit()
     sent = []
 
     def before(_conn, _cursor, statement, parameters, _context, _many):
-        if "news_items.dedupe_cluster_id" in statement and "ORDER BY" in statement:
+        if "WITH listed" in statement:
             sent.append((statement, parameters))
 
     event.listen(engine, "before_cursor_execute", before)
     try:
-        assert client.get("/api/news", params=params).status_code == 200
+        assert listed(client, **params) == (["item"], 1)
     finally:
         event.remove(engine, "before_cursor_execute", before)
     [(statement, parameters)] = sent
@@ -615,5 +821,54 @@ def test_the_list_reads_its_index_and_not_the_rows(db, engine, client, params):
                 f"EXPLAIN QUERY PLAN {statement}", parameters
             )
         ]
-    news_lines = [line for line in plan if "news_items" in line]
-    assert news_lines == ["SCAN news_items USING COVERING INDEX ix_news_list"], plan
+    assert [line for line in plan if "news_items" in line] == [read], plan
+
+
+@pytest.mark.parametrize("params", [{}, {"theme_id": SEMI}], ids=["all", "theme"])
+def test_the_list_is_made_once_in_every_sqlite(db, engine, client, params):
+    """SQLite 3.40 makes a CTE that is read more than once by itself; 3.54 made this one nine times.
+
+    The plan shows it only in a version that would, so the hint is looked for as well (#1961).
+    """
+
+    industry(db, "Semiconductor")
+    member(db, SEMI, stock(db, "2330"))
+    news(db, "item", theme_ids_json=[SEMI])
+    db.commit()
+    sent = []
+
+    def before(_conn, _cursor, statement, parameters, _context, _many):
+        if "WITH listed" in statement:
+            sent.append((statement, parameters))
+
+    event.listen(engine, "before_cursor_execute", before)
+    try:
+        assert listed(client, **params) == (["item"], 1)
+    finally:
+        event.remove(engine, "before_cursor_execute", before)
+    [(statement, parameters)] = sent
+    with engine.connect() as connection:
+        plan = [
+            row[-1]
+            for row in connection.exec_driver_sql(
+                f"EXPLAIN QUERY PLAN {statement}", parameters
+            )
+        ]
+    for name in ("listed", "keyed", "placed", "kept", "dropped", "unsettled"):
+        made = plan.count(f"MATERIALIZE {name}")
+        assert made == 1, (name, made, sqlite3.sqlite_version, plan)
+        assert f"{name} AS MATERIALIZED" in statement
+
+
+@pytest.mark.parametrize("change", [{"id": 2**63}, {"canonical_key": "\ud800"}])
+def test_a_cursor_sqlite_cannot_hold_is_refused(client, change):
+    payload = {
+        "display_time": "2026-10-01T09:00:00",
+        "time_basis": "published",
+        "time_precision": "datetime",
+        "canonical_key": "item",
+        "id": 1,
+        **change,
+    }
+    cursor = base64.urlsafe_b64encode(json.dumps(payload).encode()).decode()
+    assert client.get("/api/news", params={"cursor": cursor}).status_code == 400

@@ -3319,15 +3319,16 @@ class NewsItem(Base):
             sqlite_where=text("event_id IS NULL AND theme_ids_json != '[]'"),
         ),
         # Every column the /api/news list reads of each item, so that it reads this and
-        # not the rows (#1956).  A column the list starts to read must be added here.
+        # not the rows (#1956); category first, for the tabs.  A column the list starts to
+        # read must be added here.
         Index(
             "ix_news_list",
-            "symbols_json",
-            "status",
-            "time_consistency",
             "category",
             "source_kind",
+            "status",
+            "time_consistency",
             "impact_direction",
+            "symbols_json",
             "canonical_key",
             "dedupe_cluster_id",
             "content_hash",

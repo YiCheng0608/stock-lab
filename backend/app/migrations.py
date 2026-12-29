@@ -783,8 +783,8 @@ def create_redundant_indexes(connection) -> None:
 
 NEWS_LIST_INDEX = (
     "CREATE INDEX IF NOT EXISTS ix_news_list ON news_items ("
-    "symbols_json, status, time_consistency, category, "
-    "source_kind, impact_direction, canonical_key, "
+    "category, source_kind, status, time_consistency, "
+    "impact_direction, symbols_json, canonical_key, "
     "dedupe_cluster_id, content_hash, display_time, "
     "time_basis, time_precision, published_at, event_at, "
     "event_date, event_id, collected_at)"

@@ -3,12 +3,13 @@
 Revision ID: 0090_news_list_index
 Revises: 0089_news_feed_themes_index
 
-``/api/news`` walks all the news for its filters, its deduplication and its total
-(Issue #1956).  It read every row for that, about 230 MB from disk once the pages
-had left the memory: 4 seconds for the first open of the day.  ``ix_news_list``
-holds the columns it needs (19 MB on the production copy, built in half a second)
-and the rows are not read.  SQLite uses it only for a query that hides the status
-and the display time from their own indexes (``app.api.news``).
+``/api/news`` goes through all the news of a tab, or of the whole table for one
+stock, for its filters, its deduplication and its total (Issues #1956, #1961).  It
+read the rows for that: over 2 seconds for the first open once their pages had left
+the memory.  ``ix_news_list`` holds the columns it needs (21 MB on the production
+copy) and the rows are not read.  ``category`` comes first, so that a tab reads only
+its own part.  SQLite uses it only for a query that hides the status, the time
+consistency and the source kind from their own indexes (``app.api.news``).
 
 Additive: no row is read out or changed.  The downgrade drops the index.
 """
@@ -21,8 +22,8 @@ from sqlalchemy import inspect
 # The same statement as the models and the fallback step (app.migrations).
 INDEX = (
     "CREATE INDEX IF NOT EXISTS ix_news_list ON news_items ("
-    "symbols_json, status, time_consistency, category, "
-    "source_kind, impact_direction, canonical_key, "
+    "category, source_kind, status, time_consistency, "
+    "impact_direction, symbols_json, canonical_key, "
     "dedupe_cluster_id, content_hash, display_time, "
     "time_basis, time_precision, published_at, event_at, "
     "event_date, event_id, collected_at)"

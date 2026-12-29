@@ -146,8 +146,10 @@ QUERY = (
     "query OpenQuestions($owner:String!,$name:String!){"
     "repository(owner:$owner,name:$name){"
     f"{GOVERNANCE_FIELDS} "
-    # The open research-loop Issues, counted only (#1582): the same call, no other gh.
-    f'research:issues(states:OPEN,labels:["{RESEARCH_LABEL}"]){{totalCount}} '
+    # The open research-loop Issues, counted (#1582), and their numbers for
+    # topic_request.py (#1963): the same call, no other gh.
+    f'research:issues(states:OPEN,labels:["{RESEARCH_LABEL}"],first:20)'
+    "{totalCount nodes{number}} "
     # When the research list's body was last edited (#1892); a comment does not change it.
     f"researchList:issue(number:{RESEARCH_LIST_ISSUE}){{lastEditedAt}} "
     f"issues(states:OPEN,first:{PAGE}){{totalCount nodes{{{_THREAD}}}}}"
