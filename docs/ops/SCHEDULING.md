@@ -140,9 +140,11 @@ period_backfill 步驟呼叫 [`worker.period_backfill.run_period_backfill(目標
   - 上述三表的 hash（GET），只算啟用（`active`）的群組與它們的成員：投影不讀沒啟用的群組，所以題材探索在 collect 之後寫的候選題材不會讓投影過期（[#1869](https://github.com/YiCheng0608/stock-lab/issues/1869)）；群組被啟用或停用時會。action tier 的指紋仍算全部。
 - **更正既有 Event**：經 ORM 或 session 的 `update(Event)` 改的，同一筆交易就把投影標成過期（`app.models` 的監聽；rollback 時標記一起消失），下一個新聞 GET 會補投影。**用原生 SQL 或 `bulk_*` 直接改內容的，GET 看不到**：改完要跑 `python -m worker.cli news-project`，不跑就要等下一次 collect（完整指紋對不上，整批投影）。目前寫 Event 內容的只有 `pipeline._write_event`，走 ORM；新增看不到的寫法會被測試擋下（[GUARDRAILS](../GUARDRAILS.md#規則與強制手段)）。`tools/ops/convert_json.py` 只換 `details_json` 的儲存格式，內容不變，不必重新投影。
 - **`events.updated_at`**：ORM 與 `update(Event)` 改到 Event 時更新（`onupdate`）；原生 SQL 不會自動更新，要自己設，沒設時由完整指紋的內容總和接住。
-- **新聞頁的清單**（[#1978](https://github.com/YiCheng0608/stock-lab/issues/1978)，`app.news_list`）：`/api/news` 國內、國際、官方公告（與各自加 `verified_only`）去重、排序後的清單與總數存在 `news_list_entries`、`news_list_totals`，每則新聞的代號存在 `news_item_symbols`（`symbol`、`watchlist_only` 由它找新聞，再照原本的 SQL 去重）。`news_list_state` 只有一列，記清單是不是最新。
+- **新聞頁的清單**（[#1978](https://github.com/YiCheng0608/stock-lab/issues/1978)，`app.news_list`）：`/api/news` 國內、國際、官方公告（與各自加 `verified_only`）去重、排序後的清單與總數存在 `news_list_entries`、`news_list_totals`，每則新聞的代號存在 `news_item_symbols`（`symbol`、`watchlist_only` 由它找新聞，再照原本的 SQL 去重）。`news_list_state` 只有一列，記清單是不是最新、用哪一版規則算的。
   - **標過期**：`news_items` 與 `events` 上的 5 個 trigger（`app.models.NEWS_LIST_MARKS`）在寫入的同一筆交易把 `version` 加一，ORM、`update()`／`delete()`、開新聞頁觸發的投影、直接下 SQL 都算；只看清單會讀的欄位，所以改摘要、方向或寫 AI 判讀不會標過期。
   - **更新**：`worker.cli news` 收完所有來源後更新一次；collect、`events backfill`、`themes`、`industry repair`、`instruments repair`、`news-project` 在 commit 後也更新。整份重算，只寫有變的列；計算途中又有新聞寫入就重算，最多 3 次。
+  - **連續收多天只更新一次**（`news_list_updated_once`）：`backfill` 的逐日、重試與各段，以及 daily 補抓缺日，都在全部跑完後才更新；中斷時清單維持過期。`tools/research/history_backfill.py` 每個月是一個程序，帶 `--skip-news-list`，整批都不更新：研究 DB 沒有新聞頁。
+  - **規則版本**：改了分頁、去重或排序，就把 `app.news_list.NEWS_LIST_RULES` 加一；舊規則算的清單會當成過期，部署後跑 `news-project` 重算。
   - **過期時**：頁面照原本的 SQL 算，內容正確、比較慢。更新失敗不影響收新聞的結果：清單維持過期，`news` 日誌的 `news_list.status` 是 `failed` 或 `superseded`，下一次收新聞再做。開新聞頁觸發投影、或直接下 SQL 改了新聞時也是等下一次；要立即更新就跑 `python -m worker.cli news-project`。
 - **規則變更**：改了投影規則，讓同一筆 Event 投影出不同結果時，要升 `NEWS_PROJECTION_VERSION`。部署後跑一次 `python -m worker.cli news-project`，讓第一個開頁的人不必等投影（[RELEASE](../RELEASE.md#含-migration-的版本)）。
 

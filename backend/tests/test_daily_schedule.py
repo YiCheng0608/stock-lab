@@ -11,6 +11,7 @@ import pytest
 from sqlalchemy import create_engine, select, update
 from sqlalchemy.orm import sessionmaker
 
+from app import news_list
 from app.clock import utcnow
 from app.db import enable_sqlite_foreign_keys
 from app.migrations import upgrade_database
@@ -2074,6 +2075,26 @@ def test_catchup_can_be_turned_off(database, monkeypatch):
     result = pipeline.run_daily(MONDAY, catchup_sessions=0)
     assert result["status"] == "success" and "catchup" not in result
     assert log.calls == [(MONDAY, "snapshot")]
+
+
+def test_catchup_updates_the_news_lists_once_for_all_its_days(database, monkeypatch):
+    made = []
+    monkeypatch.setattr(
+        news_list, "_rebuild", lambda db: made.append(1) or {"status": "updated"}
+    )
+    days = [date(2026, 9, 3), date(2026, 9, 4)]
+    monkeypatch.setattr(schedule_runs, "catchup_dates", lambda *_: (days, days))
+    monkeypatch.setattr(schedule_runs, "_catchup_adapter", lambda: None)
+
+    def collect(day, **_kwargs):
+        with database() as db:
+            news_list.update_news_list(db)
+        assert made == []
+        return {"status": "success", "records": 1}
+
+    monkeypatch.setattr(pipeline, "collect", collect)
+    assert schedule_runs._catchup_step(date(2026, 9, 7), 5)["status"] == "success"
+    assert made == [1]
 
 
 def test_catchup_collects_a_missed_session_through_the_backfill_path(

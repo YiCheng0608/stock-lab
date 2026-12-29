@@ -3438,6 +3438,8 @@ class NewsListState(Base):
     version: Mapped[int] = mapped_column(Integer)
     # The version the lists were made from; current when the two are equal.
     built_version: Mapped[int] = mapped_column(Integer)
+    # The app.news_list.NEWS_LIST_RULES they were made by; any other is old as well.
+    rules: Mapped[int] = mapped_column(Integer)
     # How often they were stored: tells one update of another one's.
     builds: Mapped[int] = mapped_column(Integer)
 
@@ -3490,8 +3492,8 @@ NEWS_LIST_MARKS = (
     _news_list_mark("event_delete", "DELETE ON events"),
 )
 NEWS_LIST_FIRST_STATE = (
-    "INSERT OR IGNORE INTO news_list_state (id, version, built_version, builds)"
-    " VALUES (1, 1, 0, 0)"
+    "INSERT OR IGNORE INTO news_list_state (id, version, built_version, rules, builds)"
+    " VALUES (1, 1, 0, 0, 0)"
 )
 
 

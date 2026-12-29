@@ -151,7 +151,7 @@ from .news import (
 )
 from .news_list import (
     codes_containing,
-    news_list_is_current,
+    current_version,
     news_with_codes,
     stored_page,
     stored_scope,
@@ -2172,18 +2172,51 @@ def _made_news_page(
     """One page of a list that is not stored: filtered, deduplicated and counted now."""
 
     wanted = symbol.strip() if symbol else ""
-    # The watchlist is read once for the whole list, never per item (#523).
-    watched = _watchlist_symbol_keys(db) if watchlist_only else None
+    filters: dict[str, Any] = {
+        "after": after,
+        "limit": limit,
+        "q": q,
+        "category": category,
+        "wanted": wanted,
+        "theme_id": theme_id,
+        "source_kind": source_kind,
+        "impact_direction": impact_direction,
+        "time_consistency": time_consistency,
+        "verified_only": verified_only,
+        # The watchlist is read once for the whole list, never per item (#523).
+        "watched": _watchlist_symbol_keys(db) if watchlist_only else None,
+    }
     # The items of a few stocks are found from their codes, not among all the news (#1978).
     # A theme starts from its own few items already.
-    by_code = (
-        bool(wanted or watched is not None)
-        and not theme_id
-        and news_list_is_current(db)
-    )
-    codes: Iterable[str] | None = None
-    if by_code:
-        codes = codes_containing(db, wanted) if wanted else watched or ()
+    if (wanted or watchlist_only) and not theme_id:
+        version = current_version(db)
+        if version is not None:
+            codes = codes_containing(db, wanted) if wanted else filters["watched"]
+            page = _filtered_news_page(db, codes=codes, **filters)
+            # Several statements: news written between them is in one and not in another.
+            # The version is still the same when nothing was.
+            if current_version(db) == version:
+                return page
+    return _filtered_news_page(db, codes=None, **filters)
+
+
+def _filtered_news_page(
+    db: Session,
+    *,
+    codes: Iterable[str] | None,
+    after: tuple[Any, ...] | None,
+    limit: int,
+    q: str | None,
+    category: str | None,
+    wanted: str,
+    theme_id: str | None,
+    source_kind: str | None,
+    impact_direction: str | None,
+    time_consistency: str | None,
+    verified_only: bool,
+    watched: set[str] | None,
+) -> tuple[list[int], bool, int]:
+    """The page from the items of the stored ``codes``, or with None from all the news."""
 
     def plain(column: Any) -> Any:
         # Off the index of the tab as well: the codes keep fewer.
@@ -2220,15 +2253,15 @@ def _made_news_page(
         query = query.where(theme_news_condition(db, theme_id))
     if codes is not None:
         query = query.where(news_with_codes(codes))
-    if wanted and not by_code:
+    if wanted and codes is None:
         query = query.where(symbol_news_condition(wanted))
     if q and q.strip():
         query = query.where(text_news_condition(q.strip().casefold()))
     # NEWS_SPEC §6: the verified relations are symbols_json, the same list the
     # card's tags come from (instruments, or the bare codes as a fallback).
-    if watchlist_only:
-        if wanted or not by_code:
-            query = query.where(watched_news_condition(watched or ()))
+    if watched is not None:
+        if wanted or codes is None:
+            query = query.where(watched_news_condition(watched))
     elif verified_only:
         query = query.where(related_news_condition())
     # Use the persisted/derived immutable key for both ordering and paging.

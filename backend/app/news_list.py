@@ -13,9 +13,10 @@ Three tables hold the result for what the news page asks for:
 
 ``news_list_state`` says whether they are current.  Triggers (``app.models.NEWS_LIST_MARKS``)
 raise ``version`` in the transaction of any write that can change a list, raw SQL included;
-``built_version`` is the version the tables were made from.  While the two differ the page is
-made as before: slower, and right.  ``update_news_list`` makes them equal again; the jobs that
-write news call it after their commit.
+``built_version`` is the version the tables were made from, ``rules`` the ``NEWS_LIST_RULES``
+they were made by.  While either differs the page is made as before: slower, and right.
+``update_news_list`` makes them equal again; the jobs that write news call it after their
+commit, and a job that collects many days calls it once (``news_list_updated_once``).
 """
 
 from __future__ import annotations
@@ -23,7 +24,9 @@ from __future__ import annotations
 import json
 import logging
 import time
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable, Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from typing import Any
 
 from sqlalchemy import (
@@ -59,13 +62,20 @@ VERIFIED = "&verified_only"
 SCOPES = tuple(
     f"{field}={value}{relation}" for field, value in TABS for relation in ("", VERIFIED)
 )
+# How the lists are made: raise it with any change to the tabs, to what _wanted keeps or to
+# the order, so that lists stored by the program before count as old
+# (test_a_change_of_the_rules_needs_a_new_number).
+NEWS_LIST_RULES = 1
 # News written while the lists are worked out makes them old before they are stored.
 ATTEMPTS = 3
 
-_STATE = text("SELECT version, built_version, builds FROM news_list_state WHERE id = 1")
-_CURRENT = text(
-    "SELECT 1 FROM news_list_state WHERE id = 1 AND version = built_version"
+_STATE = text(
+    "SELECT version, built_version, rules, builds FROM news_list_state WHERE id = 1"
 )
+_IS_CURRENT = f"version = built_version AND rules = {NEWS_LIST_RULES}"
+_CURRENT = text(f"SELECT version FROM news_list_state WHERE id = 1 AND {_IS_CURRENT}")
+# Set inside news_list_updated_once: whether an update was asked for there.
+_PUT_OFF: ContextVar[list[bool] | None] = ContextVar("news_list_put_off", default=None)
 _ENTRY = "sort_time, sort_basis, sort_precision, canonical_key, news_id"
 _NEWEST_FIRST = ", ".join(f"{column} DESC" for column in _ENTRY.split(", "))
 
@@ -77,13 +87,21 @@ def stored_scope(
 
     if bool(category) == bool(source_kind):
         return None
-    scope = f"category={category}" if category else f"source_kind={source_kind}"
-    scope += VERIFIED if verified_only else ""
-    return scope if scope in SCOPES else None
+    tab = ("category", category) if category else ("source_kind", source_kind)
+    # The pair itself: a value of the request may hold what a scope is written with.
+    if tab not in TABS:
+        return None
+    return f"{tab[0]}={tab[1]}{VERIFIED if verified_only else ''}"
+
+
+def current_version(db: Session) -> int | None:
+    """The version of the news the lists are current for; None while they are old."""
+
+    return db.execute(_CURRENT).scalar()
 
 
 def news_list_is_current(db: Session) -> bool:
-    return db.execute(_CURRENT).scalar() is not None
+    return current_version(db) is not None
 
 
 def stored_page(
@@ -112,7 +130,7 @@ def stored_page(
             "JOIN news_list_totals AS totals ON totals.scope = :scope "
             f"LEFT JOIN (SELECT {_ENTRY} FROM news_list_entries WHERE scope = :scope "
             f"{below}ORDER BY {_NEWEST_FIRST} LIMIT :rows) AS page "
-            "WHERE state.id = 1 AND state.version = state.built_version "
+            f"WHERE state.id = 1 AND {_IS_CURRENT} "
             f"ORDER BY {_NEWEST_FIRST}"
         ),
         values,
@@ -249,13 +267,13 @@ def _rebuild(db: Session) -> dict[str, Any]:
     if state is None:
         db.execute(
             text(
-                "INSERT OR IGNORE INTO news_list_state (id, version, built_version, builds)"
-                " VALUES (1, 1, 0, 0)"
+                "INSERT OR IGNORE INTO news_list_state "
+                "(id, version, built_version, rules, builds) VALUES (1, 1, 0, 0, 0)"
             )
         )
         db.commit()
         state = db.execute(_STATE).one()
-    if state.version == state.built_version:
+    if state.version == state.built_version and state.rules == NEWS_LIST_RULES:
         return {"status": "current"}
     entries, codes = _wanted(db)
     stored: dict[str, set[tuple[Any, ...]]] = {}
@@ -278,10 +296,11 @@ def _rebuild(db: Session) -> dict[str, Any]:
     # stored rows the differences were taken from.
     ours = db.execute(
         text(
-            "UPDATE news_list_state SET built_version = :version, builds = builds + 1 "
+            "UPDATE news_list_state "
+            "SET built_version = :version, rules = :rules, builds = builds + 1 "
             "WHERE id = 1 AND version = :version AND builds = :builds"
         ),
-        {"version": state.version, "builds": state.builds},
+        {"version": state.version, "rules": NEWS_LIST_RULES, "builds": state.builds},
     )
     if ours.rowcount != 1:
         db.rollback()
@@ -326,8 +345,13 @@ def update_news_list(db: Session) -> dict[str, Any]:
 
     In a session of its own on the caller's database.  Failing leaves them marked old:
     the page is made as before and the next job that writes news tries again.
+    Inside ``news_list_updated_once`` it is only noted.
     """
 
+    put_off = _PUT_OFF.get()
+    if put_off is not None:
+        put_off.append(True)
+        return {"status": "put_off"}
     result: dict[str, Any] = {"status": "failed"}
     try:
         with Session(db.get_bind()) as own:
@@ -339,3 +363,26 @@ def update_news_list(db: Session) -> dict[str, Any]:
         result = {"status": "failed", "error": f"{type(exc).__name__}: {exc}"}
     LOGGER.warning("news list not updated, the page is made without it: %s", result)
     return result
+
+
+@contextmanager
+def news_list_updated_once(session: Callable[[], Session] | None) -> Iterator[None]:
+    """One update at the end for all that are asked for inside, also when nested.
+
+    For a job that collects many days: an update reads all the news stored, so one for each
+    day made a history backfill slower with every day it had added (#715, #1978).  Left by an
+    error, or without ``session``, the lists stay marked old: the page is right, and slower.
+    """
+
+    if _PUT_OFF.get() is not None:
+        yield
+        return
+    asked: list[bool] = []
+    token = _PUT_OFF.set(asked)
+    try:
+        yield
+    finally:
+        _PUT_OFF.reset(token)
+    if asked and session is not None:
+        with session() as db:
+            update_news_list(db)

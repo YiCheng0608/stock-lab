@@ -75,6 +75,7 @@ from app.db import ensure_schema, schema_is_current, schema_revisions
 from app.migration_revisions import REVISIONS
 from app.market_overview import count_market_bars
 from app.models import ScheduleRun, ScheduleRunStep
+from app.news_list import news_list_updated_once
 from worker import (
     institutional_refetch,
     period_backfill,
@@ -489,6 +490,8 @@ def catchup_dates(
     return sorted(checked), sorted(missing)
 
 
+# Once for all the missing days (#1978).
+@news_list_updated_once(lambda: pipeline.SessionLocal())
 def _catchup_step(target: date, sessions: int) -> dict[str, Any]:
     """Collect the missing recent sessions through the backfill's one-day path."""
 

@@ -8,7 +8,11 @@ news stored.
 
 from __future__ import annotations
 
+import ast
+import hashlib
+import inspect as python_inspect
 import random
+import re
 import shutil
 import sqlite3
 from datetime import date, datetime, timedelta
@@ -21,7 +25,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 import app.api as api_module
 import app.main as main_module
-from app import migrations, news_list
+from app import migrations, news_list, news_theme_filter
 from app.db import Base, enable_sqlite_foreign_keys
 from app.main import app
 from app.models import (
@@ -34,7 +38,11 @@ from app.models import (
     NewsListTotal,
     NewsLlmResult,
 )
-from app.news_list import news_list_is_current, update_news_list
+from app.news_list import (
+    news_list_is_current,
+    news_list_updated_once,
+    update_news_list,
+)
 
 REVISION = "0090_news_list"
 PREVIOUS = "0089_news_feed_themes_index"
@@ -473,6 +481,135 @@ def test_an_update_that_fails_leaves_the_page_as_it_was_made_before(
     assert pages(client, **TAB)[0][0] == ["new", "b", "a"]
     assert update_news_list(db)["status"] == "updated"
     assert pages(client, **TAB)[0][0] == ["new", "b", "a"]
+
+
+@pytest.mark.parametrize(
+    "params",
+    [{"symbol": "2330"}, {"watchlist_only": True}],
+    ids=["symbol", "watchlist"],
+)
+def test_news_written_while_a_page_is_found_by_codes_is_in_it_whole(
+    db, engine, client, monkeypatch, params
+):
+    """The codes and the news are read by several statements; the page is not of both times."""
+
+    stock(db, "2330", is_watchlisted=True)
+    db.add_all([item("moves", symbols_json=["TWSE:2330"]), item("other")])
+    db.commit()
+    assert update_news_list(db)["status"] == "updated"
+    find, written = api_module.news_with_codes, []
+
+    def write_then_find(codes):
+        # After the state and the codes were read, before the news is.
+        if not written:
+            written.append(True)
+            with Session(engine) as other:
+                other.execute(
+                    update(NewsItem)
+                    .where(NewsItem.canonical_key == "moves")
+                    .values(symbols_json=[])
+                )
+                other.add(item("new", symbols_json=["TWSE:2330"]))
+                other.commit()
+        return find(codes)
+
+    monkeypatch.setattr(api_module, "news_with_codes", write_then_find)
+    during = pages(client, **params)
+    assert written and not news_list_is_current(db)
+    assert [(page[0], page[3]) for page in during] == [(["new"], 1)]
+    assert pages(client, **params) == during
+
+
+# --- which lists, by which rules ------------------------------------------------------
+
+
+def test_a_value_that_looks_like_a_stored_list_is_not_one(db, client):
+    db.add(item("a", symbols_json=["TWSE:2330"]))
+    db.commit()
+    assert update_news_list(db)["status"] == "updated"
+    assert pages(client, category="domestic&verified_only") == [([], False, None, 0)]
+    assert pages(client, source_kind="domestic") == [([], False, None, 0)]
+
+
+def test_lists_made_by_other_rules_are_old(db, client, current, monkeypatch):
+    before = pages(client, **TAB)
+    db.execute(text("UPDATE news_list_state SET rules = rules - 1"))
+    db.execute(text("DELETE FROM news_list_entries"))
+    db.commit()
+    assert not news_list_is_current(db)
+    assert pages(client, **TAB) == before
+    assert update_news_list(db)["status"] == "updated"
+    assert news_list_is_current(db)
+
+
+def test_a_change_of_the_rules_needs_a_new_number():
+    """Red: raise NEWS_LIST_RULES when the lists come out different, then store the new hash."""
+
+    parts = [
+        ast.unparse(ast.parse(python_inspect.getsource(function)))
+        for function in (news_list._wanted, news_theme_filter._sort_columns)
+    ]
+    parts += [
+        repr(news_list.SCOPES),
+        repr(news_theme_filter.NEWS_TIME_BASIS_RANK),
+        repr(news_theme_filter.NEWS_TIME_PRECISION_RANK),
+    ]
+    found = hashlib.sha256("\n".join(parts).encode()).hexdigest()[:16]
+    assert (news_list.NEWS_LIST_RULES, found) == (1, "b06953d28a924afb")
+
+
+# --- who updates them -----------------------------------------------------------------
+
+
+def test_every_job_that_projects_news_updates_the_lists():
+    """The jobs' own tests cover collect, news and news-project; this one the others."""
+
+    worker = Path(__file__).resolve().parents[1] / "worker"
+    sources = {path.name: path.read_text("utf-8") for path in worker.glob("*.py")}
+    projecting = {
+        name
+        for name, source in sources.items()
+        if re.search(r"\bproject_(touched_)?news\(", source)
+    }
+    assert {"pipeline.py", "news_projection.py", "themes.py"} <= projecting
+    assert {
+        name
+        for name in projecting | {"news_batch.py"}
+        if "update_news_list(db)" not in sources[name]
+    } == set()
+
+
+def test_updates_asked_for_together_are_made_once(db, engine, monkeypatch):
+    made, rebuild = [], news_list._rebuild
+    monkeypatch.setattr(
+        news_list, "_rebuild", lambda own: made.append(1) or rebuild(own)
+    )
+
+    def write(key):
+        db.add(item(key))
+        db.commit()
+        assert update_news_list(db) == {"status": "put_off"}
+
+    def session():
+        return Session(engine)
+
+    with news_list_updated_once(session):
+        write("a")
+        with news_list_updated_once(session):
+            write("b")
+        assert made == [] and not news_list_is_current(db)
+    assert made == [1] and news_list_is_current(db)
+    # Broken off, or told not to: old, and right by the page's own SQL.
+    with pytest.raises(KeyboardInterrupt), news_list_updated_once(session):
+        write("c")
+        raise KeyboardInterrupt
+    with news_list_updated_once(None):
+        write("d")
+    assert made == [1] and not news_list_is_current(db)
+    with news_list_updated_once(session):
+        pass
+    assert made == [1], "nothing was asked for"
+    assert update_news_list(db)["status"] == "updated"
 
 
 # --- the work of a page ---------------------------------------------------------------

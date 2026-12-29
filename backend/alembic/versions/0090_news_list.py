@@ -44,8 +44,8 @@ READ = (
     "collected_at",
 )
 FIRST_STATE = (
-    "INSERT OR IGNORE INTO news_list_state (id, version, built_version, builds)"
-    " VALUES (1, 1, 0, 0)"
+    "INSERT OR IGNORE INTO news_list_state (id, version, built_version, rules, builds)"
+    " VALUES (1, 1, 0, 0, 0)"
 )
 RAISE = " BEGIN UPDATE news_list_state SET version = version + 1 WHERE id = 1; END"
 MARKS = {
@@ -84,6 +84,7 @@ def _tables() -> dict[str, tuple[Column, ...]]:
             Column("id", Integer, primary_key=True, nullable=False),
             Column("version", Integer, nullable=False),
             Column("built_version", Integer, nullable=False),
+            Column("rules", Integer, nullable=False),
             Column("builds", Integer, nullable=False),
         ),
     }
