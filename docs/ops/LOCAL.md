@@ -114,11 +114,11 @@ Issue 狀態、worktree 清單（git 沒有輸出或沒列出本 checkout 也算
 | 有任務檔，但沒有連到 `n` 的完整網址（`github.com/<owner>/<repo>/issues/<n>` 或 `/pull/<n>`） | 保留 `no_task_link` |
 | 沒有 `task/` 或裡面沒有 `.md` | 保留 `no_task_file` |
 
-`close_task.sh <n>` 遇到要保留時照常結案，該單的 Docker 資源留著（step `docker_kept:…`）。`--extra-dir` 指定的 `~/t<n>`（自己那張單）不需要證據，只有別的專案用到 `n` 才留；別張單的 `~/t<m>` 照上表判斷（step `extra_kept:…`）。留下來的要人看過再手動刪。
+`close_task.sh <n>` 遇到要保留時照常結案，該單的 Docker 資源留著（step `docker_kept:…`）。`--extra-dir` 指定的 `~/t<n>`（自己那張單）不需要證據，只有別的專案用到 `n` 才留；別張單的 `~/t<m>` 照上表判斷，路徑含 `.` 或 `..` 的一律留著（`path_not_plain`，改給實際路徑；step `extra_kept:…`）。留下來的要人看過再手動刪。
 
 - **刪之前記下內容**：`sweep.sh` 刪 `~/t<n>` 前，把第一層的檔名與大小（目錄含底下全部）記成 step `sweep_contents:dir:<路徑>:<JSON>`，列不出來就不刪；`close_task.sh` 的 `--extra-dir` 記成 `extra_contents:<路徑>:<JSON>`。
 - **只看不刪**：`bash tools/ops/sweep.sh --dry-run` 只判斷 `~/t<n>` 與任務的 Docker 資源（`sweep_would_remove:…`、`docker_would_remove:…`、`sweep_kept:…`），不刪也不寫任何東西；`disk_guard.sh run --dry-run` 同樣只列。
-- **已知限制**：`~/t<n>` 與 worktree 都不在了、只剩 Docker 資源時查不出是誰的，一律保留，每次清理都會列出來（`no_task_file`）；結案前先跑 `docker compose … down`（[本機檢查](../WORKFLOW.md#本機檢查)）就不會留下。不是 Orca 開的 worktree 可能不在 Orca 的清單裡。
+- **已知限制**：`~/t<n>` 與 worktree 都不在了、只剩 Docker 資源時查不出是誰的，一律保留，每次清理都會列出來（`no_task_file`）；結案前先跑 `docker compose … down`（[本機檢查](../WORKFLOW.md#本機檢查)）就不會留下。獨立 review 用的 `t<pr>-review` 這類 Docker 資源，單號是 PR 的，通常沒有任務檔也沒有 worktree，同樣會一直保留：review 做完就自己 `down --volumes --rmi all`。任務檔只寫短寫（`<owner>/<repo>#<n>`）時不算連結，也不算別的專案的跡象。不是 Orca 開的 worktree 可能不在 Orca 的清單裡。
 
 ### 磁碟不足自動清理
 

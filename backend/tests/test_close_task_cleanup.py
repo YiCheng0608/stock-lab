@@ -145,6 +145,25 @@ def test_close_task_keeps_another_issues_directory_of_another_project(
     assert [x["name"] for x in held] == ["task/"] and held[0]["bytes"] > 0
 
 
+def test_close_task_keeps_a_directory_named_through_dots(close: Harness) -> None:
+    """PR #1975 review: ~/t5 stays, and so it does written ~/./t5 or ~/x/../t5."""
+    home = close.home.as_posix()
+    (close.home / "t5").mkdir()
+    (close.home / "x").mkdir()
+    dirs = {
+        f"{home}/t5": "no_task_file",
+        f"{home}/./t5": "path_not_plain",
+        f"{home}/x/../t5": "path_not_plain",
+    }
+    args = [arg for d in dirs for arg in ("--extra-dir", d)]
+    result = close.run("close_task.sh", "282", *args)
+    assert result.returncode == 0, result.stdout + result.stderr
+    steps = _json_line(result)["steps"]
+    for d, why in dirs.items():
+        assert f"extra_kept:{d}:{why}" in steps, steps
+    assert (close.home / "t5").is_dir()
+
+
 def test_close_task_deletes_its_own_directory_named_by_hand(close: Harness) -> None:
     """#1973: ~/t282 given as --extra-dir of 282 goes without a task file, as before, and so
     does a directory in it that is named like a task's."""

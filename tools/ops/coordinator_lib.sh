@@ -318,11 +318,13 @@ task_owners() {
 # other_dir DIR ISSUE: whether close_task.sh ISSUE must leave the --extra-dir DIR: it is, or
 # lies in, a directory named t<n> of another project (other_project), or ~/t<n> of another
 # number than ISSUE with no evidence that it is this project's (not_ours). ISSUE's own
-# directory, named by hand, needs none. Sets other_why.
+# directory, named by hand, needs none. A path with . or .. in it does not say which directory
+# it is, so it stays (path_not_plain). Sets other_why.
 other_dir() {
   local p part n home at="" parts=()
   p="$(native "$1")" && home="$(native "$HOME")" || { other_why=path_unreadable; return 0; }
   home="${home%/}"
+  case "/$p/" in */./* | */../*) other_why=path_not_plain; return 0 ;; esac
   IFS=/ read -r -a parts <<<"$p"
   for part in "${parts[@]+"${parts[@]}"}"; do
     [ -n "$part" ] || continue
