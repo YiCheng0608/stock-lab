@@ -713,6 +713,40 @@ def test_six_classes_a_day(desk: Desk) -> None:
     assert "今天還能實查 6 類，這一輪最多 3 類" in desk.messages()[0][3]
 
 
+@pytest.mark.parametrize("outcome", ["--none", "--proposal"])
+def test_a_full_day_is_said_when_the_round_ends_as_the_handbook_says(
+    desk: Desk, outcome: str
+) -> None:
+    """The last 決定, then the result: the state is one already asked for (review
+    8182022473). In the daily window nothing is said, as before."""
+    _round(desk, 0, *_classes("a", "b", "c"))
+    desk.ok("taken", "--note", "x", at=60)
+    desk.comment("決定：都不開")
+    args = ["result", outcome, "--text", "x", *_classes("d", "e", "f")]
+    desk.ok(*args, at=120)
+    [line] = desk.printed(180)
+    assert "今天已實查 6 類" in line and "send" not in line
+    assert "今天已實查 6 類" in desk.run("send", at=180).stderr
+    assert desk.listed(2 * HOUR) == []  # 22:00
+    assert desk.messages() == [] and desk.listed(4 * HOUR) == [ASK]
+
+
+def test_a_full_day_does_not_hide_an_unknown_outcome(desk: Desk) -> None:
+    (desk.h.fake / "mode").write_text("deaf")
+    (desk.h.fake / "show_mode").write_text("fails")
+    _round(desk, 0, *_classes("a", "b", "c"))
+    desk.comment("決定：一")
+    assert desk.run("send", at=60).returncode == 4
+    old = _records(desk)[0]
+    stamp = {"request_id": "old", "at": old["at"]}
+    taken = {"type": "taken", "state": old["state"], "note": "x", **stamp}
+    ended = {"type": "result", "outcome": "proposal", "text": "x", **stamp}
+    ended.update(searched=["d", "e", "f"], searched_on="2026-10-25")
+    text = "".join(json.dumps(r) + "\n" for r in (taken, ended))
+    desk.file.write_text(text + desk.file.read_text("utf-8"), encoding="utf-8")
+    assert "上次結果不明" in desk.listed(300)[0]
+
+
 def test_old_topics_do_not_count(desk: Desk) -> None:
     for turn in range(7):
         _round(desk, turn * 60)
@@ -772,6 +806,8 @@ def _not_recorded(desk: Desk, args: list[str], why: str) -> None:
         ([*_batch("c", HOUR), "--no-next", "沒有"], "不能和"),
         (_batch("c", 0), "已經過了"),
         (_batch("c", -HOUR), "已經過了"),
+        (_batch("c", 61 * 24 * HOUR), "60 天"),
+        ([*_batch("c", HOUR)[:-1], "9999-12-31T20:00Z"], "60 天"),
         ([*_batch("c", HOUR)[:-1], "明天"], "--next-at 要寫成"),
         (_batch("a", HOUR, gap="b"), "以前查過"),
         (_batch("Ａ", HOUR, gap=" B"), "以前查過"),
@@ -886,6 +922,11 @@ def test_nobody_accepts_and_the_coordinator_takes_it_up(desk: Desk) -> None:
     desk.ok("result", "--none", "--text", "沒有", at=late + 120)
     assert desk.run("accept", at=late + 180).returncode == 3
     assert desk.listed(late + 180) == []  # the request sent is over as well
+    # A result recorded twice has nothing to end, and counts no class again.
+    again = ["result", "--none", "--text", "x", *_classes("a", "b", "c")]
+    before = desk.file.read_bytes()
+    assert desk.run(*again, at=late + 240).returncode == 3
+    assert desk.file.read_bytes() == before
 
 
 def test_accepting_nothing_records_nothing(desk: Desk) -> None:

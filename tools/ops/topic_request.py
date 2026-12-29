@@ -59,7 +59,7 @@ Usage: topic_request.py COMMAND [--logs DIR] [--session-id ID]
   result --none|--proposal --text TEXT
          --searched CLASS (1 to 3 times) [--searched-on YYYY-MM-DD] | --searched-none
          --next-data D --next-gap G --next-owner WHO --next-at 2026-12-30T13:00+08:00
-         [--next-basis WHY] | --no-next REASON
+         (60 days ahead at most) [--next-basis WHY] | --no-next REASON
          [--data D --gap G]
                         the search ended with nothing (one gh call), or with a proposal.
                         --searched-on: the day of a round that went past midnight, default
@@ -105,11 +105,23 @@ ACCEPT = 2 * 3600
 LIMIT = 2
 CLASSES = 6
 ROUND = 3
+AHEAD = 60 * 24 * 3600
 COMMAND = "python3.12 tools/ops/topic_request.py"
 ENDED = (
     f"{COMMAND} result --none（沒找到）或 --proposal（有提案） --text <一句結果>，"
     "再加實查類別與下一批（寫法見 result --help）"
 )
+RESULT_HELP = {
+    "--next-data": "下一批的資料",
+    "--next-gap": "下一批的缺口",
+    "--next-owner": "下一批的負責人",
+    "--next-at": "下一批的接手時間，例如 2026-12-30T13:00+08:00，"
+    f"最晚 {AHEAD // 86400} 天以後",
+    "--next-basis": "重提查過的同一組時的新依據",
+    "--no-next": "沒有下一批的理由，含重開條件與最早日期",
+    "--data": "這一輪查的資料；接的是指定的下一批時可以省略",
+    "--gap": "這一輪查的缺口，和 --data 一起寫",
+}
 TOPIC_INDEX = Path(__file__).resolve().parents[1] / "research" / "topic_index.py"
 HEADER = ["#", "項目", "類型", "依據", "狀態"]
 STATES = ("完成", "進行中", "候選", "不做", "等")
@@ -338,16 +350,29 @@ def _held_for(request: dict, now: int) -> float:
     return close_notify._age(request.get("accepted", request["at"]), now)
 
 
+def _not_over(requests: dict[str, dict]) -> list[dict]:
+    """The requests, newest first, but for one sent and taken up by nobody once a later
+    search began: that is over, and has no result of its own."""
+    later, out = False, []
+    for r in reversed(requests.values()):
+        if not (later and r["kind"] == "sent"):
+            out.append(r)
+        later = later or r["kind"] in ("taken", "accepted", "result")
+    return out
+
+
 def open_request(requests: dict[str, dict], now: int) -> dict | None:
     """The newest request somebody is working on (taken, accepted) or that waits to be
-    accepted (sent). One sent and taken up by nobody is over once a later search began."""
-    later = False
-    for r in reversed(requests.values()):
-        if r["kind"] in ("taken", "accepted", "sent") and _held_for(r, now) < SEARCH:
-            if not (later and r["kind"] == "sent"):
-                return r
-        later = later or r["kind"] in ("taken", "accepted", "result")
-    return None
+    accepted (sent)."""
+    kinds = ("taken", "accepted", "sent")
+    return next(
+        (
+            r
+            for r in _not_over(requests)
+            if r["kind"] in kinds and _held_for(r, now) < SEARCH
+        ),
+        None,
+    )
 
 
 def last_round(requests: dict[str, dict]) -> dict | None:
@@ -414,19 +439,23 @@ def due(
     every = list(requests.values())
     unknown = [r for r in every if r["kind"] == "sending"]
     day = _taipei_day(commitments.iso(now))
+    use = used(requests, day)
+    full = use["sent"] >= LIMIT or use["classes"] >= CLASSES
     if not (unknown or _come(planned(requests, now), now)) and any(
         r["kind"] == "result"
         and _taipei_day(r["ended"]) == day
         and state in (r["state"], r.get("end_state"))
         for r in every
     ):
+        # Said although nothing is due (#1969 AC-2), but not in the daily window.
+        if full and not (in_daily(now) if held is None else held):
+            return "limit", None
         return "asked", None
     if in_daily(now) if held is None else held:
         return "daily", None
     if unknown:
         return "again", unknown[-1]
-    use = used(requests, day)
-    if use["sent"] >= LIMIT or use["classes"] >= CLASSES:
+    if full:
         return "limit", None
     failed = [r for r in every if r["kind"] == "failed" and r["state"] == state]
     if failed and failed[-1]["body"] == compose(state, requests, now)["body"]:
@@ -806,11 +835,11 @@ def accept(log: tuple[str, str], note: str) -> int:
 
 def _unended(requests: dict[str, dict], now: int) -> dict:
     """The request a result is of: the newest of the last SEARCH seconds, else the newest."""
-    left = [r for r in requests.values() if r["kind"] in _UNENDED]
+    left = [r for r in _not_over(requests) if r["kind"] in _UNENDED]
     if not left:
         raise Refused(3, "沒有還沒記結果的找題請求")
     fresh = [r for r in left if _held_for(r, now) < SEARCH]
-    return (fresh or left)[-1]
+    return (fresh or left)[0]
 
 
 def _key(text: str) -> str:
@@ -871,6 +900,8 @@ def _next(args, now: int) -> dict:
         raise Refused(64, "沒有寫入：--next-at 要寫成 2026-12-30T13:00+08:00") from None
     if commitments._epoch(batch["at"]) <= now:
         raise Refused(64, "沒有寫入：--next-at 已經過了")
+    if commitments._epoch(batch["at"]) > now + AHEAD:
+        raise Refused(64, f"沒有寫入：--next-at 不能超過 {AHEAD // 86400} 天以後")
     if args.next_basis is not None:
         batch["basis"] = _said(args.next_basis, "沒有寫入：--next-basis")
     return {"next": batch}
@@ -992,13 +1023,22 @@ def main(argv: list[str]) -> int:
         sub = commands.add_parser(command, parents=[common])
         sub.add_argument(option, dest="text", required=True)
         if command == "result":
-            sub.add_argument("--searched", action="append", metavar="類別")
-            sub.add_argument("--searched-none", action="store_true")
-            sub.add_argument("--searched-on", metavar="YYYY-MM-DD")
-            for option in ("data", "gap", "owner", "at", "basis"):
-                sub.add_argument(f"--next-{option}")
-            for option in ("--no-next", "--data", "--gap"):
-                sub.add_argument(option)
+            sub.add_argument(
+                "--searched",
+                action="append",
+                metavar="類別",
+                help=f"實際搜過、篩讀過的一類；每類寫一次，每輪最多 {ROUND} 類",
+            )
+            sub.add_argument(
+                "--searched-none", action="store_true", help="這一輪沒有實查"
+            )
+            sub.add_argument(
+                "--searched-on",
+                metavar="YYYY-MM-DD",
+                help="跨夜的一輪實際查的那天（台北），不寫就是今天",
+            )
+            for option, about in RESULT_HELP.items():
+                sub.add_argument(option, help=about)
             how = sub.add_mutually_exclusive_group(required=True)
             for outcome in ("none", "proposal"):
                 how.add_argument(

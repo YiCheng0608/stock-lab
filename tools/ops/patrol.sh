@@ -42,7 +42,9 @@
 # beside it (#1836, below), with --done one line in
 # <data>/logs/events-done.jsonl, and on every way out after the slots
 # <data>/logs/slots-verdict.json (slots.py verdict: a temporary file and rename; the
-# monitor's hourly slots_reminder reads it, #1582). --no-topic writes only
+# monitor's hourly slots_reminder reads it, #1582) and <data>/logs/topic-state.json
+# (topic_request.py, the same way: what was read of #1314, for the monitor's topic_due,
+# #1969). --no-topic writes only
 # <data>/logs/no-topic.json, the same way.
 #
 # Nothing to open (#1892): while the coordinator's "沒有可開的項目" comment recorded with
