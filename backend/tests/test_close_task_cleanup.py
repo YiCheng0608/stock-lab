@@ -47,6 +47,7 @@ from test_coordinator_scripts import (  # noqa: F401  (the fixtures)
     _link,
     _set_docker,
     _sweep,
+    _task_file,
     close,
     docker,
     h,
@@ -117,7 +118,9 @@ def test_close_task_keeps_another_issues_directory_of_another_project(
     close: Harness,
 ) -> None:
     """PR #1949 review 4: --extra-dir ~/t2, or a directory in it, while closing 282: 2 is
-    another project's, so it stays; ~/t3, which nobody else uses, and t282 go."""
+    another project's, so it stays; ~/t3, whose task file is this project's, and t282 go.
+    #1973: ~/t4, which nothing says is ours, stays as in the sweep; a t<n> elsewhere is not
+    ~/t<n> and goes. What each held is a step (AC-4)."""
     listing = json.loads((close.fake / "orca_worktree_list.json").read_text("utf-8"))
     listing["result"]["worktrees"].append(
         {"repoId": "repo-other", "path": "/x/task-2-dev", "branch": ""}
@@ -125,13 +128,84 @@ def test_close_task_keeps_another_issues_directory_of_another_project(
     close.answer("orca_worktree_list", listing)
     inside, whole, free = (close.home / x for x in ("t2/b1", "t2", "t3"))
     inside.mkdir(parents=True)
-    free.mkdir()
-    result = close.close_task(inside, whole, free, close.extra)
+    _task_file(close, 3)
+    unknown, elsewhere = close.home / "t4", close.root / "x" / "t4"
+    for d in (unknown, elsewhere):
+        d.mkdir(parents=True)
+    result = close.close_task(inside, whole, free, unknown, elsewhere, close.extra)
     assert result.returncode == 0, result.stdout + result.stderr
     steps = _json_line(result)["steps"]
     for kept in (inside, whole):
         assert f"extra_kept:{kept.as_posix()}:other_project:/x/task-2-dev" in steps
     assert inside.is_dir() and not free.exists() and not close.extra.exists()
+    assert f"extra_kept:{unknown.as_posix()}:no_task_file" in steps
+    assert unknown.is_dir() and not elsewhere.exists()
+    head = f"extra_contents:{free.as_posix()}:"
+    held = next(json.loads(s[len(head) :]) for s in steps if s.startswith(head))
+    assert [x["name"] for x in held] == ["task/"] and held[0]["bytes"] > 0
+
+
+def test_close_task_deletes_its_own_directory_named_by_hand(close: Harness) -> None:
+    """#1973: ~/t282 given as --extra-dir of 282 goes without a task file, as before, and so
+    does a directory in it that is named like a task's."""
+    named = close.home / "t282"
+    (named / "t1").mkdir(parents=True)
+    result = close.close_task(named / "t1", named)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert f"extra_removed:{named.as_posix()}" in _json_line(result)["steps"]
+    assert not named.exists()
+
+
+@pytest.mark.parametrize(
+    ("worktree", "file", "why"),
+    [
+        (True, None, None),
+        (False, "ours", None),
+        (False, None, "no_task_file"),
+        (True, "other", "other_project:YiCheng0608/workflow"),
+    ],
+    ids=["worktree", "task-file", "neither", "other"],
+)
+def test_close_task_deletes_docker_resources_only_with_evidence(
+    docker: Harness, worktree: bool, file: str | None, why: str | None
+) -> None:
+    """#1973 AC-3: the task's worktree or its task file says the Docker resources are this
+    project's. A rerun after both are gone (--pr) cannot tell, and keeps them."""
+    if file:
+        _task_file(
+            docker, 282, f"YiCheng0608/{'stock-lab' if file == 'ours' else 'workflow'}"
+        )
+    if not worktree:
+        shutil.rmtree(docker.wt)
+        docker.answer(
+            "orca_worktree_list",
+            {
+                "ok": True,
+                "result": {
+                    "worktrees": [
+                        {
+                            "id": "x",
+                            "path": docker.repo.as_posix(),
+                            "branch": "refs/heads/master",
+                        }
+                    ]
+                },
+            },
+        )
+        docker.write(
+            "git_worktrees.txt",
+            f"worktree {docker.repo.as_posix()}\nHEAD {SHA}\n\n",
+        )
+    merged = json.loads((docker.fake / "gh_pr_list.json").read_text("utf-8"))[0]
+    docker.answer("gh_pr_view", merged)
+    result = docker.run("close_task.sh", "282", "--pr", "290")
+    assert result.returncode == 0, result.stdout + result.stderr
+    steps = _json_line(result)["steps"]
+    if why:
+        assert f"docker_kept:{why}" in steps
+        assert _docker_deletes(docker) == []
+    else:
+        assert [s for s in steps if s.startswith("docker_removed:")] == _removed(OURS)
 
 
 @pytest.mark.parametrize("how", ["other_worktree", "unreadable"])
