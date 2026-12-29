@@ -1,7 +1,7 @@
 {
   "schema_version": "theme-table/v1",
   "table": "themes_v1",
-  "version": "2026.12.23",
+  "version": "2026.12.29",
   "themes": [
     {
       "id": "ai-server",
@@ -2320,6 +2320,116 @@
               "url": "https://mops.twse.com.tw/mops/#/web/t05st03?companyId=3022",
               "title": "公開資訊觀測站 公司基本資料：威強電（3022）主要經營業務",
               "quote": "本公司為全球工業電腦之供應廠商"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "networking-equipment",
+      "name": "網通設備",
+      "description": "無線與有線網路設備、閘道器、交換器與路由器的廠商。",
+      "keywords": [
+        "網通",
+        "無線網路",
+        "有線網路",
+        "無線區域網路",
+        "網路通訊",
+        "閘道器",
+        "交換器",
+        "路由器"
+      ],
+      "valid_from": "2026-12-29",
+      "valid_to": null,
+      "members": [
+        {
+          "instrument": "TWSE:5388",
+          "name": "中磊",
+          "relation": "core_business",
+          "relevance": "high",
+          "evidence": [
+            {
+              "url": "https://mops.twse.com.tw/mops/#/web/t05st03?companyId=5388",
+              "title": "公開資訊觀測站 公司基本資料：中磊（5388）主要經營業務",
+              "quote": "有線網路產品、無線網路產品"
+            }
+          ]
+        },
+        {
+          "instrument": "TWSE:3596",
+          "name": "智易",
+          "relation": "core_business",
+          "relevance": "high",
+          "evidence": [
+            {
+              "url": "https://mops.twse.com.tw/mops/#/web/t05st03?companyId=3596",
+              "title": "公開資訊觀測站 公司基本資料：智易（3596）主要經營業務",
+              "quote": "無線區域網路產品、整合性數位家庭及行動辦公室之多媒體閘道器、無線影音產品"
+            }
+          ]
+        },
+        {
+          "instrument": "TPEx:6263",
+          "name": "普萊德",
+          "relation": "core_business",
+          "relevance": "high",
+          "evidence": [
+            {
+              "url": "https://mops.twse.com.tw/mops/#/web/t05st03?companyId=6263",
+              "title": "公開資訊觀測站 公司基本資料：普萊德（6263）主要經營業務",
+              "quote": "自有品牌網路通訊設備製造商，主要銷售有交換器、寬頻網路"
+            }
+          ]
+        },
+        {
+          "instrument": "TWSE:3694",
+          "name": "海華",
+          "relation": "core_business",
+          "relevance": "high",
+          "evidence": [
+            {
+              "url": "https://mops.twse.com.tw/mops/#/web/t05st03?companyId=3694",
+              "title": "公開資訊觀測站 公司基本資料：海華（3694）主要經營業務",
+              "quote": "無線網路通訊模組產品之研究開發、生產製造及銷售"
+            }
+          ]
+        },
+        {
+          "instrument": "TWSE:3062",
+          "name": "建漢",
+          "relation": "core_business",
+          "relevance": "high",
+          "evidence": [
+            {
+              "url": "https://mops.twse.com.tw/mops/#/web/t05st03?companyId=3062",
+              "title": "公開資訊觀測站 公司基本資料：建漢（3062）主要經營業務",
+              "quote": "研究開發生產製造及銷售下列產品:1.寬頻網際網路存取路由器、2.虛擬私有網路3.防火牆4.第三/四層交換器"
+            }
+          ]
+        },
+        {
+          "instrument": "TWSE:4906",
+          "name": "正文",
+          "relation": "core_business",
+          "relevance": "high",
+          "evidence": [
+            {
+              "url": "https://mops.twse.com.tw/mops/#/web/t05st03?companyId=4906",
+              "title": "公開資訊觀測站 公司基本資料：正文（4906）主要經營業務",
+              "quote": "無線區域網路產品類"
+            }
+          ]
+        },
+        {
+          "instrument": "TWSE:6285",
+          "name": "啟碁",
+          "relation": "core_business",
+          "relevance": "high",
+          "evidence": [
+            {
+              "url": "https://mops.twse.com.tw/mops/#/web/t05st03?companyId=6285",
+              "title": "公開資訊觀測站 公司基本資料：啟碁（6285）主要經營業務",
+              "quote": "網路通訊系列產品與相關之進出口貿易業務"
             }
           ]
         }
