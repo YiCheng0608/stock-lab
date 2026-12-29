@@ -650,7 +650,7 @@ def test_a_replay_says_whether_it_had_the_comments(tmp_path, capsys):
     assert code == ti.NEW and "沒查 #1314 的留言" in out
     code, out = replay(comments=[SAID["page"]])
     assert code == ti.NEW and "的留言 3 則都讀了" in out and "沒查" not in out
-    for short in ([], None, [page_of([ONE], 2, "abc")]):
+    for short in ([], None, [page_of([ONE], 2, "abc")], [page_of([ONE], 1, "abc")]):
         code, out = replay(comments=short)
         assert code == ti.UNJUDGED and "新題" not in out
     assert ti.main(["check", path, "--offline"]) == ti.NEW
