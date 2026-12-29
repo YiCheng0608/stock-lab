@@ -1,51 +1,78 @@
-"""The request to look for the next research topics (Issue #1963; the steps around it in
-docs/ops/COORDINATOR_REFERENCE.md 研究單結案接續, step 3).
+"""The request to look for the next research topics (Issue #1963, #1969; the steps around it
+in docs/ops/COORDINATOR_REFERENCE.md 找題請求).
 
 When the table of the research list (#1314) has no 候選 row left, patrol.sh lists one
 request with its command and the coordinator sends it with this script to workflow.json's
 close_notify_to; without that name nothing here does anything. How many research Issues are
 open does not matter: the last candidate dispatched is enough.
 
-Asked once per state. The state is the 候選 rows (none, whenever a request is due), the
-open research-loop Issues and the newest 決定 of the coordinator on #1314. A request, its
-answer, a 回報 and patrol.sh --no-topic change none of the three. Nothing is listed or sent
-while somebody is searching (a request sent, or taken up unasked, with no result yet, for
-SEARCH seconds; after them it counts as never made), after LIMIT requests on one Taipei
-day, or in the daily window (event_queue.in_daily). A request whose outcome is not known
-holds back every new one until it is settled, on another day and in another state too. Not
-read is never "no candidates".
+Asked once per state and Taipei day. The state is the 候選 rows (none, whenever a request is
+due), the open research-loop Issues and the newest 決定 of the coordinator on #1314. A
+request, its answer, a 回報 and patrol.sh --no-topic change none of the three. A search that
+has ended covers, for the day its result is recorded, the state it was asked for; one that
+found nothing also the state it ended in: a 決定 in between (may this be looked up?) asks
+for no second search. A refused proposal asks again (#1963 8156916500). Either is recorded
+after the last 決定 of the round is on #1314 (PR #1964 8158818788).
 
-A search that found nothing covers the state it was asked for and the one it ended in: a
-決定 in between (may this be looked up?) asks for no second search. One that ended with a
-proposal covers the first only, so refusing the proposal asks again (#1963 8156916500).
-Either is recorded after the last 決定 of the round is on #1314: recorded before it, the
-next patrol lists a request too early (PR #1964 8158818788).
+Every result says what the round really looked up (0 to ROUND classes, searched and
+screened) and the next batch: data, gap, owner and when it is taken up, or why there is
+none. Once that time has come and nobody took it up, it is asked for in the same state too.
+The same data and gap as an earlier round need a new basis (A, B, A in turn is no search).
+
+Nothing is listed or sent while somebody is searching (taken up unasked, or a request the
+other side accepted, with no result yet, for SEARCH seconds; after them it counts as never
+made), while a request sent waits for that answer (for SEARCH seconds too; after ACCEPT
+patrol.sh says nobody took it up, and the coordinator may with taken), after LIMIT requests
+or CLASSES classes on one Taipei day, or in the daily window (event_queue.in_daily). A
+request whose outcome is not known holds back every new one until it is settled, on another
+day and in another state too. Not read is never "no candidates".
+
+The monitor wakes the coordinator (wake(), event_queue.topic_events, kind topic_due) with no
+gh call of its own: it judges the file and the state as patrol.sh or a command here last
+read it, LOGS/topic-state.json {"at", "state", "unread"} (state null and why when GitHub was
+not read: then nobody is woken).
 
 File: LOGS/topic-request.jsonl (LOGS is <data>/logs), appended under its own lock, one JSON
 object per line: "type", "request_id" (a UUID made here), "at" (UTC ISO), "session_id" and
   sending  "state", "to", "subject", "body"   written before orca is called
   sent     "message_id"                       it arrived
   failed   "reason"                           it did not arrive
+  accepted "note"                             the other side said they take it up
   taken    "state", "note"                    somebody said they are searching, unasked
   result   "outcome", "text"                  the search ended: "proposal", or "none" with
                                               "end_state", the state as it was then
   dropped  "reason"                           never arrived after all: as if never made
+Since #1969 also (an older line has none of them and is read as ever; its classes are "沒有
+記", never 0):
+  sending, taken  "batch"                     the next batch of the round before, if any
+  result   "searched", "searched_on"          the classes, and the Taipei day they count for
+           "data", "gap"                      what this round was about
+           "next" {"data", "gap", "owner", "at", "basis"} or "no_next" (the reason)
 Sent as close_notify.py sends (deliver): every send of a request has the same id and text,
 so Orca takes one message; an outcome that is not known is never "sent".
 
 Usage: topic_request.py COMMAND [--logs DIR] [--session-id ID]
   send                  send the request that is due (one gh call: the state as it is now)
-  taken --note TEXT     somebody is searching already (one gh call)
+  accept [--note TEXT]  the other side said they take the request up (no gh call)
+  taken --note TEXT     somebody is searching already, or the coordinator takes up a
+                        request nobody accepted (one gh call)
   result --none|--proposal --text TEXT
-                        the search ended with nothing (one gh call), or with a proposal
+         --searched CLASS (1 to 3 times) [--searched-on YYYY-MM-DD] | --searched-none
+         --next-data D --next-gap G --next-owner WHO --next-at 2026-12-30T13:00+08:00
+         (60 days ahead at most) [--next-basis WHY] | --no-next REASON
+         [--data D --gap G]
+                        the search ended with nothing (one gh call), or with a proposal.
+                        --searched-on: the day of a round that went past midnight, default
+                        today. --data and --gap: what this round was about, left out when
+                        it was the batch the request named
   drop --reason TEXT    a request whose outcome stays unknown did not arrive, or one that
                         did not is given up
   patrol NOW            what patrol.sh prints; stdin is the answer of slots.QUERY
 Exit: 0 done, or nothing to send; 1 not sent or recorded, try later (GitHub not read, the
-  day's limit, the daily window, Orca refused); 2 the file or the settings cannot be used;
-  3 no request to end or drop; 4 the outcome (of the last request, for taken) is not
+  day's limits, the daily window, Orca refused); 2 the file or the settings cannot be used;
+  3 no request to accept, end or drop; 4 the outcome (of the last request, for taken) is not
   known, or another run is sending;
-  64 bad arguments.
+  64 bad arguments (nothing written).
 Test hooks: PATROL_NOW (epoch seconds), CLOSE_NOTIFY_TIMEOUT (seconds per call).
 """
 
@@ -57,7 +84,9 @@ import json
 import os
 import re
 import sys
+import unicodedata
 import uuid
+from datetime import date
 from pathlib import Path
 
 import close_notify
@@ -69,11 +98,30 @@ from coordinator_json import coordinator_comment, get
 from event_queue import in_daily
 
 FILE = "topic-request.jsonl"
+STATE = "topic-state.json"
 LIST_ISSUE = slots.RESEARCH_LIST_ISSUE
 SEARCH = 24 * 3600
+ACCEPT = 2 * 3600
 LIMIT = 2
+CLASSES = 6
+ROUND = 3
+AHEAD = 60 * 24 * 3600
 COMMAND = "python3.12 tools/ops/topic_request.py"
-ENDED = f"{COMMAND} result --none（沒找到）或 --proposal（有提案） --text <一句結果>"
+ENDED = (
+    f"{COMMAND} result --none（沒找到）或 --proposal（有提案） --text <一句結果>，"
+    "再加實查類別與下一批（寫法見 result --help）"
+)
+RESULT_HELP = {
+    "--next-data": "下一批的資料",
+    "--next-gap": "下一批的缺口",
+    "--next-owner": "下一批的負責人",
+    "--next-at": "下一批的接手時間，例如 2026-12-30T13:00+08:00，"
+    f"最晚 {AHEAD // 86400} 天以後",
+    "--next-basis": "重提查過的同一組時的新依據",
+    "--no-next": "沒有下一批的理由，含重開條件與最早日期",
+    "--data": "這一輪查的資料；接的是指定的下一批時可以省略",
+    "--gap": "這一輪查的缺口，和 --data 一起寫",
+}
 TOPIC_INDEX = Path(__file__).resolve().parents[1] / "research" / "topic_index.py"
 HEADER = ["#", "項目", "類型", "依據", "狀態"]
 STATES = ("完成", "進行中", "候選", "不做", "等")
@@ -84,13 +132,18 @@ RECORDS = {
     "sending": ("to", "subject", "body"),
     "sent": (),
     "failed": ("reason",),
+    "accepted": ("note",),
     "taken": ("note",),
     "result": ("outcome", "text"),
     "dropped": ("reason",),
 }
 
 
+# The kinds that did not arrive, and those a result can end.
+_NEVER = ("failed", "dropped")
+_UNENDED = ("sent", "accepted", "taken", "sending")
 PARTS = {"candidates", "research", "decision"}
+BATCH = ("data", "gap", "owner", "at")
 
 
 class Unread(Exception):
@@ -172,6 +225,34 @@ def list_state(doc) -> dict:
 # --- the file ---------------------------------------------------------------------------
 
 
+def _batch(value) -> bool:
+    return (
+        isinstance(value, dict)
+        and all(isinstance(value.get(n), str) for n in BATCH)
+        and isinstance(value.get("basis", ""), str)
+        and commitments._valid_iso(value["at"])
+    )
+
+
+def _day(text) -> bool:
+    try:
+        return date.fromisoformat(text).isoformat() == text
+    except (TypeError, ValueError):
+        return False
+
+
+def _added(record: dict) -> bool:
+    """The fields of #1969: a line may lack them, not have them wrong."""
+    searched = record.get("searched", [])
+    return (
+        isinstance(searched, list)
+        and all(isinstance(c, str) for c in searched)
+        and ("searched" not in record or _day(record.get("searched_on")))
+        and all(_batch(record[n]) for n in ("batch", "next") if n in record)
+        and all(isinstance(record.get(n, ""), str) for n in ("data", "gap", "no_next"))
+    )
+
+
 def _valid(record) -> bool:
     if not isinstance(record, dict) or record.get("type") not in RECORDS:
         return False
@@ -185,14 +266,15 @@ def _valid(record) -> bool:
         states = [record.get("end_state")] if record["outcome"] == "none" else []
     if not all(isinstance(state, dict) and PARTS <= set(state) for state in states):
         return False
-    return commitments._valid_iso(record["at"])
+    return commitments._valid_iso(record["at"]) and _added(record)
 
 
 def read(logs: str) -> tuple[dict[str, dict], list[int]]:
     """The requests by id, oldest first, and the numbers of the lines that cannot be read.
-    A request: request_id, kind (the last type; sent goes on to result only, result and
-    dropped stay), state, first (the first try), at (when it was last sent or taken), and
-    what its lines hold."""
+    A request: request_id, kind (the last type; sent goes on to accepted and result only,
+    accepted to result, result and dropped stay), state, first (the first try), at (when it
+    was last sent or taken), accepted and ended (when, if so), line and ended_line (of the
+    file), and what its lines hold."""
     requests: dict[str, dict] = {}
     bad: list[int] = []
     try:
@@ -211,13 +293,25 @@ def read(logs: str) -> tuple[dict[str, dict], list[int]]:
         if not _valid(record) or not (starts or record["request_id"] in requests):
             bad.append(number)
             continue
-        request = requests.setdefault(record["request_id"], {"first": record["at"]})
+        request = requests.setdefault(
+            record["request_id"], {"first": record["at"], "line": number}
+        )
         kind, before = record["type"], request.get("kind")
-        if before in ("result", "dropped") or before == "sent" and kind != "result":
+        if (
+            before in ("result", "dropped")
+            or before == "sent"
+            and kind not in ("accepted", "result")
+            or before == "accepted"
+            and kind != "result"
+        ):
             continue
         at = record["at"] if starts or kind == "sent" else request["at"]
         request.update({k: v for k, v in record.items() if k != "type"})
         request.update(kind=kind, at=at)
+        if kind == "accepted":
+            request["accepted"] = record["at"]
+        elif kind == "result":
+            request.update(ended=record["at"], ended_line=number)
     return requests, bad
 
 
@@ -247,53 +341,126 @@ def usable(logs: str) -> dict[str, dict]:
 # --- what is due ------------------------------------------------------------------------
 
 
-def searching(requests: dict[str, dict], now: int) -> dict | None:
-    """The newest request somebody is working on."""
+def _taipei_day(stamp: str) -> str:
+    return commitments.taipei(stamp)[:10]
+
+
+def _held_for(request: dict, now: int) -> float:
+    """Seconds since somebody began on REQUEST, or it was sent."""
+    return close_notify._age(request.get("accepted", request["at"]), now)
+
+
+def _not_over(requests: dict[str, dict]) -> list[dict]:
+    """The requests, newest first, but for one sent and taken up by nobody once a later
+    search began: that is over, and has no result of its own."""
+    later, out = False, []
+    for r in reversed(requests.values()):
+        if not (later and r["kind"] == "sent"):
+            out.append(r)
+        later = later or r["kind"] in ("taken", "accepted", "result")
+    return out
+
+
+def open_request(requests: dict[str, dict], now: int) -> dict | None:
+    """The newest request somebody is working on (taken, accepted) or that waits to be
+    accepted (sent)."""
+    kinds = ("taken", "accepted", "sent")
     return next(
         (
             r
-            for r in reversed(requests.values())
-            if r["kind"] in ("sent", "taken")
-            and close_notify._age(r["at"], now) < SEARCH
+            for r in _not_over(requests)
+            if r["kind"] in kinds and _held_for(r, now) < SEARCH
         ),
         None,
     )
 
 
-def due(requests: dict[str, dict], state: dict, now: int) -> tuple[str, dict | None]:
-    """What to do about STATE: "candidates", "searching", "asked", "daily" (nothing), "limit"
-    (nothing today), "again" (the request returned was not seen to arrive: its own id and
-    text once more) or "ask". One known not to have arrived is sent again only for the state
-    it was written for."""
+def last_round(requests: dict[str, dict]) -> dict | None:
+    """The request whose result was recorded last."""
+    ended = [r for r in requests.values() if r["kind"] == "result"]
+    return max(ended, key=lambda r: r["ended_line"], default=None)
+
+
+def planned(requests: dict[str, dict], now: int) -> dict | None:
+    """The round whose next batch nobody has taken up yet: no request since, but for one
+    that did not arrive or that ran out (SEARCH)."""
+    last = last_round(requests)
+    if last is None or "next" not in last:
+        return None
+    for r in requests.values():
+        if r["line"] < last["ended_line"] or r["kind"] in _NEVER:
+            continue
+        if r["kind"] == "sending" or _held_for(r, now) < SEARCH:
+            return None
+    return last
+
+
+def _come(round_: dict | None, now: int) -> bool:
+    return round_ is not None and commitments._epoch(round_["next"]["at"]) <= now
+
+
+def used(requests: dict[str, dict], day: str) -> dict[str, int]:
+    """What DAY (Taipei) has had: requests sent, classes looked up, and the rounds that do
+    not say how many (from before #1969)."""
+    out = {"sent": 0, "classes": 0, "unsaid": 0}
+    for r in requests.values():
+        # One taken up unasked has no text; "result" may have ended either.
+        if "body" in r and r["kind"] in ("sent", "accepted", "result"):
+            out["sent"] += _taipei_day(r["at"]) == day
+        if r["kind"] != "result":
+            continue
+        if "searched" in r:
+            out["classes"] += len(r["searched"]) * (r["searched_on"] == day)
+        else:
+            out["unsaid"] += _taipei_day(r["ended"]) == day
+    return out
+
+
+def today(requests: dict[str, dict], now: int) -> dict[str, int]:
+    return used(requests, _taipei_day(commitments.iso(now)))
+
+
+def due(
+    requests: dict[str, dict], state: dict, now: int, held: bool | None = None
+) -> tuple[str, dict | None]:
+    """What to do about STATE: "candidates", "searching", "waiting" (sent, not accepted
+    yet), "late" (not for ACCEPT), "asked" (today), "daily" (nothing), "limit" (nothing
+    today), "again" (the request returned was not seen to arrive: its own id and text once
+    more) or "ask". One known not to have arrived is sent again only while the text would be
+    the same. HELD: the daily window, asked of in_daily when not given."""
     if state["candidates"]:
         return "candidates", None
-    open_ = searching(requests, now)
+    open_ = open_request(requests, now)
+    if open_ and open_["kind"] == "sent":
+        late = close_notify._age(open_["at"], now) >= ACCEPT
+        return "late" if late else "waiting", open_
     if open_:
         return "searching", open_
     every = list(requests.values())
     unknown = [r for r in every if r["kind"] == "sending"]
-    if not unknown and any(
-        r["kind"] == "result" and state in (r["state"], r.get("end_state"))
+    day = _taipei_day(commitments.iso(now))
+    use = used(requests, day)
+    full = use["sent"] >= LIMIT or use["classes"] >= CLASSES
+    if not (unknown or _come(planned(requests, now), now)) and any(
+        r["kind"] == "result"
+        and _taipei_day(r["ended"]) == day
+        and state in (r["state"], r.get("end_state"))
         for r in every
     ):
+        # Said although nothing is due (#1969 AC-2), but not in the daily window.
+        if full and not (in_daily(now) if held is None else held):
+            return "limit", None
         return "asked", None
-    if in_daily(now):
+    if in_daily(now) if held is None else held:
         return "daily", None
     if unknown:
         return "again", unknown[-1]
-    today = commitments.taipei(commitments.iso(now))[:10]
-    sent = [
-        r
-        for r in every
-        # One taken up unasked has no text; "result" may have ended either.
-        if "body" in r
-        and r["kind"] in ("sent", "result")
-        and commitments.taipei(r["at"])[:10] == today
-    ]
-    if len(sent) >= LIMIT:
+    if full:
         return "limit", None
     failed = [r for r in every if r["kind"] == "failed" and r["state"] == state]
-    return ("again", failed[-1]) if failed else ("ask", None)
+    if failed and failed[-1]["body"] == compose(state, requests, now)["body"]:
+        return "again", failed[-1]
+    return "ask", None
 
 
 def name() -> str | None:
@@ -301,17 +468,54 @@ def name() -> str | None:
     return to.removeprefix("bot:") if to else None
 
 
-def said(kind: str, request: dict | None, now: int) -> str | None:
+def _spent(use: dict[str, int]) -> str:
+    """The day's limits that are reached."""
+    parts = []
+    if use["sent"] >= LIMIT:
+        parts.append(f"今天已請 {LIMIT} 次")
+    if use["classes"] >= CLASSES:
+        parts.append(f"今天已實查 {use['classes']} 類")
+    return "、".join(parts)
+
+
+def _unsaid(use: dict[str, int]) -> str:
+    return f"今天有 {use['unsaid']} 輪沒有記實查幾類" if use["unsaid"] else ""
+
+
+def _plan(batch: dict) -> str:
+    at = commitments.taipei(batch["at"])[5:]
+    return f"下一批：{batch['data'][:60]}，{batch['owner'][:30]} {at} 接手"
+
+
+def said(
+    requests: dict[str, dict], kind: str, request: dict | None, now: int
+) -> str | None:
     """The line for what due() told, or None when there is nothing to say."""
     who, command = name(), f"{COMMAND} send"
+    use = today(requests, now)
     if kind == "searching":
-        at = commitments.taipei(request["at"])[5:]
-        how = f"已請 {who}" if "body" in request else "已記下有人在找"
+        at = commitments.taipei(request.get("accepted", request["at"]))[5:]
+        how = f"{who} 已接手" if "body" in request else "已記下有人在找"
         return f"找題中：{how}（{at}），還沒記結果；裁決完、決定都留好了再跑 {ENDED}"
+    if kind in ("waiting", "late"):
+        at = commitments.taipei(request["at"])[5:]
+        accept = f"對方回了就跑 {COMMAND} accept"
+        if kind == "waiting":
+            return f"找題等接手：已請 {who}（{at}），還沒回接手；{accept}"
+        return (
+            f"找題沒有人接：已請 {who}（{at}），滿 {ACCEPT // 3600} 小時沒回接手；{accept}，"
+            f"由統籌補位就跑 {COMMAND} taken --note <在找什麼>"
+        )
     if kind == "limit":
-        return f"找題：#{LIST_ISSUE} 沒有「候選」，今天已請 {LIMIT} 次，隔天再算"
+        return f"找題：#{LIST_ISSUE} 沒有「候選」，{_spent(use)}，隔天再算"
     if kind == "ask":
-        return f"要請 {who} 找題（#{LIST_ISSUE} 沒有「候選」）：{command}"
+        plan = planned(requests, now)
+        notes = [
+            f"#{LIST_ISSUE} 沒有「候選」",
+            plan and _plan(plan["next"]),
+            _unsaid(use),
+        ]
+        return f"要請 {who} 找題（{'；'.join(filter(None, notes))}）：{command}"
     if kind != "again":
         return None
     at = commitments.taipei(request["at"])[5:]
@@ -325,27 +529,93 @@ def said(kind: str, request: dict | None, now: int) -> str | None:
     return f"要請 {who} 找題（{why}）：{command}"
 
 
+def remember(logs: str, now: int, state: dict | None, unread: str = "") -> None:
+    """Keep what GitHub said for the monitor (wake). Not kept: said, and the command goes
+    on, as the monitor only wakes the coordinator for what patrol.sh lists anyway."""
+    doc = {"at": commitments.iso(now), "state": state, "unread": unread or None}
+    try:
+        slots._write_json(logs, STATE, doc)
+    except OSError as error:
+        print(f"{STATE} 寫不進去，monitor 用的是舊的：{error}", file=sys.stderr)
+
+
+def _unreadable(bad: list[int]) -> str:
+    return f"第 {'、'.join(map(str, bad))} 列讀不懂"
+
+
 def patrol(logs: str, now: int, answer: str) -> list[str]:
     if not name():
         return []
-    requests, bad = read(logs)
-    if bad:
-        path = os.path.join(logs, FILE)
-        numbers = "、".join(map(str, bad))
-        return [f"找題請求：判定不了（{path} 第 {numbers} 列讀不懂，修好前不送）"]
     try:
         state = list_state(slots._json(answer))
     except Unread as error:
-        return [f"找題請求：判定不了（{error}）"]
-    line = said(*due(requests, state, now), now)
+        remember(logs, now, None, str(error))
+        state, why = None, str(error)
+    else:
+        remember(logs, now, state)
+    requests, bad = read(logs)
+    if bad:
+        path = os.path.join(logs, FILE)
+        return [f"找題請求：判定不了（{path} {_unreadable(bad)}，修好前不送）"]
+    if state is None:
+        return [f"找題請求：判定不了（{why}）"]
+    line = said(requests, *due(requests, state, now), now)
     return [line] if line else []
+
+
+def wake(logs: str, now: int, held: bool) -> tuple[list[tuple[str, str]], str]:
+    """What the monitor wakes the coordinator for, (key, summary), one at most; and why it
+    cannot be told ("" when it can). The keys: next:<request_id of the round that named the
+    batch>, its time came today and nobody took it up; day:<Taipei day>, a request can be
+    made again, the last thing here being of an earlier day; accept:<request_id>, sent and
+    not accepted for ACCEPT. LIMIT does not hold back the last (it would be silent for the
+    second request of the day): the coordinator takes up what was asked, and taken is no
+    request. HELD: the daily window."""
+    if not name():
+        return [], ""
+    requests, bad = read(logs)
+    if bad:
+        return [], f"{FILE} {_unreadable(bad)}"
+    try:
+        with open(os.path.join(logs, STATE), encoding="utf-8") as handle:
+            doc = json.load(handle)
+    except FileNotFoundError:
+        return [], ""  # no patrol.sh since #1969
+    except ValueError:
+        return [], f"{STATE} 讀不懂"
+    state = get(doc, "state")
+    if state is None and get(doc, "unread"):
+        return [], ""  # GitHub not read, which patrol.sh said
+    if not isinstance(state, dict) or not PARTS <= set(state):
+        return [], f"{STATE} 讀不懂"
+    kind, request = due(requests, state, now, held)
+    line = said(requests, kind, request, now)
+    if kind == "late":
+        if held or today(requests, now)["classes"] >= CLASSES:
+            return [], ""
+        return [(f"accept:{request['request_id']}", line)], ""
+    if kind != "ask" and not (kind == "again" and request["kind"] == "failed"):
+        return [], ""
+    day, plan = _taipei_day(commitments.iso(now)), planned(requests, now)
+    if _come(plan, now) and _taipei_day(plan["next"]["at"]) == day:
+        return [(f"next:{plan['request_id']}", f"接手時間到了沒人接，{line}")], ""
+    stamps = [
+        r[n]
+        for r in requests.values()
+        if r["kind"] != "dropped"
+        for n in ("at", "accepted", "ended")
+        if n in r
+    ]
+    if stamps and _taipei_day(max(stamps)) < day:
+        return [(f"day:{day}", f"隔天可以再請，{line}")], ""
+    return [], ""
 
 
 # --- the commands -----------------------------------------------------------------------
 
 
-def live_state() -> dict:
-    """The state on GitHub now: patrol.sh's own query, one call."""
+def live_state(logs: str) -> dict:
+    """The state on GitHub now: patrol.sh's own query, one call. Kept for the monitor."""
     owner, _, repo = workflow_config.repo().partition("/")
     args = ["api", "graphql", "-f", f"owner={owner}", "-f", f"name={repo}"]
     try:
@@ -355,15 +625,41 @@ def live_state() -> dict:
         )
     except close_notify.NotStarted as error:
         answer, why = None, str(error)
+    now = close_notify._now()
     try:
-        return list_state(answer)
+        state = list_state(answer)
     except Unread as error:
+        remember(logs, now, None, str(error))
         raise Refused(
             1, f"判定不了，沒有送也沒有記：{error}{why and f'；{why}'}"
         ) from None
+    remember(logs, now, state)
+    return state
 
 
-def compose(state: dict) -> dict[str, str]:
+def _named(requests: dict[str, dict], now: int) -> str:
+    """The batch the request names, or why it names none."""
+    plan = planned(requests, now)
+    if plan is None:
+        reason = (last_round(requests) or {}).get("no_next")
+        return (
+            f"指定的下一批：沒有{f'（上一輪寫的理由：{reason}）' if reason else ''}\n"
+        )
+    batch = plan["next"]
+    basis = f"- 新依據：{batch['basis']}\n" if batch.get("basis") else ""
+    return (
+        "指定的下一批：\n"
+        f"- 資料：{batch['data']}\n"
+        f"- 缺口：{batch['gap']}\n"
+        f"- 負責人：{batch['owner']}\n"
+        f"- 接手時間：{commitments.taipei(batch['at'])}（台北）\n{basis}"
+    )
+
+
+def compose(state: dict, requests: dict[str, dict], now: int) -> dict[str, str]:
+    use = today(requests, now)
+    unsaid = _unsaid(use)
+    left = f"今天還能實查 {max(0, CLASSES - use['classes'])} 類，這一輪最多 {ROUND} 類"
     research = "、".join(f"#{n}" for n in state["research"]) or "沒有"
     decision = "沒有"
     if state["decision"]:
@@ -374,29 +670,39 @@ def compose(state: dict) -> dict[str, str]:
         "body": (
             f"#{LIST_ISSUE} 已經沒有「候選」，請獨立查重、提下一批研究題目。\n\n"
             f"進行中的研究單：{research}\n"
-            f"#{LIST_ISSUE} 最新的決定：{decision}\n\n"
+            f"#{LIST_ISSUE} 最新的決定：{decision}\n"
+            f"{left}{f'（{unsaid}，要先扣掉）' if unsaid else ''}\n\n"
+            f"{_named(requests, now)}\n"
+            f"收到請明確回「接手」；{ACCEPT // 3600} 小時內沒回，由統籌補位。\n"
             "開始查之前先回題目，等對方說有沒有人在查。查重、開單前四項與登記標準照舊，"
             "派工只由統籌做。\n"
-            "找完請回一則：合格的題目；沒有的話，列試過的題目、不開的原因與重開條件。\n"
+            "找完請回一則：合格的題目；沒有的話，列試過的題目、不開的原因與重開條件。"
+            "同一則寫明實際搜過、篩讀過的類別（跨夜的寫哪一天查的），以及下一批的資料、"
+            "缺口、負責人、接手時間；重提查過的同一組要附新依據。\n"
         ),
     }
 
 
 def send(log: tuple[str, str]) -> int:
     to = workflow_config.require()["close_notify_to"]
-    state = live_state()
+    state = live_state(log[0])
     now = close_notify._now()
     with commitments.locked(log[0], FILE):
-        kind, request = due(usable(log[0]), state, now)
+        requests = usable(log[0])
+        kind, request = due(requests, state, now)
         if kind in ("limit", "daily"):
-            why = said(kind, None, now) or "daily 時段不請，過後再跑"
+            why = said(requests, kind, None, now) or "daily 時段不請，過後再跑"
             raise Refused(1, f"沒有送：{why}")
         if kind == "candidates":
             rows = "、".join(map(str, state["candidates"]))
             print(f"不用送：#{LIST_ISSUE} 還有候選（第 {rows} 項）")
             return 0
-        if kind in ("searching", "asked"):
-            why = said(kind, request, now) or "這個狀態已經請過，也有結果了"
+        if kind in ("searching", "waiting", "late", "asked"):
+            use = today(requests, now)
+            count = _unsaid(use) or f"今天已實查 {use['classes']} 類"
+            why = said(requests, kind, request, now) or (
+                f"這個狀態今天已經請過，也有結果了（{count}）；隔天可以再請"
+            )
             print(f"沒有再送：{why}")
             return 0
         tried, failed = kind == "again", False
@@ -405,7 +711,8 @@ def send(log: tuple[str, str]) -> int:
             failed = request["kind"] == "failed"
         else:
             request = {"request_id": str(uuid.uuid4()), "to": to, "state": state}
-            request.update(compose(state))
+            request.update(compose(state, requests, now))
+            request.update(_carried(planned(requests, now)))
         claim(log, request)
 
     def again() -> None:
@@ -414,6 +721,10 @@ def send(log: tuple[str, str]) -> int:
 
     outcome, message, why = close_notify.deliver(request, tried, failed, again)
     return settle(log, request, outcome, message, why)
+
+
+def _carried(plan: dict | None) -> dict:
+    return {"batch": plan["next"]} if plan else {}
 
 
 def _refuse_busy(request: dict, now: int) -> None:
@@ -426,8 +737,9 @@ def _refuse_busy(request: dict, now: int) -> None:
 
 
 def claim(log: tuple[str, str], request: dict) -> None:
-    names = ("state", "to", "subject", "body")
-    write(log, "sending", request["request_id"], **{n: request[n] for n in names})
+    names = ("state", "to", "subject", "body", "batch")
+    fields = {n: request[n] for n in names if n in request}
+    write(log, "sending", request["request_id"], **fields)
 
 
 def settle(log, request: dict, outcome: str, message: str | None, why: str) -> int:
@@ -436,7 +748,10 @@ def settle(log, request: dict, outcome: str, message: str | None, why: str) -> i
     if outcome == "completed":
         with commitments.locked(log[0], FILE):
             write(log, "sent", request_id, message_id=message)
-        print(f"找題請求已送到 {request['to']}：{message or NO_ID}")
+        print(
+            f"找題請求已送到 {request['to']}：{message or NO_ID}；對方回「接手」就跑 "
+            f"{COMMAND} accept"
+        )
         return 0
     if outcome == "absent":
         with commitments.locked(log[0], FILE):
@@ -445,8 +760,8 @@ def settle(log, request: dict, outcome: str, message: str | None, why: str) -> i
         return 1
     print(
         f"找題請求結果不明（{why or 'Orca 還沒記下結果'}）：request {request_id}。"
-        f"{BUSY} 秒後再跑 {COMMAND} send；一直查不出來就問對方：有收到，等有結果就跑 "
-        f"{ENDED}；沒收到就跑 {COMMAND} drop --reason <理由>",
+        f"{BUSY} 秒後再跑 {COMMAND} send；一直查不出來就問對方：有收到、回了接手就跑 "
+        f"{COMMAND} accept；沒收到就跑 {COMMAND} drop --reason <理由>",
         file=sys.stderr,
     )
     return 4
@@ -460,41 +775,198 @@ def _said(text: str, option: str) -> str:
 
 
 def taken(log: tuple[str, str], note: str) -> int:
-    note, state = _said(note, "--note"), live_state()
+    """Somebody is searching. With a request sent and not accepted for ACCEPT, this is the
+    coordinator in the other's place."""
+    note, state = _said(note, "--note"), live_state(log[0])
     now = close_notify._now()
     with commitments.locked(log[0], FILE):
         requests = usable(log[0])
-        open_ = searching(requests, now)
-        if open_:
-            print(f"沒有再記：{said('searching', open_, now)}")
+        open_ = open_request(requests, now)
+        late = open_ and open_["kind"] == "sent"
+        late = late and close_notify._age(open_["at"], now) >= ACCEPT
+        if open_ and not late:
+            kind = "waiting" if open_["kind"] == "sent" else "searching"
+            print(f"沒有再記：{said(requests, kind, open_, now)}")
             return 0
         if any(r["kind"] == "sending" for r in requests.values()):
             # A second record would leave that request to be sent again once this one ends.
             raise Refused(
                 4,
-                f"沒有記：上次的請求結果不明。對方有收到，就等有結果再跑 {ENDED}；"
+                f"沒有記：上次的請求結果不明。對方有收到、回了接手就跑 {COMMAND} accept；"
                 f"沒收到就先跑 {COMMAND} drop --reason <理由>，再記一次",
             )
-        write(log, "taken", str(uuid.uuid4()), state=state, note=note)
+        use = today(requests, now)
+        if use["classes"] >= CLASSES:
+            raise Refused(1, f"沒有記：今天已實查 {use['classes']} 類，隔天再算")
+        carried = _carried(planned(requests, now))
+        if late and "batch" in open_:
+            carried = {"batch": open_["batch"]}
+        write(log, "taken", str(uuid.uuid4()), state=state, note=note, **carried)
     print(f"已記下有人在找題：{note}")
+    if carried:
+        print(f"接的是上一輪指定的{_plan(carried['batch'])}")
+    return 0
+
+
+def accept(log: tuple[str, str], note: str) -> int:
+    """The other side takes the newest request up. Also one whose outcome is not known:
+    they have it. Too late once the coordinator took it up (taken): two would look up the
+    same batch (#1969 8180890127)."""
+    note, now = commitments.one_line(note), close_notify._now()
+    with commitments.locked(log[0], FILE):
+        made = [r for r in usable(log[0]).values() if r["kind"] not in _NEVER]
+        request = made[-1] if made else {"kind": None}
+        if request["kind"] == "accepted":
+            print("已經記過接手，沒有再記")
+            return 0
+        if request["kind"] == "taken" and _held_for(request, now) < SEARCH:
+            at = commitments.taipei(request["at"])[5:]
+            raise Refused(
+                3,
+                f"沒有記接手：現在已經有人在找（{at} 記的：{request['note']}）。告訴對方這一批"
+                "有人查了，不要再查",
+            )
+        if request["kind"] not in ("sent", "sending"):
+            raise Refused(3, "沒有等接手的找題請求；對方自己要找就用 taken --note")
+        write(log, "accepted", request["request_id"], note=note)
+    print(f"已記下 {name()} 接手（{commitments.taipei(request['at'])} 送的那一次）")
     return 0
 
 
 def _unended(requests: dict[str, dict], now: int) -> dict:
     """The request a result is of: the newest of the last SEARCH seconds, else the newest."""
-    left = [r for r in requests.values() if r["kind"] in ("sent", "taken", "sending")]
+    left = [r for r in _not_over(requests) if r["kind"] in _UNENDED]
     if not left:
         raise Refused(3, "沒有還沒記結果的找題請求")
-    fresh = [r for r in left if close_notify._age(r["at"], now) < SEARCH]
-    return (fresh or left)[-1]
+    fresh = [r for r in left if _held_for(r, now) < SEARCH]
+    return (fresh or left)[0]
 
 
-def result(log: tuple[str, str], outcome: str, text: str) -> int:
-    text, fields = _said(text, "--text"), {}
+def _key(text: str) -> str:
+    return "".join(unicodedata.normalize("NFKC", text).split()).casefold()
+
+
+def _things(data: str) -> set[str]:
+    return {_key(x) for x in re.split(r"[、，,;；]", data)} - {""}
+
+
+def _searched(args) -> list[str]:
+    """The classes the round looked up, from the arguments."""
+    if args.searched_none == bool(args.searched):
+        raise Refused(
+            64,
+            "沒有寫入：實際搜過、篩讀過的每一類寫一個 --searched <類別>（最多 "
+            f"{ROUND} 個），沒有實查寫 --searched-none，兩種選一種",
+        )
+    classes = {}
+    for text in args.searched or []:
+        if len(_things(text)) != 1:
+            raise Refused(64, f"沒有寫入：一個 --searched 寫一類，不能空白：{text!r}")
+        classes.setdefault(_key(text), commitments.one_line(text))
+    if len(classes) > ROUND:
+        raise Refused(
+            64, f"沒有寫入：一輪最多實查 {ROUND} 類，這裡有 {len(classes)} 類"
+        )
+    if args.searched_on is not None and not (classes and _day(args.searched_on)):
+        raise Refused(
+            64, "沒有寫入：--searched-on 要是 YYYY-MM-DD，和 --searched 一起用"
+        )
+    return list(classes.values())
+
+
+def _next(args, now: int) -> dict:
+    """{"next": the batch} or {"no_next": the reason}, from the arguments."""
+    given = {
+        "data": args.next_data,
+        "gap": args.next_gap,
+        "owner": args.next_owner,
+        "at": args.next_at,
+    }
+    if args.no_next is not None:
+        if any(v is not None for v in (*given.values(), args.next_basis)):
+            raise Refused(64, "沒有寫入：--no-next 不能和 --next-… 一起用")
+        return {"no_next": _said(args.no_next, "沒有寫入：--no-next")}
+    batch = {k: commitments.one_line(v or "") for k, v in given.items()}
+    missing = [f"--next-{k}" for k, v in batch.items() if not v]
+    if missing or not _things(batch["data"]):
+        raise Refused(
+            64,
+            f"沒有寫入：下一批缺 {'、'.join(missing or ['--next-data'])}；真的沒有下一批就寫 "
+            "--no-next <理由，含重開條件與最早日期>",
+        )
+    try:
+        batch["at"] = commitments.parse_due(batch["at"])
+    except ValueError:
+        raise Refused(64, "沒有寫入：--next-at 要寫成 2026-12-30T13:00+08:00") from None
+    if commitments._epoch(batch["at"]) <= now:
+        raise Refused(64, "沒有寫入：--next-at 已經過了")
+    if commitments._epoch(batch["at"]) > now + AHEAD:
+        raise Refused(64, f"沒有寫入：--next-at 不能超過 {AHEAD // 86400} 天以後")
+    if args.next_basis is not None:
+        batch["basis"] = _said(args.next_basis, "沒有寫入：--next-basis")
+    return {"next": batch}
+
+
+def _refuse_repeat(rounds: list[dict], batch: dict) -> None:
+    """BATCH against ROUNDS, the ones that ended: data all looked at before for the same gap
+    needs a basis, and not one such a round had already."""
+    same = [r for r in rounds if "gap" in r and _key(r["gap"]) == _key(batch["gap"])]
+    seen = set()
+    for r in same:
+        seen |= _things(r["data"]).union(*map(_things, r.get("searched", [])))
+    if not _things(batch["data"]) <= seen:
+        return
+    had = {_key(r.get("batch", {}).get("basis", "")) for r in same} - {""}
+    if "basis" not in batch or _key(batch["basis"]) in had:
+        raise Refused(
+            64,
+            "沒有寫入：這一組資料與缺口以前查過。有新依據（資料版本、缺口的新量測或文獻"
+            "連結，不能是用過的那一個）就加 --next-basis；沒有就換一組，或改寫 --no-next "
+            "<重開條件與最早日期>",
+        )
+
+
+def result(log: tuple[str, str], args) -> int:
+    text = _said(args.text, "--text")
+    now, outcome = close_notify._now(), args.outcome
+    fields = {"searched": _searched(args), **_next(args, now)}
+    if (args.data is None) != (args.gap is None):
+        raise Refused(64, "沒有寫入：--data 與 --gap 要一起寫")
+    about = {}
+    if args.data is not None:
+        about = {"data": _said(args.data, "--data"), "gap": _said(args.gap, "--gap")}
     if outcome == "none":
-        fields["end_state"] = live_state()
+        fields["end_state"] = live_state(log[0])
     with commitments.locked(log[0], FILE):
-        request = _unended(usable(log[0]), close_notify._now())
+        requests = usable(log[0])
+        request = _unended(requests, now)
+        if not about:
+            if "batch" not in request:
+                raise Refused(
+                    64,
+                    "沒有寫入：這一輪沒有指定的下一批可以對，用 --data、--gap 寫這一輪查的"
+                    "資料與缺口",
+                )
+            about = {n: request["batch"][n] for n in ("data", "gap")}
+        fields.update(about)
+        this_day = _taipei_day(commitments.iso(now))
+        day = args.searched_on or this_day
+        if not _taipei_day(request["at"]) <= day <= this_day:
+            raise Refused(
+                64, "沒有寫入：--searched-on 要在這一輪開始那天到今天之間（台北）"
+            )
+        fields["searched_on"] = day
+        use = used(requests, day)
+        use["classes"] += len(fields["searched"])
+        if "next" in fields:
+            ended = [r for r in requests.values() if r["kind"] == "result"]
+            _refuse_repeat([*ended, {**request, **fields}], fields["next"])
+            full = today(requests, now)["classes"]
+            full += len(fields["searched"]) * (day == this_day)
+            if full >= CLASSES and _taipei_day(fields["next"]["at"]) == this_day:
+                raise Refused(
+                    64, f"沒有寫入：今天已實查 {full} 類，--next-at 要在明天以後"
+                )
         write(
             log, "result", request["request_id"], outcome=outcome, text=text, **fields
         )
@@ -503,6 +975,14 @@ def result(log: tuple[str, str], outcome: str, text: str) -> int:
         f"已記下結果（{'沒找到' if outcome == 'none' else '有提案'}）：{text}"
         f"（記到 {commitments.taipei(request['at'])} {how}的那一次）"
     )
+    unsaid = f"，另有 {use['unsaid']} 輪沒有記" if use["unsaid"] else ""
+    print(
+        f"實查 {len(fields['searched'])} 類，算在 {day}，那天合計 {use['classes']} 類{unsaid}"
+    )
+    if use["classes"] > CLASSES:
+        print(f"超過每天 {CLASSES} 類的上限，照實記下", file=sys.stderr)
+    plan = fields.get("next")
+    print(_plan(plan) if plan else f"沒有下一批：{fields['no_next']}")
     return 0
 
 
@@ -533,6 +1013,8 @@ def main(argv: list[str]) -> int:
     )
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("send", parents=[common])
+    sub = commands.add_parser("accept", parents=[common])
+    sub.add_argument("--note", dest="text", default="")
     for command, option in (
         ("taken", "--note"),
         ("result", "--text"),
@@ -541,6 +1023,22 @@ def main(argv: list[str]) -> int:
         sub = commands.add_parser(command, parents=[common])
         sub.add_argument(option, dest="text", required=True)
         if command == "result":
+            sub.add_argument(
+                "--searched",
+                action="append",
+                metavar="類別",
+                help=f"實際搜過、篩讀過的一類；每類寫一次，每輪最多 {ROUND} 類",
+            )
+            sub.add_argument(
+                "--searched-none", action="store_true", help="這一輪沒有實查"
+            )
+            sub.add_argument(
+                "--searched-on",
+                metavar="YYYY-MM-DD",
+                help="跨夜的一輪實際查的那天（台北），不寫就是今天",
+            )
+            for option, about in RESULT_HELP.items():
+                sub.add_argument(option, help=about)
             how = sub.add_mutually_exclusive_group(required=True)
             for outcome in ("none", "proposal"):
                 how.add_argument(
@@ -566,10 +1064,12 @@ def main(argv: list[str]) -> int:
             return 0
         if args.command == "send":
             return send(log)
+        if args.command == "accept":
+            return accept(log, args.text)
         if args.command == "taken":
             return taken(log, args.text)
         if args.command == "result":
-            return result(log, args.outcome, args.text)
+            return result(log, args)
         return drop(log, args.text)
     except Refused as error:
         print(error, file=sys.stderr)

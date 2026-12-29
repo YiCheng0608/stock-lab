@@ -66,6 +66,11 @@ docs/ops/MONITOR.md), each with a single writer:
                           past due and not kept is a commitment_due event, again every
                           24 hours (commitment_events, #1894). Why it, or a line of it,
                           was not read is commitments_problem in monitor-state.json.
+  topic-request.jsonl, topic-state.json
+                          read only; topic_request.py's: a request for research topics
+                          that can be made again, whose batch is due, or that nobody
+                          accepted is a topic_due event (topic_events, #1969). Why they
+                          were not read is topics_problem in monitor-state.json.
   sessions/<id>.json      read only; written on the host by the turn hook of engineer
                           sessions (tools/ops/turn_hook.cjs, #595): state working,
                           stopped (with commented, last_message), failed (an API
@@ -828,6 +833,34 @@ def _commitment_due(c: dict, at: float, now: float) -> dict:
     )
 
 
+def topic_events(logs: Path, now: float, held: bool = False) -> tuple[list[dict], str]:
+    """The topic_due event (#1969), one at most, and why it cannot be told ("" when it can;
+    status_lines prints it). topic_request.wake judges it, with no gh call: a request for
+    research topics can be made again on a new day, the time of the next batch has come, or
+    a request sent was not accepted. Each has a key of its own, so each wakes once."""
+    try:
+        import topic_request  # needs this module (in_daily)
+
+        found, problem = topic_request.wake(str(logs), int(now), held)
+        url = ISSUE_URL.format(topic_request.LIST_ISSUE)
+        ref = f"#{topic_request.LIST_ISSUE}"
+        events = [
+            make_event(
+                f"topic_due:{key}",
+                "topic_due",
+                ref,
+                _text(summary, 400),
+                url,
+                at=iso(now),
+                tier=NOW,
+            )
+            for key, summary in found
+        ]
+    except SOURCE_ERRORS as error:  # the poll's other events are recorded as ever
+        return [], _reason(error)
+    return events, problem
+
+
 def _taipei_hm(at: float) -> str:
     return f"{datetime.fromtimestamp(int(at) + TAIPEI_OFFSET, tz=timezone.utc):%H:%M}"
 
@@ -1457,6 +1490,8 @@ def record(
     found += due
     problem_before = q.state.get("commitments_problem")
     state["commitments_problem"] = commitments_problem
+    topics, state["topics_problem"] = topic_events(logs, now, held)
+    found += topics
     sessions, skipped = session_events(logs, now, task_branches(worktrees), gone_set)
     found += sessions
     menu_events, menus = engineer_menu_events(
@@ -1754,6 +1789,8 @@ def status_lines(logs: Path, now: float) -> list[str]:
         out.append(f"open PR（monitor {state['prs_at']}）：{len(prs)} 個")
         out += [f"  {line}" for line in prs]
     out += source_status_lines(state)
+    if state.get("topics_problem"):
+        out.append(f"找題叫醒：判定不了（{state['topics_problem']}），修好前不叫醒")
     return out
 
 

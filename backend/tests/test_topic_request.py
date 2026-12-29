@@ -35,6 +35,7 @@ FIXTURE = Path(__file__).parent / "fixtures/topic_request/issue_1314_20261228_19
 MARK = "\n\n<!-- stock-lab:coordinator -->"
 LIST_URL = "https://github.com/YiCheng0608/stock-lab/issues/1314#issuecomment-"
 ASK = "要請 GPT-assistant 找題（#1314 沒有「候選」）：python3.12 tools/ops/topic_request.py send"
+WAITS = "找題等接手："
 UNREAD = "找題請求：判定不了"
 HOUR = 3600
 
@@ -43,6 +44,14 @@ def _body(*states: str) -> str:
     rows = [f"| {n} | 題目 {n} | 工具 | 依據 | {s} |" for n, s in enumerate(states, 1)]
     head = ["## 候選", "", "| # | 項目 | 類型 | 依據 | 狀態 |", "| --- " * 5 + "|"]
     return "\n".join([*head, *rows]) + "\n"
+
+
+def _required(args: tuple) -> list[str]:
+    """What #1969 made a result say, where a test is not about it."""
+    given = " ".join(args)
+    more = [] if "--searched" in given else ["--searched-none"]
+    more += [] if "--next-" in given or "--no-next" in given else ["--no-next", "測試"]
+    return more + ([] if "--data" in args else ["--data", "資料", "--gap", "缺口"])
 
 
 class Desk:
@@ -124,9 +133,16 @@ class Desk:
         return [ln for ln in result.stdout.splitlines() if "找題" in ln]
 
     def run(
-        self, *args: str, at: int = 0, stdin: str = "/dev/null", **env: str
+        self,
+        *args: str,
+        at: int = 0,
+        stdin: str = "/dev/null",
+        plain: bool = False,
+        **env: str,
     ) -> subprocess.CompletedProcess:
         logs = str(self.h.data / "logs")
+        if args[0] == "result" and not plain:
+            args = (*args, *_required(args))
         return self.h.run_bash(
             f'PATH="{self.orca}:$PATH"; exec "$@" <"{stdin}"',
             sys.executable,
@@ -146,8 +162,8 @@ class Desk:
             },
         )
 
-    def ok(self, *args: str, at: int = 0) -> str:
-        result = self.run(*args, at=at)
+    def ok(self, *args: str, at: int = 0, plain: bool = False) -> str:
+        result = self.run(*args, at=at, plain=plain)
         assert result.returncode == 0, result.stdout + result.stderr
         return result.stdout
 
@@ -231,8 +247,11 @@ def test_nothing_is_listed_while_somebody_searches(
     assert len(desk.messages()) - before == (how == "sent")
     for at in (0, 24 * HOUR - 1):
         lines = desk.printed() if at == 0 else desk.listed(at)
-        assert len(lines) == 1 and lines[0].startswith("找題中：")
-        assert "result --none" in lines[0]
+        prefix = (
+            "找題中：" if how == "taken" else WAITS if at == 0 else "找題沒有人接："
+        )
+        assert len(lines) == 1 and lines[0].startswith(prefix)
+        assert ("result --none" in lines[0]) is (how == "taken")
     assert desk.listed(24 * HOUR) == [ASK]
 
 
@@ -260,7 +279,7 @@ def test_ten_rejected_proposals_in_a_day_send_two_requests(
             assert result.returncode == 0, result.stderr
             if decided_first:
                 desk.comment(f"決定：第 {turn} 題不開")
-                assert desk.listed(at)[0].startswith("找題中：")
+                assert desk.listed(at)[0].startswith(WAITS)
             desk.ok("result", "--proposal", "--text", "提了一題", at=at)
         else:
             assert "今天已請 2 次" in listed[0] and "send" not in listed[0]
@@ -279,7 +298,7 @@ def test_one_state_is_asked_for_once(desk: Desk) -> None:
     assert [desk.printed() for _ in range(5)] == [[ASK]] * 5
     desk.ok("send")
     after = desk.printed()
-    assert after[0].startswith("找題中：已請 GPT-assistant（10-25 20:00）")
+    assert after[0].startswith(f"{WAITS}已請 GPT-assistant（10-25 20:00）")
     assert desk.printed(session="sess-2") == after
     for _ in range(2):
         assert "沒有再送" in desk.ok("send")
@@ -288,9 +307,10 @@ def test_one_state_is_asked_for_once(desk: Desk) -> None:
     assert subject == "stock-lab #1314 請找下一批研究題目"
     assert f"{LIST_URL}700" in body and "進行中的研究單：沒有" in body
     desk.ok("result", "--none", "--text", "沒有合格的題目")
-    assert desk.listed(30 * HOUR) == []
-    assert "也有結果了" in desk.ok("send", at=30 * HOUR)
+    assert desk.listed(4 * HOUR - 1) == []
+    assert "也有結果了" in desk.ok("send", at=4 * HOUR - 1)
     assert len(desk.messages()) == 1
+    assert desk.listed(30 * HOUR) == [ASK]  # another day (#1969)
 
 
 def test_only_the_three_parts_of_the_state_ask_again(desk: Desk) -> None:
@@ -319,7 +339,7 @@ def _decided_while_searching(desk: Desk) -> None:
 def test_found_nothing_covers_a_decision_made_while_searching(desk: Desk) -> None:
     _decided_while_searching(desk)
     desk.ok("result", "--none", "--text", "三類都沒有")
-    assert [desk.printed(), desk.listed(), desk.listed(30 * HOUR)] == [[], [], []]
+    assert [desk.printed(), desk.listed(), desk.listed(30 * HOUR)] == [[], [], [ASK]]
     assert "也有結果了" in desk.ok("send") and len(desk.messages()) == 1
     desk.comment("決定：之後另一題也不開")
     assert desk.listed() == [ASK]
@@ -331,7 +351,7 @@ def test_a_proposal_refused_after_such_a_decision_asks_once(desk: Desk) -> None:
     desk.comment("決定：這一題不開")
     assert desk.printed() == [ASK]
     desk.ok("send")
-    assert desk.listed()[0].startswith("找題中：") and len(desk.messages()) == 2
+    assert desk.listed()[0].startswith(WAITS) and len(desk.messages()) == 2
 
 
 @pytest.mark.parametrize("outcome", ["--proposal", "--none"])
@@ -340,9 +360,9 @@ def test_nothing_is_listed_until_the_result_is_recorded(
 ) -> None:
     """PR #1964 8158818788: the last 決定 first, then the result."""
     _decided_while_searching(desk)
-    assert desk.listed()[0].startswith("找題中：")
+    assert desk.listed()[0].startswith(WAITS)
     desk.comment("決定：這一題不開；目前沒有可開的項目")
-    assert desk.listed()[0].startswith("找題中：")
+    assert desk.listed()[0].startswith(WAITS)
     desk.ok("result", outcome, "--text", "x")
     assert desk.listed() == ([ASK] if outcome == "--proposal" else [])
     assert len(desk.messages()) == 1
@@ -467,7 +487,7 @@ def test_an_unknown_outcome_is_not_sent_and_keeps_its_id(desk: Desk) -> None:
     assert desk.types() == ["sending", "sending", "sent"]
     ids = {json.loads(x)["request_id"] for x in desk.file.read_text().splitlines()}
     assert len(ids) == 1 and len(desk.messages()) == 1
-    assert desk.listed(180)[0].startswith("找題中：")
+    assert desk.listed(180)[0].startswith(WAITS)
 
 
 def test_an_unknown_outcome_holds_back_every_new_request(desk: Desk) -> None:
@@ -564,4 +584,521 @@ def test_the_state_of_2026_12_28_19_35_lists_one_request(desk: Desk) -> None:
     assert desk.printed(then) == [ASK]
     desk.ok("send", at=then)
     assert f"{LIST_URL}8148912476" in desk.messages()[0][3]
-    assert desk.printed(then + 60)[0].startswith("找題中：")
+    assert desk.printed(then + 60)[0].startswith(WAITS)
+
+
+# --- #1969: every day, up to six classes, with the next batch ----------------------------
+
+REAL = FIXTURE.with_name("records_20261229_1400.json")
+TAKE = "topic_request.py taken --note"
+
+
+def _stamp(at: int) -> str:
+    return datetime.fromtimestamp(NOW + at, timezone.utc).strftime("%Y-%m-%dT%H:%MZ")
+
+
+def _batch(data: str, at: int, gap: str = "缺每檔每季都會變的資料") -> list[str]:
+    names = ("data", data), ("gap", gap), ("owner", "GPT-assistant"), ("at", _stamp(at))
+    return [x for k, v in names for x in (f"--next-{k}", v)]
+
+
+def _classes(*names: str) -> list[str]:
+    return [x for n in names for x in ("--searched", n)]
+
+
+def _round(desk: Desk, at: int, *args: str, outcome: str = "--none") -> str:
+    """One the other side began, and its result."""
+    desk.ok("taken", "--note", "自己先找", at=at)
+    return desk.ok("result", outcome, "--text", "x", *args, at=at)
+
+
+def _records(desk: Desk) -> list[dict]:
+    return [json.loads(x) for x in desk.file.read_text("utf-8").splitlines()]
+
+
+def _woken(desk: Desk, *times: int) -> list[str]:
+    """The topic_due events of the queue after a poll at each of TIMES, without the kind."""
+    sys.path.insert(0, str(ROOT / "tools/ops"))
+    try:
+        import event_queue
+
+        logs = desk.h.data / "logs"
+        for at in times:
+            event_queue.record(logs, NOW + at, None, None, None)
+    finally:
+        sys.path.pop(0)
+    events = [e for e in event_queue._lines(logs / "events.jsonl") if e.get("id")]
+    found = [e for e in events if e["kind"] == "topic_due"]
+    assert all(e["tier"] == "now" and not e.get("quiet") for e in found)
+    return [e["id"].removeprefix("topic_due:") for e in found]
+
+
+def _real(desk: Desk) -> None:
+    """#1314 and the records of 2026-12-29 14:00."""
+    issue, real = (json.loads(p.read_text("utf-8")) for p in (FIXTURE, REAL))
+    comments = [*issue["comments"]["nodes"], *real["comments"]][-100:]
+    desk.publish(body=issue["body"], comments=comments, total=104, research=[])
+    lines = [json.dumps(r, ensure_ascii=False) + "\n" for r in real["records"]]
+    desk.file.write_text("".join(lines), encoding="utf-8")
+
+
+def _then(day: int, hour: int) -> int:
+    """That hour in Taipei, December 2026, as seconds after NOW."""
+    return int(datetime(2026, 12, day, hour - 8, tzinfo=timezone.utc).timestamp()) - NOW
+
+
+def test_the_records_of_2026_12_29_are_asked_again_the_next_day(desk: Desk) -> None:
+    """AC-1; the lines have none of the new fields (AC-2)."""
+    _real(desk)
+    assert desk.listed(_then(29, 14)) == []
+    out = desk.ok("send", at=_then(29, 14))
+    assert "沒有再送" in out and "今天有 3 輪沒有記實查幾類" in out
+    for day in (30, 31):
+        at = _then(day, 9)
+        assert desk.printed(at) == [ASK]
+        desk.ok("send", at=at)
+        assert [ASK] not in [desk.listed(at + n) for n in range(5)]
+        desk.ok("result", "--none", "--text", "沒有", at=at + HOUR)
+        assert [desk.listed(at + HOUR + n) for n in range(5)] == [[]] * 5
+    assert len(desk.messages()) == 2
+
+
+def test_a_day_without_the_classes_says_so(desk: Desk) -> None:
+    """AC-2: a round of before #1969 is not one of 0 classes."""
+    _real(desk)
+    desk.comment("決定：又一題不開")
+    [line] = desk.listed(_then(29, 15))
+    assert "今天有 3 輪沒有記實查幾類" in line
+    desk.ok("send", at=_then(29, 15))
+    assert "今天有 3 輪沒有記實查幾類，要先扣掉" in desk.messages()[0][3]
+
+
+@pytest.mark.parametrize(
+    ("args", "why"),
+    [
+        ([], "--searched-none"),
+        (["--searched", "維基", "--searched-none"], "--searched-none"),
+        (["--searched", " "], "不能空白"),
+        (["--searched", "維基、夜間燈光"], "寫一類"),
+        (_classes("維基", "夜間燈光", "退休金", "PTT"), "最多實查 3 類"),
+        ([*_classes("維基"), "--searched-on", "昨天"], "YYYY-MM-DD"),
+        ([*_classes("維基"), "--searched-on", "2026-10-24"], "這一輪開始那天"),
+        ([*_classes("維基"), "--searched-on", "2026-10-26"], "這一輪開始那天"),
+    ],
+)
+def test_classes_not_said_right_record_nothing(desk: Desk, args, why: str) -> None:
+    desk.ok("taken", "--note", "x")
+    before = desk.file.read_bytes()
+    raw = ["result", "--none", "--text", "x", "--no-next", "沒有", *args]
+    result = desk.run(*raw, "--data", "a", "--gap", "b", plain=True)
+    assert result.returncode == 64 and why in result.stderr
+    assert desk.file.read_bytes() == before
+
+
+def test_six_classes_a_day(desk: Desk) -> None:
+    """AC-2: nothing listed, sent or taken; the next day begins with 0."""
+    _round(desk, 0, *_classes("維基", "夜間燈光", "退休金"))
+    out = _round(desk, 60, *_classes("PTT", "App", "專利"))
+    assert "那天合計 6 類" in out
+    desk.comment("決定：都不開")
+    [line] = desk.listed(120)
+    assert "今天已實查 6 類" in line and "send" not in line
+    for command in (["send"], ["taken", "--note", "x"]):
+        result = desk.run(*command, at=120)
+        assert result.returncode == 1 and "今天已實查 6 類" in result.stderr
+    assert desk.messages() == [] and desk.types() == ["taken", "result"] * 2
+    assert _woken(desk, 120) == []
+    assert desk.listed(4 * HOUR) == [ASK]
+    desk.ok("send", at=4 * HOUR)
+    assert "今天還能實查 6 類，這一輪最多 3 類" in desk.messages()[0][3]
+
+
+@pytest.mark.parametrize("outcome", ["--none", "--proposal"])
+def test_a_full_day_is_said_when_the_round_ends_as_the_handbook_says(
+    desk: Desk, outcome: str
+) -> None:
+    """The last 決定, then the result: the state is one already asked for (review
+    8182022473). In the daily window nothing is said, as before."""
+    _round(desk, 0, *_classes("a", "b", "c"))
+    desk.ok("taken", "--note", "x", at=60)
+    desk.comment("決定：都不開")
+    args = ["result", outcome, "--text", "x", *_classes("d", "e", "f")]
+    desk.ok(*args, at=120)
+    [line] = desk.printed(180)
+    assert "今天已實查 6 類" in line and "send" not in line
+    assert "今天已實查 6 類" in desk.run("send", at=180).stderr
+    assert desk.listed(2 * HOUR) == []  # 22:00
+    assert desk.messages() == [] and desk.listed(4 * HOUR) == [ASK]
+
+
+def test_a_full_day_does_not_hide_an_unknown_outcome(desk: Desk) -> None:
+    (desk.h.fake / "mode").write_text("deaf")
+    (desk.h.fake / "show_mode").write_text("fails")
+    _round(desk, 0, *_classes("a", "b", "c"))
+    desk.comment("決定：一")
+    assert desk.run("send", at=60).returncode == 4
+    old = _records(desk)[0]
+    stamp = {"request_id": "old", "at": old["at"]}
+    taken = {"type": "taken", "state": old["state"], "note": "x", **stamp}
+    ended = {"type": "result", "outcome": "proposal", "text": "x", **stamp}
+    ended.update(searched=["d", "e", "f"], searched_on="2026-10-25")
+    text = "".join(json.dumps(r) + "\n" for r in (taken, ended))
+    desk.file.write_text(text + desk.file.read_text("utf-8"), encoding="utf-8")
+    assert "上次結果不明" in desk.listed(300)[0]
+
+
+def test_old_topics_do_not_count(desk: Desk) -> None:
+    for turn in range(7):
+        _round(desk, turn * 60)
+    desk.ok("taken", "--note", "還能記", at=600)
+
+
+def test_a_round_past_midnight_counts_for_the_day_it_searched(desk: Desk) -> None:
+    _round(desk, 0, *_classes("a", "b", "c"))
+    desk.ok("taken", "--note", "跨夜", at=HOUR)
+    end = 5 * HOUR  # 01:00
+    args = [*_classes("d", "e", "f"), "--searched-on", "2026-10-25"]
+    out = desk.ok("result", "--none", "--text", "x", *args, at=end)
+    assert "算在 2026-10-25，那天合計 6 類" in out
+    out = _round(desk, end + 60, *_classes("g"))
+    assert "算在 2026-10-26，那天合計 1 類" in out
+
+
+def test_more_than_six_is_recorded_as_it_was(desk: Desk) -> None:
+    """A result refused would leave the classes uncounted."""
+    _round(desk, 0, *_classes("a", "b", "c"))
+    _round(desk, 60, *_classes("d", "e"))
+    desk.ok("taken", "--note", "x", at=120)
+    args = ["result", "--none", "--text", "x", *_classes("f", "g", "h")]
+    result = desk.run(*args, at=120)
+    assert result.returncode == 0 and "超過每天 6 類" in result.stderr
+    assert "今天已實查 8 類" in desk.run("send", at=180).stdout + "".join(
+        desk.run("taken", "--note", "x", at=180).stderr
+    )
+
+
+# --- AC-3: the next batch ----------------------------------------------------------------
+
+
+@pytest.mark.parametrize("cut", ["data", "gap", "owner", "at"])
+@pytest.mark.parametrize("how", ["missing", "blank"])
+def test_a_next_batch_not_whole_records_nothing(desk: Desk, cut: str, how: str) -> None:
+    args = _batch("保固負債", HOUR)
+    at = args.index(f"--next-{cut}")
+    args[at : at + 2] = [] if how == "missing" else [args[at], "  "]
+    _not_recorded(desk, args, f"--next-{cut}")
+
+
+def _not_recorded(desk: Desk, args: list[str], why: str) -> None:
+    desk.ok("taken", "--note", "x")
+    before = desk.file.read_bytes()
+    raw = ["result", "--none", "--text", "x", "--searched-none", "--data", "a"]
+    result = desk.run(*raw, "--gap", "b", *args, plain=True)
+    assert result.returncode == 64 and why in result.stderr
+    assert desk.file.read_bytes() == before
+
+
+@pytest.mark.parametrize(
+    ("args", "why"),
+    [
+        ([], "下一批缺"),
+        (["--no-next", " "], "--no-next 不能是空的"),
+        ([*_batch("c", HOUR), "--no-next", "沒有"], "不能和"),
+        (_batch("c", 0), "已經過了"),
+        (_batch("c", -HOUR), "已經過了"),
+        (_batch("c", 61 * 24 * HOUR), "60 天"),
+        ([*_batch("c", HOUR)[:-1], "9999-12-31T20:00Z"], "60 天"),
+        ([*_batch("c", HOUR)[:-1], "明天"], "--next-at 要寫成"),
+        (_batch("a", HOUR, gap="b"), "以前查過"),
+        (_batch("Ａ", HOUR, gap=" B"), "以前查過"),
+        ([*_batch("a", HOUR, gap="b"), "--next-basis", " "], "--next-basis"),
+    ],
+)
+def test_a_next_batch_that_cannot_be_records_nothing(desk: Desk, args, why) -> None:
+    _not_recorded(desk, args, why)
+
+
+def test_a_then_b_then_a_needs_a_new_basis(desk: Desk) -> None:
+    """The round's own data and gap come from the batch the request named."""
+    _round(desk, 0, *_batch("乙", 60), "--data", "甲、丙", "--gap", "缺 X")
+    desk.ok("send", at=60)
+    again = ["result", "--none", "--text", "x", "--searched", "乙"]
+    a = _batch("甲", 180, gap="缺X")
+    result = desk.run(*again, *a, at=120, plain=True)
+    assert result.returncode == 64 and "以前查過" in result.stderr
+    assert desk.types()[-1] == "sent"
+    desk.ok(*again, *a, "--next-basis", "2026Q3 財報", at=120, plain=True)
+    [*_, last] = _records(desk)
+    assert last["data"] == "乙" and last["next"]["basis"] == "2026Q3 財報"
+    desk.ok("send", at=180)
+    assert "- 新依據：2026Q3 財報" in desk.messages()[-1][3]
+    # Used up by this round: the same words are no new basis.
+    b = [*_batch("甲", 300, gap="缺 X"), "--next-basis", "2026Q3 財報"]
+    result = desk.run(
+        "result", "--none", "--text", "x", "--searched-none", *b, at=240, plain=True
+    )
+    assert result.returncode == 64 and "用過的" in result.stderr
+
+
+def test_a_round_about_nothing_known_must_say_it(desk: Desk) -> None:
+    desk.ok("taken", "--note", "x")
+    args = ["result", "--none", "--text", "x", "--searched-none", "--no-next", "無"]
+    result = desk.run(*args, plain=True)
+    assert result.returncode == 64 and "--data、--gap" in result.stderr
+
+
+def test_a_full_day_names_a_batch_of_another(desk: Desk) -> None:
+    _round(desk, 0, *_classes("a", "b", "c"))
+    desk.ok("taken", "--note", "x", at=60)
+    args = ["result", "--none", "--text", "x", *_classes("d", "e", "f")]
+    result = desk.run(*args, *_batch("丁", HOUR), at=60)
+    assert result.returncode == 64 and "明天以後" in result.stderr
+    desk.ok(*args, *_batch("丁", 5 * HOUR), at=60)
+
+
+def test_a_batch_whose_time_has_come_is_asked_for(desk: Desk) -> None:
+    """In the same state, on the same day, once, with the four fields."""
+    _round(desk, 0, *_batch("保固負債", HOUR), *_classes("a", "b"))
+    assert desk.listed(HOUR - 60) == [] and _woken(desk, HOUR - 60) == []
+    [line] = desk.printed(HOUR)
+    assert line.endswith("topic_request.py send") and "下一批：保固負債" in line
+    desk.ok("send", at=HOUR)
+    body = desk.messages()[0][3]
+    assert "今天還能實查 4 類" in body
+    for text in ("- 資料：保固負債", "- 缺口：缺每檔", "- 負責人：GPT-assistant"):
+        assert text in body
+    assert "- 接手時間：2026-10-25 21:00（台北）" in body
+    assert desk.listed(HOUR)[0].startswith("找題等接手：")
+
+
+@pytest.mark.parametrize("taken_at", [60, HOUR])
+def test_a_batch_somebody_took_up_is_not_listed(desk: Desk, taken_at: int) -> None:
+    _round(desk, 0, *_batch("保固負債", HOUR))
+    assert "指定的下一批：保固負債" in desk.ok("taken", "--note", "x", at=taken_at)
+    assert desk.listed(HOUR)[0].startswith("找題中：") and _woken(desk, HOUR) == []
+
+
+def test_a_batch_nobody_finished_is_named_again(desk: Desk) -> None:
+    """Taken up, no result for a day: as if never made."""
+    _round(desk, 0, *_batch("保固負債", 60))
+    desk.ok("taken", "--note", "x", at=60)
+    [line] = desk.listed(60 + 24 * HOUR)
+    assert "下一批：保固負債" in line
+
+
+# --- accepted, or not --------------------------------------------------------------------
+
+
+def test_a_request_is_a_search_once_accepted(desk: Desk) -> None:
+    desk.ok("send")
+    sent = _records(desk)[0]["request_id"]
+    [line] = desk.listed(2 * HOUR - 1)
+    assert line.startswith("找題等接手：") and "accept" in line
+    desk.ok("accept", "--note", "接手", at=HOUR)
+    assert desk.types() == ["sending", "sent", "accepted"]
+    assert desk.listed(HOUR + 60)[0].startswith("找題中：GPT-assistant 已接手")
+    assert "已經記過" in desk.ok("accept", at=HOUR + 60)
+    assert _woken(desk, HOUR, 20 * HOUR) == []
+    # The 24 hours count from there.
+    assert desk.listed(25 * HOUR - 1)[0].startswith("找題中：")
+    assert desk.listed(25 * HOUR) == [ASK]
+    assert _records(desk)[-1]["request_id"] == sent
+
+
+def test_nobody_accepts_and_the_coordinator_takes_it_up(desk: Desk) -> None:
+    """An acceptance that comes later is refused, with who searches (8180890127)."""
+    _round(desk, -10 * HOUR, *_batch("保固負債", -9 * HOUR))
+    at = -9 * HOUR  # 11:00
+    desk.ok("send", at=at)
+    late = at + 2 * HOUR
+    [line] = desk.listed(late)
+    assert line.startswith("找題沒有人接：") and TAKE in line
+    assert "沒有人接" in desk.ok("send", at=late) and len(desk.messages()) == 1
+    assert "指定的下一批：保固負債" in desk.ok("taken", "--note", "統籌補位", at=late)
+    before = desk.file.read_bytes()
+    result = desk.run("accept", at=late + 60)
+    assert result.returncode == 3 and "統籌補位" in result.stderr
+    assert desk.file.read_bytes() == before
+    desk.ok("result", "--none", "--text", "沒有", at=late + 120)
+    assert desk.run("accept", at=late + 180).returncode == 3
+    assert desk.listed(late + 180) == []  # the request sent is over as well
+    # A result recorded twice has nothing to end, and counts no class again.
+    again = ["result", "--none", "--text", "x", *_classes("a", "b", "c")]
+    before = desk.file.read_bytes()
+    assert desk.run(*again, at=late + 240).returncode == 3
+    assert desk.file.read_bytes() == before
+
+
+def test_accepting_nothing_records_nothing(desk: Desk) -> None:
+    assert desk.run("accept").returncode == 3 and desk.types() == []
+
+
+def test_a_request_of_unknown_outcome_can_be_accepted(desk: Desk) -> None:
+    (desk.h.fake / "mode").write_text("deaf")
+    (desk.h.fake / "show_mode").write_text("fails")
+    assert desk.run("send").returncode == 4
+    desk.ok("accept", at=300)
+    assert desk.listed(300)[0].startswith("找題中：")
+
+
+# --- AC-4: the monitor wakes the coordinator ---------------------------------------------
+
+
+def test_a_new_day_wakes_once(desk: Desk) -> None:
+    _round(desk, 0)
+    assert desk.listed() == []
+    assert _woken(desk, 60, 4 * HOUR - 60) == []
+    first = "day:2026-10-26"
+    assert _woken(desk, 4 * HOUR, 4 * HOUR + 60, 13 * HOUR) == [first]
+    # Not acted on: the day after is another request.
+    assert _woken(desk, 28 * HOUR, 29 * HOUR) == [first, "day:2026-10-27"]
+
+
+def test_a_batch_whose_time_has_come_wakes_once(desk: Desk) -> None:
+    _round(desk, 0, *_batch("保固負債", HOUR))
+    desk.listed()
+    key = f"next:{_records(desk)[0]['request_id']}"
+    assert _woken(desk, HOUR - 60) == []
+    assert _woken(desk, HOUR, HOUR + 60) == [key]
+
+
+def test_a_batch_of_midnight_is_one_event(desk: Desk) -> None:
+    _round(desk, 0, *_batch("保固負債", 4 * HOUR))
+    desk.listed()
+    key = f"next:{_records(desk)[0]['request_id']}"
+    assert _woken(desk, 4 * HOUR, 5 * HOUR) == [key]
+
+
+@pytest.mark.parametrize("second", [False, True])
+def test_a_request_not_accepted_wakes_once(desk: Desk, second: bool) -> None:
+    """SECOND: the day's requests are used up, which does not hold this back (8180890127)."""
+    start = -10 * HOUR
+    if second:
+        desk.ok("send", at=start - 60)
+        desk.ok("result", "--proposal", "--text", "x", at=start - 60)
+        desk.comment("決定：不開")
+    desk.ok("send", at=start)
+    key = f"accept:{_records(desk)[-1]['request_id']}"
+    late = start + 2 * HOUR
+    assert _woken(desk, late - 1) == []
+    assert _woken(desk, late, late + 60, late + HOUR) == [key]
+
+
+def test_an_accepted_request_wakes_nobody(desk: Desk) -> None:
+    desk.ok("send", at=-10 * HOUR)
+    desk.ok("accept", at=-9 * HOUR)
+    assert _woken(desk, -8 * HOUR, -5 * HOUR) == []
+
+
+def _due_now(desk: Desk, kind: str) -> int:
+    """All but the thing that holds it back is there for an event of KIND; when. The next
+    batch and the request are of 20:00, the new day begins at 0:00."""
+    if kind == "accept":
+        desk.ok("send", at=-2 * HOUR)
+        return 0
+    _round(desk, -HOUR, *(_batch("保固負債", 0) if kind == "next" else []))
+    desk.listed(-HOUR)
+    return 0 if kind == "next" else 5 * HOUR
+
+
+KINDS = ["day", "next", "accept"]
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_nobody_is_woken_while_github_is_not_read(desk: Desk, kind: str) -> None:
+    at = _due_now(desk, kind)
+    desk.h.write("gh_questions_fails", "")
+    desk.listed(at)
+    assert _woken(desk, at) == []
+    (desk.h.fake / "gh_questions_fails").unlink()
+    desk.listed(at)
+    assert [k.split(":")[0] for k in _woken(desk, at)] == [kind]
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_nobody_is_woken_for_a_list_with_candidates(desk: Desk, kind: str) -> None:
+    at = _due_now(desk, kind)
+    desk.publish(body=_body("候選"))
+    desk.listed(at)
+    assert _woken(desk, at) == []
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_nobody_is_woken_with_the_classes_used_up(desk: Desk, kind: str) -> None:
+    at = _due_now(desk, kind)
+    day = "2026-10-26" if kind == "day" else "2026-10-25"
+    for n in (1, 2):  # recorded before, as if by hand
+        old = _records(desk)[0]
+        stamp = {"request_id": f"old{n}", "at": "2026-10-20T00:00:00Z"}
+        taken = {"type": "taken", "state": old["state"], "note": "x", **stamp}
+        ended = {"type": "result", "outcome": "proposal", "text": "x", **stamp}
+        ended.update(searched=["a", "b", "c"], searched_on=day)
+        text = "".join(json.dumps(r) + "\n" for r in (taken, ended))
+        desk.file.write_text(text + desk.file.read_text("utf-8"), encoding="utf-8")
+    assert _woken(desk, at) == []
+
+
+@pytest.mark.parametrize("kind", ["next", "accept"])
+def test_the_daily_window_holds_it_to_its_end(desk: Desk, kind: str) -> None:
+    window = 90 * 60  # 21:30
+    if kind == "accept":
+        desk.ok("send", at=window - 2 * HOUR)
+    else:
+        _round(desk, 0, *_batch("保固負債", window))
+        desk.listed()
+    assert _woken(desk, window, 2 * HOUR) == []
+    assert [k.split(":")[0] for k in _woken(desk, 3 * HOUR + 1800)] == [kind]
+
+
+def test_requests_used_up_hold_back_the_next_batch(desk: Desk) -> None:
+    for n in range(2):
+        desk.comment(f"決定：{n}")
+        desk.ok("send", at=n * 60)
+        desk.ok("result", "--none", "--text", "x", *_batch("丁", 600), at=n * 60)
+    desk.listed(600)
+    assert "今天已請 2 次" in desk.listed(600)[0] and _woken(desk, 600) == []
+
+
+def test_what_the_monitor_cannot_read_costs_no_other_event(desk: Desk) -> None:
+    """Said by patrol.sh; no state yet is nothing to say."""
+    assert _woken(desk, 0) == []
+    assert "找題叫醒" not in " ".join(desk.printed())
+    desk.file.write_text("{half\n", encoding="utf-8")
+    assert _woken(desk, 4 * HOUR) == []
+    assert any("找題叫醒：判定不了" in line for line in desk.printed())
+    desk.file.unlink()
+    (desk.h.data / "logs/topic-state.json").write_text("[]", "utf-8")
+    assert _woken(desk, 5 * HOUR) == []
+
+
+# --- AC-5 --------------------------------------------------------------------------------
+
+
+def test_ten_rounds_in_a_day_look_up_six_classes(desk: Desk) -> None:
+    """Asked for, proposed, refused: whoever begins a round, the tool stops at 2 requests
+    and 6 classes."""
+    done = 0
+    for turn in range(10):
+        at = -10 * HOUR + turn * 600
+        if desk.run("send", at=at).returncode == 0:
+            desk.ok("accept", at=at)
+        elif desk.run("taken", "--note", "x", at=at).returncode:
+            assert done == 6
+            continue
+        new = [f"第 {turn} 輪 {n}" for n in range(min(2, 6 - done))]
+        done += len(new)
+        desk.comment(f"決定：第 {turn} 題不開")
+        args = ["result", "--proposal", "--text", "提了一題", *_classes(*new)]
+        desk.ok(*args, at=at)
+    assert done == 6 and len(desk.messages()) == 2
+    assert desk.types().count("result") == 3
+
+
+def test_a_send_and_a_taken_at_the_same_time_make_one_search(desk: Desk) -> None:
+    (desk.h.fake / "mode").write_text("slow")
+    commands = [["send"], ["taken", "--note", "自己先找"]]
+    with ThreadPoolExecutor(2) as pool:
+        results = list(pool.map(lambda c: desk.run(*c), commands))
+    assert results[0].returncode == 0 and results[1].returncode in (0, 4)
+    begun = [t for t in desk.types() if t in ("sending", "taken")]
+    assert len(begun) == 1 and len(desk.messages()) == (begun == ["sending"])

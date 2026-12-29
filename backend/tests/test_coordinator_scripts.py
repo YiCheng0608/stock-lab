@@ -1964,6 +1964,8 @@ def test_patrol_writes_only_the_heartbeat_and_reads_the_queue(patrol: Harness) -
     assert {k for k in after if after[k] != before.get(k)} == {
         "logs/coordinator-heartbeat.json",
         "logs/slots-verdict.json",
+        # What it read of #1314, for the monitor's topic_due events (#1969).
+        "logs/topic-state.json",
         # What this session was shown, for the next patrol's short form (#1836).
         "logs/compactions/sess-1.patrol-seen.json",
     }
