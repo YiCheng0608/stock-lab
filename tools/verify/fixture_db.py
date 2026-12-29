@@ -87,9 +87,11 @@ def build(dest: Path, skip: tuple[str, ...] = ()) -> dict:
         raise SystemExit("alembic is not installed; install backend/requirements.txt")
 
     from sqlalchemy import MetaData
+    from sqlalchemy.orm import Session
 
     from app.db import engine, init_db
     from app.migration_revisions import REVISIONS
+    from app.news_list import update_news_list
     import fixture_data
 
     init_db()
@@ -99,6 +101,9 @@ def build(dest: Path, skip: tuple[str, ...] = ()) -> dict:
         for name, rows in fixture_data.TABLES.items():
             if rows and name not in skip:
                 connection.execute(metadata.tables[name].insert(), rows)
+    # The news page's lists, as the job that wrote the news would leave them (#1978).
+    with Session(engine) as db:
+        update_news_list(db)
     with engine.connect() as connection:
         connection.exec_driver_sql("PRAGMA wal_checkpoint(TRUNCATE)")
     engine.dispose()

@@ -206,8 +206,17 @@ def test_build_reaches_the_head_and_writes_every_defined_row(built):
     assert summary["alembic_version"] == REVISIONS[-1]
     for table, rows in fixture_data.TABLES.items():
         assert summary["tables"][table] == len(rows), table
-    for table in fixture_data.OMITTED_TABLES:
+    # fixture_db works these out of the news rows (#1978); the other omitted tables are empty.
+    made = {
+        "news_list_entries",
+        "news_list_totals",
+        "news_item_symbols",
+        "news_list_state",
+    }
+    for table in set(fixture_data.OMITTED_TABLES) - made:
         assert summary["tables"][table] == (1 if table == "alembic_version" else 0)
+    for table in made:
+        assert summary["tables"][table] > 0, table
 
 
 def test_two_builds_are_identical(built, tmp_path):

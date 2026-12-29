@@ -43,6 +43,17 @@ from .models import Event, GroupMembership, Instrument, NewsItem, ThemeGroup
 from .news import _is_verified_theme_for_instrument, is_verified_theme
 
 
+# What the order of the list puts first between two items of one time.
+NEWS_TIME_BASIS_RANK = {
+    "published": 4,
+    "event": 3,
+    "event_date": 2,
+    "collected": 1,
+    "unverified": 0,
+}
+NEWS_TIME_PRECISION_RANK = {"datetime": 2, "date": 1, "none": 0}
+
+
 def symbol_news_condition(symbol: str) -> ColumnElement[bool]:
     """True for the items with a related stock whose stored code contains ``symbol``, in any case.
 

@@ -137,6 +137,8 @@ REVISIONS = (
     "0088_group_rank_snapshots",
     # 0089 (#1869): the partial index of the news without an event that name a theme.
     "0089_news_feed_themes_index",
+    # 0090 (#1978): news_list_entries, news_list_totals, news_item_symbols, news_list_state.
+    "0090_news_list",
 )
 # The instrument identity gates match 0002 onward and never 0001.
 INSTRUMENT_IDENTITY_REVISIONS = REVISIONS[1:]

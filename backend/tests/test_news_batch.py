@@ -18,6 +18,7 @@ from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from app import news_list
 from app.api import get_db, router
 import app.db as app_db
 from app.db import Base, enable_sqlite_concurrent_writes, enable_sqlite_foreign_keys
@@ -187,6 +188,25 @@ def _items(db, **filters):
     for key, value in filters.items():
         query = query.where(getattr(NewsItem, key) == value)
     return db.scalars(query).all()
+
+
+def test_a_news_list_that_cannot_be_updated_does_not_fail_the_run(db, monkeypatch):
+    """The news is stored and the run a success; the lists stay old, for the next run (#1978)."""
+
+    def broken(_db):
+        raise RuntimeError("no lists")
+
+    with monkeypatch.context() as patched:
+        patched.setattr(news_list, "_wanted", broken)
+        result = collect_news(db, run_date=RUN_DATE, fetch=FixtureFetcher())
+    assert (result["status"], result["inserted"]) == ("success", 12)
+    assert result["news_list"]["status"] == "failed"
+    assert "no lists" in result["news_list"]["error"]
+    assert not news_list.news_list_is_current(db)
+    # Nothing new in the feeds: the lists are still made.
+    again = collect_news(db, run_date=RUN_DATE, fetch=FixtureFetcher())
+    assert (again["inserted"], again["news_list"]["status"]) == (0, "updated")
+    assert news_list.news_list_is_current(db)
 
 
 def _by_title(db, title):

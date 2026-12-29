@@ -1637,6 +1637,18 @@ def _fallback_upgrade_on_connection(connection) -> None:
             "VALUES ('0089_news_feed_themes_index', CURRENT_TIMESTAMP)"
         )
     )
+    # 0090 only adds the stored news lists (#1978): create_all makes the tables; their
+    # triggers are made here, now that news_items has every column.  They start empty
+    # and marked old (app.news_list).
+    if set(models.NEWS_LIST_COLUMNS) <= news_columns:
+        for statement in (models.NEWS_LIST_FIRST_STATE, *models.NEWS_LIST_MARKS):
+            connection.exec_driver_sql(statement)
+    connection.execute(
+        text(
+            "INSERT OR REPLACE INTO schema_migrations(version, applied_at) "
+            "VALUES ('0090_news_list', CURRENT_TIMESTAMP)"
+        )
+    )
 
 
 def _fallback_upgrade(target_engine: Engine) -> None:

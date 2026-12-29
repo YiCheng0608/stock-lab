@@ -18,6 +18,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     event,
+    inspect,
     text,
     update,
 )
@@ -3389,6 +3390,125 @@ class NewsItem(Base):
     supersedes_id: Mapped[int | None] = mapped_column(
         ForeignKey("news_items.id"), nullable=True
     )
+
+
+class NewsListEntry(Base):
+    """One kept item of a stored news list, in the list's order (``app.news_list``, #1978)."""
+
+    __tablename__ = "news_list_entries"
+    __table_args__ = {"sqlite_with_rowid": False}
+
+    scope: Mapped[str] = mapped_column(String(80), primary_key=True)
+    # The key of app.news_theme_filter._sort_columns; the time as SQLite stores it.
+    sort_time: Mapped[str] = mapped_column(String(26), primary_key=True)
+    sort_basis: Mapped[int] = mapped_column(Integer, primary_key=True)
+    sort_precision: Mapped[int] = mapped_column(Integer, primary_key=True)
+    canonical_key: Mapped[str] = mapped_column(String(300), primary_key=True)
+    # No foreign key: the rows are derived, and are old until the next update.
+    news_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+
+
+class NewsListTotal(Base):
+    """How many items a stored news list keeps (#1978)."""
+
+    __tablename__ = "news_list_totals"
+    __table_args__ = {"sqlite_with_rowid": False}
+
+    scope: Mapped[str] = mapped_column(String(80), primary_key=True)
+    total: Mapped[int] = mapped_column(Integer)
+
+
+class NewsItemSymbol(Base):
+    """A code of an item's ``symbols_json``, found by code (#1978)."""
+
+    __tablename__ = "news_item_symbols"
+    __table_args__ = {"sqlite_with_rowid": False}
+
+    code: Mapped[str] = mapped_column(String(40), primary_key=True)
+    news_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+
+
+class NewsListState(Base):
+    """One row: whether the stored news lists are current (``app.news_list``, #1978)."""
+
+    __tablename__ = "news_list_state"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    # Raised by NEWS_LIST_MARKS with every write that can change a list.
+    version: Mapped[int] = mapped_column(Integer)
+    # The version the lists were made from; current when the two are equal.
+    built_version: Mapped[int] = mapped_column(Integer)
+    # How often they were stored: tells one update of another one's.
+    builds: Mapped[int] = mapped_column(Integer)
+
+
+# Every column app.news_list reads of an item: one it starts to read must be added here
+# (backend/tests/test_news_list.py).  The summary, the impact and the other columns are
+# not here, so that writing them leaves the lists current.
+NEWS_LIST_COLUMNS = (
+    "id",
+    "canonical_key",
+    "dedupe_cluster_id",
+    "content_hash",
+    "category",
+    "source_kind",
+    "status",
+    "time_consistency",
+    "symbols_json",
+    "display_time",
+    "time_basis",
+    "time_precision",
+    "published_at",
+    "event_at",
+    "event_date",
+    "event_id",
+    "collected_at",
+)
+
+
+def _news_list_mark(name: str, when: str, columns: tuple[str, ...] = ()) -> str:
+    changed = " OR ".join(f"OLD.{c} IS NOT NEW.{c}" for c in columns)
+    return (
+        f"CREATE TRIGGER IF NOT EXISTS news_list_mark_{name} AFTER {when}"
+        + (f" WHEN {changed}" if changed else "")
+        + " BEGIN UPDATE news_list_state SET version = version + 1 WHERE id = 1; END"
+    )
+
+
+# On create_all and in migration 0090 alike.  In the database, so that no way of writing
+# goes round them, and in the writer's transaction.  An item without a time of its own is
+# listed at its event's date.
+NEWS_LIST_MARKS = (
+    _news_list_mark("insert", "INSERT ON news_items"),
+    _news_list_mark("delete", "DELETE ON news_items"),
+    _news_list_mark(
+        "update",
+        f"UPDATE OF {', '.join(NEWS_LIST_COLUMNS)} ON news_items",
+        NEWS_LIST_COLUMNS,
+    ),
+    _news_list_mark("event_date", "UPDATE OF event_date ON events", ("event_date",)),
+    _news_list_mark("event_delete", "DELETE ON events"),
+)
+NEWS_LIST_FIRST_STATE = (
+    "INSERT OR IGNORE INTO news_list_state (id, version, built_version, builds)"
+    " VALUES (1, 1, 0, 0)"
+)
+
+
+@event.listens_for(Base.metadata, "after_create")
+def _news_list_marks(_metadata: Any, connection: Connection, **_kw: Any) -> None:
+    """After every table, as the triggers name three; none for a part of the schema."""
+
+    if connection.dialect.name != "sqlite":
+        return
+    found = inspect(connection)
+    if not {"news_items", "events", "news_list_state"} <= set(found.get_table_names()):
+        return
+    # An old news_items that a later migration step completes gets them in 0090.
+    columns = {column["name"] for column in found.get_columns("news_items")}
+    if columns >= set(NEWS_LIST_COLUMNS):
+        for statement in (NEWS_LIST_FIRST_STATE, *NEWS_LIST_MARKS):
+            connection.exec_driver_sql(statement)
 
 
 class DataQuality(Base):
