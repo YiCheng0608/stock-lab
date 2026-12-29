@@ -45,6 +45,7 @@ from test_coordinator_scripts import (  # noqa: F401  (the fixtures)
     _promise_kept,
     _set_docker,
     _sweep,
+    _task_file,
     close,
     dispatch,
     docker,
@@ -232,24 +233,19 @@ def test_sweep_keeps_every_tasks_things_when_orca_cannot_be_read(
     _assert_shared_names_kept(h, line["steps"], "other_projects_unreadable")
 
 
-@pytest.mark.parametrize("task_file", [None, "ours"])
-def test_sweep_still_deletes_what_no_other_project_uses(
-    h: Harness, task_file: str | None
-) -> None:
-    """#1948 AC-2: another project with worktrees of other numbers holds nothing of 2, nor
-    does a task file of this project's; Orca is asked once for the directory and Docker."""
+def test_sweep_still_deletes_what_no_other_project_uses(h: Harness) -> None:
+    """#1948 AC-2: another project with worktrees of other numbers holds nothing of 2, whose
+    task file is this project's; Orca is asked once for the directory and Docker."""
     _shared_names(h)
     h.orca_worktrees(
         (OTHER_REPO, "/x/other", "master"),
         (OTHER_REPO, "/x/task-20-a", "task/20-a"),
     )
-    if task_file:
-        (h.home / "t2" / "task").mkdir()
-        (h.home / "t2" / "task" / "task.md").write_text(
-            "Issue：https://github.com/yicheng0608/stock-lab/issues/2 ，另見 "
-            "https://github.com/YiCheng0608/workflow/issues/20\n",
-            encoding="utf-8",
-        )
+    _task_file(h, 2).write_text(
+        "Issue：https://github.com/yicheng0608/stock-lab/issues/2 ，另見 "
+        "https://github.com/YiCheng0608/workflow/issues/20\n",
+        encoding="utf-8",
+    )
     _, line = _sweep(h)
     assert f"sweep_removed:dir:{(h.home / 't2').as_posix()}" in line["steps"]
     assert not (h.home / "t2").exists()
@@ -259,17 +255,158 @@ def test_sweep_still_deletes_what_no_other_project_uses(
     assert len(asked) == 1
 
 
+# --- only with evidence that it is this project's (#1973) ---------------------------------
+OURS_2 = "https://github.com/YiCheng0608/stock-lab/issues/2"
+OTHERS_2 = "https://github.com/YiCheng0608/workflow/issues/2"
+
+
+def test_sweep_keeps_a_directory_nothing_says_is_ours(h: Harness) -> None:
+    """#1973 AC-1, 2026-12-29: Issue 5 of this project was closed long ago, and ~/t5 was the
+    directory of another project's parent Issue 5: no worktree of any 5, no task/ in it. It
+    was deleted. Now it stays, with the reason."""
+    d = h.home / "t5"
+    (d / "notes").mkdir(parents=True)
+    (d / "notes" / "plan.md").write_text("x", encoding="utf-8")
+    _issue(h, 5, "closed")
+    h.orca_worktrees((OTHER_REPO, "/x/task-6-a", "task/6-a"))
+    _, line = _sweep(h)
+    assert (d / "notes" / "plan.md").is_file()
+    assert f"sweep_kept:dir:{d.as_posix()}:no_task_file" in line["steps"]
+
+
+@pytest.mark.parametrize(
+    ("files", "why"),
+    [
+        ({"task.md": OURS_2}, None),
+        ({"task.md": OURS_2.replace("issues", "pull")}, None),
+        ({"task.md": OTHERS_2}, "other_project:YiCheng0608/workflow"),
+        (
+            {"task.md": OTHERS_2.replace("issues", "pull")},
+            "other_project:YiCheng0608/workflow",
+        ),
+        ({"a.md": OURS_2, "b.md": OTHERS_2}, "both_projects:YiCheng0608/workflow"),
+        ({"a.md": f"{OTHERS_2} {OURS_2}"}, "both_projects:YiCheng0608/workflow"),
+        ({"task.md": f"{OURS_2}0 #2 stock-lab"}, "no_task_link"),
+        ({"task.txt": OURS_2}, "no_task_file"),
+        ({}, "no_task_file"),
+        (None, "no_task_file"),
+        ("unreadable", "task_file_unreadable"),
+    ],
+    ids=[
+        "ours",
+        "our-pr",
+        "other",
+        "other-pr",
+        "both",
+        "both-in-one",
+        "no-link",
+        "no-md",
+        "empty-task",
+        "no-task",
+        "unreadable",
+    ],
+)
+def test_sweep_deletes_only_what_the_task_file_says_is_ours(
+    h: Harness, files: dict | str | None, why: str | None
+) -> None:
+    """#1973 AC-2, AC-3: the task file's links decide for ~/t<n> and the Docker resources
+    alike: only this project's Issue or PR and no other's lets them go."""
+    _shared_names(h)
+    task = h.home / "t2" / "task"
+    if files == "unreadable":
+        (task / "task.md").mkdir(parents=True)
+    elif isinstance(files, dict):
+        task.mkdir()
+        for name, text in files.items():
+            (task / name).write_text(text, encoding="utf-8")
+    _, line = _sweep(h)
+    if why:
+        _assert_shared_names_kept(h, line["steps"], why)
+        return
+    assert f"sweep_removed:dir:{(h.home / 't2').as_posix()}" in line["steps"]
+    assert not (h.home / "t2").exists()
+    # Judged before the directory went: Docker's are gone in the same run.
+    for kind in ("containers", "images", "volumes", "networks"):
+        assert _docker_left(h, kind) == [], kind
+
+
+def test_an_image_named_for_two_tasks_goes_only_when_both_are_ours(h: Harness) -> None:
+    """#1973 AC-3: a repository of task 9 with a tag of 2: 2 is ours, nothing says 9 is, so
+    the image stays, as disk_guard.py keeps it; with 9's task file it goes."""
+    _task_file(h, 2)
+    _issue(h, 2, "closed")
+    _issue(h, 9, "open")
+    _set_docker(h, images=["task-9-api:t2", "app:t2"])
+    _, line = _sweep(h)
+    assert "docker_kept:image:task-9-api:t2:no_task_file" in line["steps"]
+    assert _docker_left(h, "images") == ["task-9-api:t2"]
+    _task_file(h, 2)
+    _task_file(h, 9)
+    _, line = _sweep(h)
+    assert _docker_left(h, "images") == []
+
+
+def test_sweep_records_what_a_deleted_directory_held(h: Harness) -> None:
+    """#1973 AC-4: the first level's names and bytes, a directory's with what is under it,
+    are a step before the delete; a link is not followed."""
+    _task_file(h, 2).write_text(OURS_2, encoding="utf-8")
+    d = h.home / "t2"
+    (d / "out" / "deep").mkdir(parents=True)
+    (d / "out" / "deep" / "a.bin").write_bytes(b"x" * 300)
+    (d / "out" / "b.bin").write_bytes(b"x" * 20)
+    (d / "報告 1.md").write_bytes(b"x" * 7)
+    big = h.root / "big"
+    big.mkdir()
+    (big / "f").write_bytes(b"x" * 5000)
+    _link(big, d / "link")
+    _issue(h, 2, "closed")
+    _, line = _sweep(h)
+    head = f"sweep_contents:dir:{d.as_posix()}:"
+    at = next(i for i, s in enumerate(line["steps"]) if s.startswith(head))
+    assert line["steps"].index(f"sweep_removed:dir:{d.as_posix()}") > at
+    held = {x["name"]: x["bytes"] for x in json.loads(line["steps"][at][len(head) :])}
+    assert held.pop("link") < 5000
+    assert held == {"out/": 320, "task/": len(OURS_2), "報告 1.md": 7}
+    assert not d.exists() and (big / "f").is_file()
+
+
+def test_sweep_dry_run_judges_and_deletes_nothing(swept: Harness) -> None:
+    """#1973 AC-5: --dry-run says what would go and why the rest stays, and changes no file,
+    no Docker resource, scratchpad or evidence."""
+    dirs = _scratch_dirs(swept)
+    (swept.data / "evidence" / "100").mkdir(parents=True)
+    before = sorted(p.as_posix() for p in swept.home.rglob("*"))
+    data = sorted(p.as_posix() for p in swept.data.rglob("*"))
+    kinds = ("containers", "images", "volumes", "networks")
+    docker_before = {kind: _docker_left(swept, kind) for kind in kinds}
+    _, line = _sweep(swept, "--dry-run")
+    steps = line["steps"]
+    assert f"sweep_would_remove:dir:{(swept.home / 't100').as_posix()}" in steps
+    assert f"sweep_kept:dir:{(swept.home / 't200').as_posix()}:worktree" in steps
+    assert [s for s in steps if s.startswith("docker_")] == [
+        "docker_would_remove:container:t100-a-backend-1",
+        "docker_would_remove:image:t100-a-backend:latest",
+        "docker_would_remove:image:stock-lab-backend:t100",
+        "docker_would_remove:volume:t100-a_stock-data",
+        "docker_would_remove:network:t100-a_default",
+    ]
+    assert steps[-1] == "dry_run:only_dirs_and_docker"
+    assert not [s for s in steps if "removed:" in s]
+    assert sorted(p.as_posix() for p in swept.home.rglob("*")) == before
+    assert sorted(p.as_posix() for p in swept.data.rglob("*")) == data
+    assert {kind: _docker_left(swept, kind) for kind in kinds} == docker_before
+    assert all(d.exists() for d in dirs.values())
+    words = {" ".join(c.split()[:2]) for c in swept.calls("docker")}
+    assert words <= {"ps -a", "images --format", "volume ls", "network ls"}, words
+
+
 def test_sweep_keeps_another_projects_directory_after_its_worktree_is_gone(
     h: Harness,
 ) -> None:
     """#1948: the other project's worktree is removed, its ~/t2 is not yet: the task file
     in it links that project's Issue 2, so it and the Docker resources stay."""
     _shared_names(h)
-    (h.home / "t2" / "task").mkdir()
-    task = h.home / "t2" / "task" / "task.md"
-    task.write_text(
-        "Issue：https://github.com/YiCheng0608/workflow/issues/2\n", "utf-8"
-    )
+    task = _task_file(h, 2, "YiCheng0608/workflow")
     _, line = _sweep(h)
     _assert_shared_names_kept(h, line["steps"], "other_project:YiCheng0608/workflow")
     # A task file that cannot be read (here a directory of that name) keeps it too.
@@ -313,6 +450,7 @@ def test_a_worktree_row_without_a_repo_is_ours_only_by_its_path(h: Harness) -> N
     h.answer("orca_worktree_list", {"ok": True, "result": {"worktrees": rows}})
     _, line = _sweep(h)
     _assert_shared_names_kept(h, line["steps"], "other_project:/x/task-2-dev")
+    _task_file(h, 2)
     h.answer("orca_worktree_list", {"ok": True, "result": {"worktrees": [own]}})
     _, line = _sweep(h)
     assert not (h.home / "t2").exists() and _docker_left(h, "volumes") == []
@@ -401,7 +539,7 @@ def test_sweep_removes_trivy_temp_dirs_older_than_a_day(h: Harness) -> None:
 
 def test_sweep_without_docker_still_sweeps_the_directories(h: Harness) -> None:
     """#941: no docker answers: one docker_skipped step, no prune, the rest goes on."""
-    (h.home / "t100").mkdir()
+    _task_file(h, 100)
     _issue(h, 100, "closed")
     h.write("docker_down", "")
     _, line = _sweep(h)
@@ -798,7 +936,7 @@ def test_close_task_keeps_the_closed_tasks_dir_a_commitment_holds(
 def test_close_task_runs_the_sweep_after_its_own_cleanup(close: Harness) -> None:
     """#941: after a close, the sweep's steps follow the task's own as sweep:<step>; it runs
     with --no-prune (the close pruned), and a dry run does not sweep."""
-    (close.home / "t100").mkdir()
+    _task_file(close, 100)
     _issue(close, 100, "closed")
     result = close.close_task(
         close.extra, STOCK_SWEEP="on", CLAUDE_CODE_SESSION_ID=S_SELF

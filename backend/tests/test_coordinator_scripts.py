@@ -1964,6 +1964,8 @@ def test_patrol_writes_only_the_heartbeat_and_reads_the_queue(patrol: Harness) -
     assert {k for k in after if after[k] != before.get(k)} == {
         "logs/coordinator-heartbeat.json",
         "logs/slots-verdict.json",
+        # What it read of #1314, for the monitor's topic_due events (#1969).
+        "logs/topic-state.json",
         # What this session was shown, for the next patrol's short form (#1836).
         "logs/compactions/sess-1.patrol-seen.json",
     }
@@ -5158,6 +5160,16 @@ def _sweep(
     return result, _json_line(result)
 
 
+def _task_file(h: Harness, n: int, repo: str = "YiCheng0608/stock-lab") -> Path:
+    """~/t<n>/task/task.md as dispatch.sh writes it: it links REPO's Issue n (#1973)."""
+    path = h.home / f"t{n}" / "task" / "task.md"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        f"- Issue：https://github.com/{repo}/issues/{n} （AC 3 條）\n", "utf-8"
+    )
+    return path
+
+
 @pytest.fixture
 def swept(h: Harness) -> Harness:
     """t100 closed, no worktree: its things go. t200 closed but its worktree is open, t300
@@ -5168,6 +5180,7 @@ def swept(h: Harness) -> Harness:
         d = h.home / f"t{n}"
         (d / "b1").mkdir(parents=True)
         (d / "b1" / "x.txt").write_text("x", encoding="utf-8")
+        _task_file(h, n)
     (h.home / "t500" / ".git").mkdir()
     for name in ("stock-lab-data", "stock-lab-release", "t12x", "evidence"):
         (h.home / name).mkdir()
@@ -5250,6 +5263,7 @@ def held(h: Harness) -> Harness:
     volume is named in another commitment's text (#776's task-776_research for #790)."""
     for n in (100, 700):
         (h.home / f"t{n}" / "b1").mkdir(parents=True)
+        _task_file(h, n)
         _issue(h, n, "closed")
     _set_docker(h, volumes=["task-100_research", "t700_stock-data"])
     _promise(h, "c1", 700, "結案時先不清 ~/t700，留給下一張用")

@@ -11,10 +11,13 @@
 #     coordinator_lib.sh, the prefixes from workflow.json task_prefixes: t<n>, task-<n> with
 #     the ones there now; stopped containers, images as repository:tag, volumes, networks; none while
 #     one of them runs) for the same n: Issue closed, no worktree, no commitment;
-#     Both stay, the reason in the step, when n is another project's too (#1948,
-#     other_project in coordinator_lib.sh): a worktree of another repo in `orca worktree
-#     list`, or the task file in ~/t<n>/task linking another repo's Issue n; and when Orca's
-#     list cannot be read;
+#     Both go only with evidence that they are this project's (#1973, not_ours in
+#     coordinator_lib.sh): ~/t<n>/task/*.md links this repo's Issue or PR n. They stay, the
+#     reason in the step, without one (no_task_file, no_task_link: a directory made by hand,
+#     another project's parent Issue), when n is another project's too (#1948: a worktree of
+#     another repo in `orca worktree list`, a task file linking its n) and when Orca's list or
+#     the task file cannot be read. Before ~/t<n> goes, its first level (names and bytes) is
+#     the step sweep_contents:dir:<path>:<JSON>; one that cannot be listed stays;
 #   - Claude Code scratchpads, <claude root>/<project>/<session id> (claude_tmp_root: $TEMP/claude
 #     on Windows, /private/tmp/claude-<uid> on macOS), when nothing in one changed for 7 days;
 #     this session's own (CLAUDE_CODE_SESSION_ID) stays, and without that id none is deleted;
@@ -48,7 +51,10 @@
 # without the file is no commitment. Run from the release checkout it refuses (it sees no
 # task worktree there), as deploy.sh does.
 #
-# Usage: sweep.sh [--no-prune] [--python EXE]
+# Usage: sweep.sh [--dry-run] [--no-prune] [--python EXE]
+#   --dry-run  only judge ~/t<n> and the tasks' Docker resources (sweep_would_remove:dir:…,
+#              docker_would_remove:…, sweep_kept:…); deletes and writes nothing, and leaves
+#              the rest (evidence, scratchpads, trivy-*, prune) out
 # Prints one JSON line, {"steps": [...], "error": null}: every outcome is a step. Exit 0 also
 # when a step failed; 2/64 bad setup (error set) or arguments.
 set -u
@@ -61,10 +67,11 @@ line="$(grep -m 1 '^integration_branches=(' "$script_dir/close_task.sh" 2>/dev/n
 [[ "$line" =~ ^integration_branches=\(([A-Za-z0-9._/\ -]*)\)$ ]] \
   && read -r -a integration_branches <<<"${BASH_REMATCH[1]}"
 
-prune=1
+prune=1 dry_run=0
 while [ $# -gt 0 ]; do
   case "$1" in
     -h | --help) awk 'NR > 1 && !/^#/ { exit } NR > 1' "${BASH_SOURCE[0]}"; exit 0 ;;
+    --dry-run) dry_run=1 ;;
     --no-prune) prune=0 ;;
     --python)
       [ $# -ge 2 ] && [ -n "$2" ] || die "$1 needs a value" 64
@@ -192,12 +199,13 @@ task_done() {
   return 1
 }
 
-# task_gone N: task_done N, and nothing of N may be another project's (other_project in
-# coordinator_lib.sh, #1948). For what is named by the number alone, ~/t<n> and Docker;
-# evidence/<n>/ is in this project's data directory and asks task_done.
+# task_gone N KIND: task_done N, and what is named for N is this project's (not_ours in
+# coordinator_lib.sh, #1948, #1973; KIND dir or docker). For what is named by the number
+# alone, ~/t<n> and Docker; evidence/<n>/ is in this project's data directory and asks
+# task_done.
 task_gone() {
   task_done "$1" || return 1
-  ! other_project "$1" || { why="$other_why"; return 1; }
+  ! not_ours "$1" "$2" || { why="$other_why"; return 1; }
 }
 
 shopt -s nullglob
@@ -205,13 +213,17 @@ for dir in "$HOME"/t*; do
   name="${dir##*/}"
   [[ "$name" =~ ^t([0-9]+)$ ]] || continue
   [ -d "$dir" ] || [ -L "$dir" ] || continue
-  if ! task_gone "${BASH_REMATCH[1]}"; then
+  if ! task_gone "${BASH_REMATCH[1]}" dir; then
     steps+=("sweep_kept:dir:$dir:$why")
     continue
   fi
   reason="$(guard_dir "$dir")"
   if [ -n "$reason" ]; then
     steps+=("sweep_skipped:dir:$dir:$reason")
+  elif [ "$dry_run" = 1 ]; then
+    steps+=("sweep_would_remove:dir:$dir")
+  elif ! contents_step sweep_contents:dir "$dir"; then
+    steps+=("sweep_skipped:dir:$dir:contents_unreadable")
   elif remove_tree "$dir"; then
     steps+=("sweep_removed:dir:$dir")
   else
@@ -238,13 +250,16 @@ else
         if (match(names[i], re)) {
           s = substr(names[i], 1, RLENGTH); gsub(/[^0-9]/, "", s); print s + 0 } }' | sort -un)
   for n in "${numbers[@]+"${numbers[@]}"}"; do
-    if task_gone "$n"; then
-      docker_cleanup "$n" none
+    if task_gone "$n" docker; then
+      docker_cleanup "$n" "$([ "$dry_run" = 1 ] && echo dry-run || echo none)"
     else
       steps+=("sweep_kept:docker:$n:$why")
     fi
   done
 fi
+
+# A dry run ends here: everything below deletes or writes.
+[ "$dry_run" = 0 ] || { steps+=("dry_run:only_dirs_and_docker"); report; }
 
 # --- evidence/<n>/ of tasks closed evidence_days ago, packed (#1440) ----------------------
 # .keep, a failure before and nothing changed for evidence_days are checked first, so they
