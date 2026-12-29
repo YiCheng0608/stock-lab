@@ -307,6 +307,52 @@ def test_automations_whose_time_is_not_known(world: World, change, state) -> Non
     assert world.result("schedule_overlap")["state"] == state
 
 
+@pytest.mark.parametrize(
+    ("rule", "times"),
+    [
+        ("0 8,13,19 * * *", []),
+        ("20 8 * * *", ["08:20"]),
+        ("*/15 22 * * *", ["22:00", "22:15", "22:30", "22:45"]),
+        ("0 21-22 * * *", ["22:00"]),
+        ("30 8-18/2 * * 1-5", ["08:30"]),
+        ("30 9-19/2 * * *", []),
+        ("20 * * * *", ["08:20", "21:20", "22:20", "23:20"]),
+    ],
+)
+def test_a_cron_automation_is_read(world: World, rule, times) -> None:
+    world.automations.append(world.automation("排查", 0, 0, rrule=rule))
+    row = world.result("schedule_overlap")
+    assert row["state"] == ("over" if times else "ok") and row["value"] == len(times)
+    assert all(f"「排查」{t}（" in row["text"] for t in times)
+
+
+def test_the_minutes_of_a_cron_rule() -> None:
+    assert tool.rrule_minutes("0 8,13,19 * * *") == [480, 780, 1140]
+    assert tool.rrule_minutes("0-59/30 0,23 * * *") == [0, 30, 1380, 1410]
+
+
+@pytest.mark.parametrize(
+    "rule",
+    [
+        "60 8 * * *",
+        "0 24 * * *",
+        "0 8 * *",
+        "0 0 8 * * *",
+        "*/0 8 * * *",
+        "0 10-8 * * *",
+        "0 8, * * *",
+        "0 -8 * * *",
+        "0 8/2 * * *",
+        "@daily",
+        "",
+    ],
+)
+def test_a_cron_rule_that_is_not_understood_is_unread(world: World, rule) -> None:
+    world.automations.append(world.automation("排查", 0, 0, rrule=rule))
+    row = world.result("schedule_overlap")
+    assert row["state"] == "unread" and "排查" in row["text"]
+
+
 # --- once a day, and told once a week ------------------------------------------------------
 
 

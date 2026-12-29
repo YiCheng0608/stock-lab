@@ -40,6 +40,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import statistics
 import subprocess
 import sys
@@ -346,11 +347,32 @@ def handoffs(x: Inputs, limit: float):
     return n, f"24 小時換手 {n} 次", []
 
 
+def cron_values(field: str, top: int) -> list[int]:
+    """The numbers 0 to ``top`` a cron field stands for; ValueError when it is not a list of
+    numbers, ranges and ``*``, the last two with a step or without."""
+    out: set[int] = set()
+    for part in field.split(","):
+        m = re.fullmatch(r"(?:\*|(\d+)-(\d+))(?:/(\d+))?|(\d+)", part, re.ASCII)
+        if not m:
+            raise ValueError(part)
+        first, last, step, one = m.groups()
+        low, high = int(first or one or 0), int(last or one or top)
+        if not low <= high <= top:
+            raise ValueError(part)
+        out.update(range(low, high + 1, int(step or 1)))  # a step of 0 is a ValueError
+    return sorted(out)
+
+
 def rrule_minutes(rule: str) -> list[int] | None:
-    """The minutes of a day an RRULE starts at; None when it is not one time a day or a few
-    (BYHOUR with BYMINUTE)."""
+    """The minutes of a day an automation starts at: an RRULE's BYHOUR with BYMINUTE, or the
+    first two fields of a five-field cron. Its days are not looked at. None when the rule is
+    neither."""
     parts = dict(p.split("=", 1) for p in rule.split(";") if "=" in p)
+    cron = rule.split()
     try:
+        if not parts and len(cron) == 5:
+            minutes, hours = cron_values(cron[0], 59), cron_values(cron[1], 23)
+            return [60 * h + m for h in hours for m in minutes]
         hours = [int(h) for h in parts["BYHOUR"].split(",")]
         return [60 * h + int(m) for h in hours for m in parts["BYMINUTE"].split(",")]
     except (KeyError, ValueError):
