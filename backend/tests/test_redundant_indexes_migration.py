@@ -26,6 +26,9 @@ FRESH_CHAIN_ONLY = [
     # Same column as ix_news_items_time_consistency; the later name is listed.
     "ix_news_time_consistency",
 ]
+# (index, the one that covers it).  0090 (#1956) had leave to add one index and to drop
+# none; ix_news_category takes 1 MB.  Only this pair is let through, not the name.
+KEPT_PAIR = ("ix_news_category", "ix_news_list")
 
 
 def _alembic(engine):
@@ -64,9 +67,10 @@ def _redundant(indexes) -> list[str]:
     """Ordinary indexes whose columns start another index of their table.
 
     A partial index lacks rows, so it covers none (as in ``drop_plan``).
+    ``KEPT_PAIR`` is let through, and has to be there.
     """
 
-    found = []
+    pairs = set()
     for name, (table, unique, columns, partial) in indexes.items():
         if unique or partial:
             continue
@@ -78,9 +82,50 @@ def _redundant(indexes) -> list[str]:
                 and other_columns[: len(columns)] == columns
                 and (len(other_columns) > len(columns) or other < name)
             ):
-                found.append(name)
-                break
-    return sorted(found)
+                pairs.add((name, other))
+    assert KEPT_PAIR in pairs, f"{KEPT_PAIR} is no longer redundant: take KEPT_PAIR out"
+    return sorted({name for name, _ in pairs - {KEPT_PAIR}})
+
+
+def _news_index(*columns):
+    return ("news_items", False, columns, False)
+
+
+KEPT = {
+    "ix_news_category": _news_index("category"),
+    "ix_news_list": _news_index("category", "source_kind", "status"),
+}
+
+
+@pytest.mark.parametrize(
+    "more, found",
+    [
+        ({}, []),
+        ({"ix_other": _news_index("category", "id")}, ["ix_news_category"]),
+        (
+            {"ix_a": _news_index("event_id"), "ix_b": _news_index("event_id", "id")},
+            ["ix_a"],
+        ),
+    ],
+    ids=["the pair", "covered by another", "another is covered"],
+)
+def test_only_the_kept_pair_is_let_through(more, found):
+    assert _redundant({**KEPT, **more}) == found
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"ix_news_category": None},
+        {"ix_news_list": None},
+        {"ix_news_list": _news_index("source_kind", "category")},
+    ],
+    ids=["the old one dropped", "the new one dropped", "no longer covered"],
+)
+def test_a_kept_pair_that_is_gone_has_to_be_taken_out(change):
+    indexes = {name: at for name, at in {**KEPT, **change}.items() if at}
+    with pytest.raises(AssertionError, match="take KEPT_PAIR out"):
+        _redundant(indexes)
 
 
 def test_the_list_has_53_distinct_indexes_and_the_revision_follows_0070():
