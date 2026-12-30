@@ -1,0 +1,280 @@
+{
+  "items": [
+    {
+      "theme_id": "official-industry-657bfca32dacb091",
+      "display_name": "通信網路",
+      "description": "依官方共同產業分類建立的市場族群。",
+      "board": "industry",
+      "rank": 1,
+      "score": 82.99,
+      "quality": "complete",
+      "components": {
+        "relative_return": 0.9393939393939394,
+        "breadth": 0.7377777777777779,
+        "volume_strength": 0.9696969696969697,
+        "institutional_flow": 0.6363636363636364,
+        "catalyst": 0.7575757575757576
+      },
+      "relative_returns": {
+        "1d": 0.0046518468164391934,
+        "5d": 0.04488738410827242,
+        "20d": 0.16921001512732872
+      },
+      "eligible_members": 90,
+      "member_count": 92,
+      "trading_date": "2026-12-29",
+      "candidate_symbols": [
+        "6245",
+        "6416",
+        "6241",
+        "5388"
+      ],
+      "public_candidate_identity_version": "instrument-id-string-v1",
+      "candidate_instruments": [
+        {
+          "instrument_id": "1951",
+          "exchange": "TPEx",
+          "symbol": "6245"
+        },
+        {
+          "instrument_id": "835",
+          "exchange": "TWSE",
+          "symbol": "6416"
+        },
+        {
+          "instrument_id": "1948",
+          "exchange": "TPEx",
+          "symbol": "6241"
+        },
+        {
+          "instrument_id": "751",
+          "exchange": "TWSE",
+          "symbol": "5388"
+        }
+      ]
+    },
+    {
+      "theme_id": "official-industry-3dc064dd4f87e891",
+      "display_name": "資訊服務",
+      "description": "依官方共同產業分類建立的市場族群。",
+      "board": "industry",
+      "rank": 2,
+      "score": 80.82,
+      "quality": "complete",
+      "components": {
+        "relative_return": 0.9696969696969697,
+        "breadth": 0.7297872340425531,
+        "volume_strength": 1.0,
+        "institutional_flow": 0.7272727272727273,
+        "catalyst": 0.2727272727272727
+      },
+      "relative_returns": {
+        "1d": 0.01407950959807193,
+        "5d": 0.015624605115665931,
+        "20d": 0.30268917010688157
+      },
+      "eligible_members": 47,
+      "member_count": 48,
+      "trading_date": "2026-12-29",
+      "candidate_symbols": [
+        "8272",
+        "6590",
+        "7819",
+        "6231"
+      ],
+      "public_candidate_identity_version": "instrument-id-string-v1",
+      "candidate_instruments": [
+        {
+          "instrument_id": "2219",
+          "exchange": "TPEx",
+          "symbol": "8272"
+        },
+        {
+          "instrument_id": "2023",
+          "exchange": "TPEx",
+          "symbol": "6590"
+        },
+        {
+          "instrument_id": "2161",
+          "exchange": "TPEx",
+          "symbol": "7819"
+        },
+        {
+          "instrument_id": "1942",
+          "exchange": "TPEx",
+          "symbol": "6231"
+        }
+      ]
+    },
+    {
+      "theme_id": "official-industry-d60be8febbae1cd6",
+      "display_name": "電腦及週邊",
+      "description": "依官方共同產業分類建立的市場族群。",
+      "board": "industry",
+      "rank": 3,
+      "score": 80.05,
+      "quality": "complete",
+      "components": {
+        "relative_return": 0.8787878787878788,
+        "breadth": 0.7290909090909091,
+        "volume_strength": 0.8181818181818182,
+        "institutional_flow": 0.9696969696969697,
+        "catalyst": 0.42424242424242425
+      },
+      "relative_returns": {
+        "1d": 0.0077675888042591556,
+        "5d": 0.023324986035703033,
+        "20d": 0.13578243706433615
+      },
+      "eligible_members": 110,
+      "member_count": 112,
+      "trading_date": "2026-12-29",
+      "candidate_symbols": [
+        "5490",
+        "8234",
+        "6166",
+        "8050"
+      ],
+      "public_candidate_identity_version": "instrument-id-string-v1",
+      "candidate_instruments": [
+        {
+          "instrument_id": "1838",
+          "exchange": "TPEx",
+          "symbol": "5490"
+        },
+        {
+          "instrument_id": "2216",
+          "exchange": "TPEx",
+          "symbol": "8234"
+        },
+        {
+          "instrument_id": "793",
+          "exchange": "TWSE",
+          "symbol": "6166"
+        },
+        {
+          "instrument_id": "2178",
+          "exchange": "TPEx",
+          "symbol": "8050"
+        }
+      ]
+    },
+    {
+      "theme_id": "official-industry-1d2be0bfb026148d",
+      "display_name": "運動休閒",
+      "description": "依官方共同產業分類建立的市場族群。",
+      "board": "industry",
+      "rank": 4,
+      "score": 78.45,
+      "quality": "complete",
+      "components": {
+        "relative_return": 0.8181818181818182,
+        "breadth": 0.75,
+        "volume_strength": 0.8484848484848485,
+        "institutional_flow": 0.5757575757575758,
+        "catalyst": 0.9696969696969697
+      },
+      "relative_returns": {
+        "1d": -0.011105583979667035,
+        "5d": 0.03984642944098033,
+        "20d": 0.10751676003601215
+      },
+      "eligible_members": 26,
+      "member_count": 27,
+      "trading_date": "2026-12-29",
+      "candidate_symbols": [
+        "8478",
+        "9802",
+        "9921",
+        "9914"
+      ],
+      "public_candidate_identity_version": "instrument-id-string-v1",
+      "candidate_instruments": [
+        {
+          "instrument_id": "1038",
+          "exchange": "TWSE",
+          "symbol": "8478"
+        },
+        {
+          "instrument_id": "1057",
+          "exchange": "TWSE",
+          "symbol": "9802"
+        },
+        {
+          "instrument_id": "1071",
+          "exchange": "TWSE",
+          "symbol": "9921"
+        },
+        {
+          "instrument_id": "1067",
+          "exchange": "TWSE",
+          "symbol": "9914"
+        }
+      ]
+    },
+    {
+      "theme_id": "official-industry-622a959665312ecd",
+      "display_name": "數位雲端",
+      "description": "依官方共同產業分類建立的市場族群。",
+      "board": "industry",
+      "rank": 5,
+      "score": 77.74,
+      "quality": "complete",
+      "components": {
+        "relative_return": 1.0,
+        "breadth": 0.745945945945946,
+        "volume_strength": 0.9090909090909091,
+        "institutional_flow": 0.15151515151515152,
+        "catalyst": 0.8181818181818182
+      },
+      "relative_returns": {
+        "1d": 0.0008633130302846434,
+        "5d": 0.051306496085779675,
+        "20d": 0.28865721053843607
+      },
+      "eligible_members": 37,
+      "member_count": 40,
+      "trading_date": "2026-12-29",
+      "candidate_symbols": [
+        "7823",
+        "7765",
+        "6865",
+        "6690"
+      ],
+      "public_candidate_identity_version": "instrument-id-string-v1",
+      "candidate_instruments": [
+        {
+          "instrument_id": "986",
+          "exchange": "TWSE",
+          "symbol": "7823"
+        },
+        {
+          "instrument_id": "973",
+          "exchange": "TWSE",
+          "symbol": "7765"
+        },
+        {
+          "instrument_id": "2094",
+          "exchange": "TPEx",
+          "symbol": "6865"
+        },
+        {
+          "instrument_id": "2052",
+          "exchange": "TPEx",
+          "symbol": "6690"
+        }
+      ]
+    }
+  ],
+  "meta": {
+    "board": "industry",
+    "requested_date": null,
+    "trading_date": "2026-12-29",
+    "data_as_of": "2026-12-29",
+    "limit": 5,
+    "total": 34,
+    "sort": "rank asc",
+    "empty_reason": null,
+    "empty_message": null
+  }
+}

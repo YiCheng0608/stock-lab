@@ -1,0 +1,4 @@
+filing-list	stock-lab-backend:v1.2.158	Up 7 hours
+stock-lab-scheduler-1	stock-lab-backend:v1.2.158	Up 30 hours
+stock-lab-api-1	stock-lab-backend:v1.2.158	Up 30 hours (healthy)
+stock-lab-web-1	stock-lab-web:v1.2.158	Up 30 hours (healthy)

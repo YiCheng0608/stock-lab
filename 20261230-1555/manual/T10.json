@@ -1,0 +1,114 @@
+{
+  "rule": "candidates.json 依名次前 3 檔",
+  "trading_date": "2026-12-29",
+  "items": [
+    {
+      "rank": 1,
+      "instrument": {
+        "id": 1834,
+        "exchange": "TPEx",
+        "symbol": "5483",
+        "name": "中美晶",
+        "instrument_type": "stock"
+      },
+      "strategy": "breakout_v3",
+      "levels": {
+        "entry_type": "breakout",
+        "entry": 163.0,
+        "entry_zone": {
+          "low": 163.0,
+          "high": 163.0
+        },
+        "invalid_price": 155.21,
+        "target_1": 175.46,
+        "target_2": 186.36,
+        "risk_reward": 1.5995,
+        "risk_reward_basis": "entry_price",
+        "earliest_execution_date": "2026-12-30"
+      },
+      "llm_note": {
+        "status": "done",
+        "inference": true,
+        "selection": "以突破 20 日高點、量比 3.0 為主要依據，新聞情緒 96、技術 92 分較高，另有三大法人 5 日淨買超。",
+        "levels": "規則的進場區為單一價 163.0，條件失效的停損 155.21 約低 4.8%；第一目標 175.46 的 RR 約 1.60，第二目標為 186.36。",
+        "risks": "新聞情緒來自 AI 方向判讀，屬推論，且僅 1 則盤中漲停報導；半導體產業當日排名第 24／34，相對落後。",
+        "model": "claude-sonnet-5-6",
+        "prompt_version": "candidate_notes_v1",
+        "generated_at": "2026-12-29T14:00:13.105958+00:00",
+        "input_hash": "5b14fd01dde70e71a2e2a02aeab1d11c2a4b4994f2dbb54ef2989436d686afc9"
+      }
+    },
+    {
+      "rank": 2,
+      "instrument": {
+        "id": 295,
+        "exchange": "TWSE",
+        "symbol": "2353",
+        "name": "宏碁",
+        "instrument_type": "stock"
+      },
+      "strategy": "breakout_v3",
+      "levels": {
+        "entry_type": "breakout",
+        "entry": 31.1,
+        "entry_zone": {
+          "low": 31.1,
+          "high": 31.1
+        },
+        "invalid_price": 30.31,
+        "target_1": 32.37,
+        "target_2": 33.48,
+        "risk_reward": 1.6076,
+        "risk_reward_basis": "entry_price",
+        "earliest_execution_date": "2026-12-30"
+      },
+      "llm_note": {
+        "status": "done",
+        "inference": true,
+        "selection": "籌碼 95、族群 94 分較高，外資與投信 5 日淨買超，並突破 20 日高點、量比 4.3；電腦及週邊熱度第 3。",
+        "levels": "規則的進場區為 31.1，條件失效的停損 30.31 約低 2.5%，距離偏近；第一目標 32.37 的 RR 約 1.61，第二目標為 33.48。",
+        "risks": "新聞情緒僅 1 分；近期有庫存年增、跌價風險攀升的偏空報導，另有正負並存及方向未明的消息，AI 判讀屬推論。",
+        "model": "claude-sonnet-5-6",
+        "prompt_version": "candidate_notes_v1",
+        "generated_at": "2026-12-29T14:00:13.105958+00:00",
+        "input_hash": "3bc92005a890c0a3fb2398fa0c92d7ffcab6ff00747c1bda53ae0afc75e868e9"
+      }
+    },
+    {
+      "rank": 3,
+      "instrument": {
+        "id": 835,
+        "exchange": "TWSE",
+        "symbol": "6416",
+        "name": "瑞祺電通",
+        "instrument_type": "stock"
+      },
+      "strategy": "breakout_v3",
+      "levels": {
+        "entry_type": "breakout",
+        "entry": 208.5,
+        "entry_zone": {
+          "low": 208.5,
+          "high": 208.5
+        },
+        "invalid_price": 193.39,
+        "target_1": 232.67,
+        "target_2": 253.82,
+        "risk_reward": 1.5996,
+        "risk_reward_basis": "entry_price",
+        "earliest_execution_date": "2026-12-30"
+      },
+      "llm_note": {
+        "status": "done",
+        "inference": true,
+        "selection": "族群 100、新聞情緒 96、籌碼 81 分較高，通信網路熱度第 1，外資與投信 5 日淨買超，並突破 20 日高點、量比 2.8。",
+        "levels": "規則的進場區為 208.5，條件失效的停損 193.39 約低 7.2%；第一目標 232.67 的 RR 約 1.60，第二目標為 253.82。",
+        "risks": "技術分僅 33；報導指 12 月以來股價已漲 96.70%，需留意波動。另有正負並存新聞，新聞方向屬 AI 推論。",
+        "model": "claude-sonnet-5-6",
+        "prompt_version": "candidate_notes_v1",
+        "generated_at": "2026-12-29T14:00:13.105958+00:00",
+        "input_hash": "f950c9aa6c4ef3e621d22052f342a5e59da2d0107f285c5d5f6be71235642ea7"
+      }
+    }
+  ]
+}

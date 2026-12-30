@@ -1,0 +1,12 @@
+2026-12-30 16:28:11（台北）
+$ docker ps -a | grep 1983
+$ docker volume ls | grep 1983
+$ docker image ls -a | grep 1983
+$ docker network ls | grep 1983
+筆數：容器 0 volume 0 image 0 network 0
+$ docker ps
+filing-list stock-lab-backend:v1.2.158 Up 7 hours
+stock-lab-scheduler-1 stock-lab-backend:v1.2.158 Up 31 hours
+stock-lab-api-1 stock-lab-backend:v1.2.158 Up 31 hours (healthy)
+stock-lab-web-1 stock-lab-web:v1.2.158 Up 31 hours (healthy)
+/dev/disk1s1   113Gi    82Gi    14Gi    86%    701k  150M    0%   /System/Volumes/Data

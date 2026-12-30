@@ -1,0 +1,284 @@
+{
+  "id": "55719",
+  "canonical_key": "news:yahoo_tw:4dbb76b47f488c18a392072ac85f1267e461b2e089ef110b2c09438c8aff3c9b",
+  "dedupe_cluster_id": "news-title:72272c3d09a408a2606241818bf77809",
+  "category": "domestic",
+  "source_kind": "media",
+  "source_name": "Yahoo奇摩股市",
+  "source": {
+    "name": "Yahoo奇摩股市",
+    "url": "https://tw.news.yahoo.com/%E7%9A%87%E7%BF%94%E6%8A%95%E8%B3%87%E5%A4%B1%E5%88%A9%E9%80%A3%E7%92%B0%E7%88%86-%E7%8B%82%E8%B3%A3%E8%81%AF%E7%99%BC%E7%A7%91%E5%86%8D%E8%B3%A0%E8%BF%91%E5%84%84-%E5%B0%88%E5%AE%B6-%E5%B9%B4%E5%BA%A6%E6%9C%80%E5%A4%A7%E9%9F%AD%E8%8F%9C%E7%8D%8E-150500884.html",
+    "url_kind": "item"
+  },
+  "source_item_id": null,
+  "title": "皇翔投資失利連環爆！狂賣聯發科再賠近億　專家：年度最大韭菜獎？",
+  "summary": "皇翔（2545）再賣出250張聯發科（2454），認列處分損失9,792萬元，加上先前處分國巨（2327）虧損約2.71億元，財經專家葉育碩質疑建商跨足股市的投資績效。(記者唐家興)",
+  "description": "皇翔（2545）再賣出250張聯發科（2454），認列處分損失9,792萬元，加上先前處分國巨（2327）虧損約2.71億元，財經專家葉育碩質疑建商跨足股市的投資績效。(記者唐家興)",
+  "summary_preview": "皇翔（2545）再賣出250張聯發科（2454），認列處分損失9,792萬元，加上先前處分國巨（2327）虧損約2.71億元，財經專家葉育碩質疑建商跨足股市的投資績效。(記者唐家興)",
+  "language": "zh-Hant",
+  "published_at": "2026-12-29T15:05:00+00:00",
+  "event_at": null,
+  "event_date": null,
+  "display_time": "2026-12-29T15:05:00+00:00",
+  "time_basis": "published",
+  "time_precision": "datetime",
+  "time_consistency": "verified",
+  "product_time": {
+    "version": "product-time/v1",
+    "scope": "news_item",
+    "availability_truth": "not_asserted",
+    "timezone_policy": {
+      "display_timezone": "Asia/Taipei",
+      "known_instant": "UTC_normalized_then_displayed_in_Asia_Taipei",
+      "date_only": "calendar_date_without_timezone_conversion",
+      "naive_or_missing": "unknown_with_reason"
+    },
+    "roles": {
+      "market_date": {
+        "role": "market_date",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "news_item",
+        "evidence": null,
+        "ref": null,
+        "reason": "news_market_date_not_persisted",
+        "timezone_policy": "not_applicable"
+      },
+      "event_date": {
+        "role": "event_date",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "event.event_date",
+        "evidence": null,
+        "ref": null,
+        "reason": "news_event_date_not_persisted",
+        "timezone_policy": "not_applicable"
+      },
+      "event_at": {
+        "role": "event_at",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "news_item.event_at",
+        "evidence": null,
+        "ref": null,
+        "reason": "news_event_at_not_display_basis",
+        "timezone_policy": "not_applicable"
+      },
+      "published_at": {
+        "role": "published_at",
+        "status": "known",
+        "precision": "instant",
+        "value": "2026-12-29T15:05:00+00:00",
+        "utc": "2026-12-29T15:05:00+00:00",
+        "date": null,
+        "source": "news_item.published_at",
+        "evidence": null,
+        "ref": null,
+        "reason": null,
+        "timezone_policy": "source_offset_normalized_to_UTC"
+      },
+      "first_available_at": {
+        "role": "first_available_at",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "news_item",
+        "evidence": null,
+        "ref": null,
+        "reason": "news_first_available_at_not_persisted",
+        "timezone_policy": "not_applicable"
+      },
+      "collected_at": {
+        "role": "collected_at",
+        "status": "known",
+        "precision": "instant",
+        "value": "2026-12-29T16:00:18.945900+00:00",
+        "utc": "2026-12-29T16:00:18.945900+00:00",
+        "date": null,
+        "source": "news_item.collected_at",
+        "evidence": null,
+        "ref": null,
+        "reason": null,
+        "timezone_policy": "source_offset_normalized_to_UTC"
+      },
+      "revision_available_at": {
+        "role": "revision_available_at",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "news_item",
+        "evidence": null,
+        "ref": null,
+        "reason": "news_revision_available_at_not_persisted",
+        "timezone_policy": "not_applicable"
+      },
+      "decision_at": {
+        "role": "decision_at",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "news_item",
+        "evidence": null,
+        "ref": null,
+        "reason": "news_decision_at_not_persisted",
+        "timezone_policy": "not_applicable"
+      },
+      "generated_at": {
+        "role": "generated_at",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "news_item",
+        "evidence": null,
+        "ref": null,
+        "reason": "news_generated_at_not_persisted",
+        "timezone_policy": "not_applicable"
+      },
+      "earliest_execution_at": {
+        "role": "earliest_execution_at",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "news_item",
+        "evidence": null,
+        "ref": null,
+        "reason": "news_earliest_execution_at_not_applicable",
+        "timezone_policy": "not_applicable"
+      },
+      "earliest_execution_date": {
+        "role": "earliest_execution_date",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "news_item",
+        "evidence": null,
+        "ref": null,
+        "reason": "news_earliest_execution_date_not_applicable",
+        "timezone_policy": "not_applicable"
+      }
+    },
+    "response_generated_at": "2026-12-30T08:26:29.464369+00:00",
+    "legacy": {
+      "published_at": "2026-12-29T15:05:00+00:00",
+      "event_at": null,
+      "event_date": null,
+      "display_time": "2026-12-29T15:05:00",
+      "time_basis": "published",
+      "time_precision": "datetime",
+      "time_consistency": "verified",
+      "collected_at": "2026-12-29T16:00:18.945900+00:00"
+    },
+    "limitations": [
+      "This is a read-time product projection; it does not assert source availability truth.",
+      "News display_time and date-only event_date remain legacy-compatible values and are not promoted to an instant.",
+      "A collection timestamp does not prove when the source first became available.",
+      "Historical decision and generation times are not persisted by the NewsItem projection."
+    ]
+  },
+  "response_generated_at": "2026-12-30T08:26:29.464369+00:00",
+  "collected_at": "2026-12-29T16:00:18.945900+00:00",
+  "symbols": [
+    "TWSE:2327",
+    "TWSE:2454",
+    "TWSE:2545"
+  ],
+  "instruments": [
+    {
+      "exchange": "TWSE",
+      "symbol": "2327",
+      "name": "國巨*"
+    },
+    {
+      "exchange": "TWSE",
+      "symbol": "2454",
+      "name": "聯發科"
+    },
+    {
+      "exchange": "TWSE",
+      "symbol": "2545",
+      "name": "皇翔"
+    }
+  ],
+  "themes": [],
+  "theme_ids": [],
+  "impact": {
+    "scope": "instrument",
+    "direction": "unknown",
+    "rationale": null,
+    "method": "rule:exact-name-code/v3",
+    "confidence": "unknown"
+  },
+  "impact_scope": "instrument",
+  "impact_direction": "unknown",
+  "confidence": "unknown",
+  "status": "active",
+  "content_hash": "bbefd394fee2011c498cc1e04d83dd513ae9e18f5223978ddff6fbdaebb81e70",
+  "detail_url": "/news/55719",
+  "ai": {
+    "inference": true,
+    "status": "done",
+    "summary": "皇翔再賣出250張聯發科，認列處分損失9,792萬元；先前處分國巨虧損約2.71億元。",
+    "symbol_candidates": [
+      {
+        "exchange": "TWSE",
+        "symbol": "2545",
+        "name": "皇翔",
+        "listing": "listed",
+        "exchange_corrected": false,
+        "reason": "原文指皇翔處分聯發科認列損失。",
+        "confidence": "high",
+        "verified": false,
+        "source_check": "mentioned"
+      },
+      {
+        "exchange": "TWSE",
+        "symbol": "2454",
+        "name": "聯發科",
+        "listing": "listed",
+        "exchange_corrected": false,
+        "reason": "原文指皇翔再賣出250張聯發科股票。",
+        "confidence": "high",
+        "verified": false,
+        "source_check": "mentioned"
+      }
+    ],
+    "hidden_symbol_candidates": [],
+    "candidate_check_version": "ai-candidate-source/v2",
+    "theme_candidates": [],
+    "impact_direction": "negative",
+    "impact_scope": "instrument",
+    "impact_rationale": "皇翔認列處分損失，投資績效受專家質疑。",
+    "unsupported": false,
+    "model": "claude-sonnet-5-6",
+    "prompt_version": "news_v4",
+    "input_hash": "567f8aed8a8b85685a40ccd64a33f28293c1efc340fe4c99d77b9fbec3719b7d",
+    "generated_at": "2026-12-29T16:01:18.873092+00:00"
+  },
+  "provenance": {
+    "event_id": null,
+    "raw_payload_id": 26759,
+    "endpoint": "https://tw.stock.yahoo.com/rss?category=tw-market",
+    "data_as_of": "2026-12-29T16:00:18.945900"
+  }
+}

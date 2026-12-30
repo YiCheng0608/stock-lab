@@ -1,0 +1,3789 @@
+{
+  "status": "success",
+  "trading_date": "2026-12-29",
+  "score_version": "candidate_score_v7",
+  "computed_at": "2026-12-29T13:57:55.250283+00:00",
+  "evaluated_signals": 4686,
+  "pool_count": 8,
+  "candidate_count": 8,
+  "zero_reason": null,
+  "zero_reason_text": null,
+  "exclusions": {
+    "instrument_type_excluded:etf": 4,
+    "low_volume": 23
+  },
+  "data_as_of": "2026-12-29",
+  "news_coverage": {
+    "window": [
+      "2026-12-27",
+      "2026-12-29"
+    ],
+    "llm_prompt_version": "news_v3",
+    "news_collection_runs": 244,
+    "news_items_in_window": 1258,
+    "llm_scored_items": 674,
+    "instruments_with_news": 389
+  },
+  "methodology": {
+    "score_version": "candidate_score_v7",
+    "purpose": "評分只用於排序，不代表勝率或預期報酬，不改變策略判定",
+    "weights": {
+      "technical": 0.35,
+      "chips": 0.3,
+      "group": 0.2,
+      "news_sentiment": 0.15
+    },
+    "minimum_weight_coverage": 0.65,
+    "components": {
+      "technical": {
+        "label": "技術",
+        "weight": 0.35,
+        "inference": false
+      },
+      "chips": {
+        "label": "籌碼",
+        "weight": 0.3,
+        "inference": false
+      },
+      "group": {
+        "label": "族群",
+        "weight": 0.2,
+        "inference": false
+      },
+      "news_sentiment": {
+        "label": "新聞情緒",
+        "weight": 0.15,
+        "inference": true
+      }
+    },
+    "null_explanations": {
+      "signal_evidence_missing": "訊號依據缺少前 20 日高點、量或均線，無法計算",
+      "technical_inputs_missing": "技術子項皆無資料",
+      "chip_or_volume_sessions_incomplete": "近 20 個交易日的籌碼或成交量不完整，或當日無交易",
+      "chip_inputs_missing": "籌碼子項皆無資料",
+      "news_collection_missing": "近 3 日沒有成功的新聞收集，新聞分項無資料",
+      "instrument_not_in_universe": "標的不在當日普通股母體內",
+      "no_qualified_group": "當日沒有已排名且資料完整的所屬產業或題材"
+    }
+  },
+  "overnight_us": {
+    "reference_date": "2026-12-30",
+    "expected_date": "2026-12-29",
+    "indexes": [
+      {
+        "exchange": "US",
+        "symbol": "SPX",
+        "name": "S&P 500",
+        "series_id": "^GSPC",
+        "status": "available",
+        "trading_date": "2026-12-29",
+        "expected_date": "2026-12-29",
+        "freshness": "latest",
+        "close": 7393.4,
+        "change": -25.57,
+        "change_pct": -0.003447,
+        "change_pct_method": "derived",
+        "previous_trading_date": "2026-12-28",
+        "source": {
+          "label": "FinMind USStockPrice ^GSPC",
+          "copyright": "Copyright © 2016, S&P Dow Jones Indices LLC. All rights reserved.",
+          "collected_at": "2026-12-29T23:30:08.117732+00:00",
+          "data_as_of": "2026-12-29",
+          "raw_payload_id": 26802
+        }
+      },
+      {
+        "exchange": "US",
+        "symbol": "IXIC",
+        "name": "NASDAQ 綜合指數",
+        "series_id": "^IXIC",
+        "status": "available",
+        "trading_date": "2026-12-29",
+        "expected_date": "2026-12-29",
+        "freshness": "latest",
+        "close": 24936.33,
+        "change": -154.3,
+        "change_pct": -0.00615,
+        "change_pct_method": "derived",
+        "previous_trading_date": "2026-12-28",
+        "source": {
+          "label": "FinMind USStockPrice ^IXIC",
+          "copyright": "Copyright © 2016, NASDAQ OMX Group, Inc.",
+          "collected_at": "2026-12-29T23:30:10.167569+00:00",
+          "data_as_of": "2026-12-29",
+          "raw_payload_id": 26803
+        }
+      },
+      {
+        "exchange": "US",
+        "symbol": "DJI",
+        "name": "道瓊工業指數",
+        "series_id": "^DJI",
+        "status": "available",
+        "trading_date": "2026-12-29",
+        "expected_date": "2026-12-29",
+        "freshness": "latest",
+        "close": 50455.94,
+        "change": -25.98,
+        "change_pct": -0.000515,
+        "change_pct_method": "derived",
+        "previous_trading_date": "2026-12-28",
+        "source": {
+          "label": "FinMind USStockPrice ^DJI",
+          "copyright": "Copyright © 2016, S&P Dow Jones Indices LLC. All rights reserved.",
+          "collected_at": "2026-12-29T23:30:12.003458+00:00",
+          "data_as_of": "2026-12-29",
+          "raw_payload_id": 26804
+        }
+      },
+      {
+        "exchange": "US",
+        "symbol": "SOX",
+        "name": "費城半導體指數",
+        "series_id": "^SOX",
+        "status": "available",
+        "trading_date": "2026-12-29",
+        "expected_date": "2026-12-29",
+        "freshness": "latest",
+        "close": 9634.8,
+        "change": -190.27,
+        "change_pct": -0.019366,
+        "change_pct_method": "derived",
+        "previous_trading_date": "2026-12-28",
+        "source": {
+          "label": "FinMind USStockPrice ^SOX",
+          "copyright": "Copyright © 2025, NASDAQ, Inc.",
+          "collected_at": "2026-12-29T23:30:14.044294+00:00",
+          "data_as_of": "2026-12-29",
+          "raw_payload_id": 26805
+        }
+      }
+    ],
+    "group_links": {
+      "SOX": [
+        "official-industry-1858340d045a575f",
+        "theme-cowos",
+        "theme-memory",
+        "theme-semiconductor-equipment"
+      ]
+    }
+  },
+  "preopen_check": {
+    "status": "checked",
+    "definition": "名單產生之後才收到的新聞",
+    "checked_at": "2026-12-30T00:20:03.915968+00:00",
+    "window_start": "2026-12-29T13:57:55.250283+00:00",
+    "instruments_with_news": 1
+  },
+  "items": [
+    {
+      "candidate_id": 510,
+      "rank": 1,
+      "trading_date": "2026-12-29",
+      "score_version": "candidate_score_v7",
+      "instrument": {
+        "id": 1834,
+        "exchange": "TPEx",
+        "symbol": "5483",
+        "name": "中美晶",
+        "instrument_type": "stock"
+      },
+      "strategy": "breakout_v3",
+      "signal_id": 236483,
+      "signal_status": "conditional",
+      "open_plan_id": null,
+      "levels": {
+        "entry_type": "breakout",
+        "entry": 163.0,
+        "entry_zone": {
+          "low": 163.0,
+          "high": 163.0
+        },
+        "invalid_price": 155.21,
+        "target_1": 175.46,
+        "target_2": 186.36,
+        "risk_reward": 1.5995,
+        "risk_reward_basis": "entry_price",
+        "earliest_execution_date": "2026-12-30"
+      },
+      "entry_plan": {
+        "levels_version": "strategy_levels_v3",
+        "entry_type": "breakout",
+        "availability": "levels",
+        "next_session_date": "2026-12-30",
+        "trigger_price": 163.5,
+        "zone_low": null,
+        "zone_high": null,
+        "min_volume": 6124989,
+        "max_volume": null,
+        "reference_entry": 163.5,
+        "entry_low": null,
+        "entry_high": null,
+        "invalid_price": 155.71,
+        "target_1": 175.96,
+        "target_2": 186.86,
+        "risk_reward": 1.6,
+        "reachable_next_session": true,
+        "price_basis": "score_date_raw_basis",
+        "missing_inputs": [],
+        "missing_labels": [],
+        "conditions": [
+          {
+            "code": "eligibility",
+            "kind": "eligibility",
+            "satisfied": true,
+            "actual": null,
+            "threshold": null,
+            "threshold_high": null,
+            "operator": null,
+            "reasons": [],
+            "next_session": null
+          },
+          {
+            "code": "required_inputs",
+            "kind": "data",
+            "satisfied": true,
+            "actual": null,
+            "threshold": null,
+            "threshold_high": null,
+            "operator": null,
+            "reasons": [],
+            "next_session": null
+          },
+          {
+            "code": "breakout_price",
+            "kind": "price",
+            "satisfied": true,
+            "actual": 163.0,
+            "threshold": 161.0,
+            "threshold_high": null,
+            "operator": "gt",
+            "reasons": [],
+            "next_session": {
+              "min_close": 163.5,
+              "gap": 0.003067
+            }
+          },
+          {
+            "code": "breakout_volume",
+            "kind": "volume",
+            "satisfied": true,
+            "actual": 2.986864,
+            "threshold": 1.2,
+            "threshold_high": null,
+            "operator": "gte",
+            "reasons": [],
+            "next_session": {
+              "min_volume": 6124989
+            }
+          },
+          {
+            "code": "group_relative_strength",
+            "kind": "confirmation",
+            "satisfied": true,
+            "actual": 0.15099124088650373,
+            "threshold": 0.0,
+            "threshold_high": null,
+            "operator": "gt",
+            "reasons": [],
+            "next_session": null
+          },
+          {
+            "code": "institutional_flow",
+            "kind": "confirmation",
+            "satisfied": true,
+            "actual": 0.2667120257747568,
+            "threshold": -0.003,
+            "threshold_high": null,
+            "operator": "gte",
+            "reasons": [],
+            "next_session": null
+          },
+          {
+            "code": "margin_financing",
+            "kind": "confirmation",
+            "satisfied": true,
+            "actual": 0.0,
+            "threshold": 0.05,
+            "threshold_high": null,
+            "operator": "lte",
+            "reasons": [],
+            "next_session": null
+          }
+        ]
+      },
+      "total_score": 0.79353,
+      "weight_coverage": 1.0,
+      "partial_components": false,
+      "components": {
+        "technical": {
+          "score": 0.9166666666666667,
+          "weight": 0.35,
+          "inference": false,
+          "item_coverage": 1.0,
+          "null_reason": null,
+          "items": {
+            "volume_ratio": {
+              "value": 2.9868639606998206,
+              "percentile": 0.8333333333333334,
+              "weight": 0.5,
+              "better": "higher",
+              "null_reason": null,
+              "null_explanation": null
+            },
+            "distance": {
+              "value": 0.012422360248447228,
+              "percentile": 1.0,
+              "weight": 0.5,
+              "better": "lower",
+              "null_reason": null,
+              "null_explanation": null
+            },
+            "risk_reward": {
+              "value": 1.5994865211810039,
+              "percentile": 0.16666666666666666,
+              "weight": 0.0,
+              "better": "higher",
+              "null_reason": null,
+              "null_explanation": null
+            }
+          },
+          "population": 7,
+          "label": "技術",
+          "null_explanation": null
+        },
+        "chips": {
+          "score": 0.6247454799002208,
+          "weight": 0.3,
+          "inference": false,
+          "item_coverage": 1.0,
+          "null_reason": null,
+          "items": {
+            "institutional_flow_5d": {
+              "value": 0.2667120257747568,
+              "percentile": 0.741169305724726,
+              "weight": 0.4,
+              "better": "higher",
+              "null_reason": null,
+              "null_explanation": null
+            },
+            "institutional_flow_20d": {
+              "value": 0.36898063162949857,
+              "percentile": 0.6090909090909091,
+              "weight": 0.3,
+              "better": "higher",
+              "null_reason": null,
+              "null_explanation": null
+            },
+            "margin_change_5d": {
+              "value": 0.0,
+              "percentile": 0.4851682829435254,
+              "weight": 0.3,
+              "better": "lower",
+              "null_reason": null,
+              "null_explanation": null
+            }
+          },
+          "population": {
+            "institutional_flow_5d": 1643,
+            "institutional_flow_20d": 1541,
+            "margin_change_5d": 1754
+          },
+          "label": "籌碼",
+          "null_explanation": null
+        },
+        "group": {
+          "score": 0.7083333333333333,
+          "weight": 0.2,
+          "inference": false,
+          "item_coverage": 1.0,
+          "null_reason": null,
+          "items": {
+            "board_percentile": {
+              "value": 0.7083333333333333,
+              "percentile": 0.7083333333333333,
+              "weight": 1.0,
+              "better": "higher",
+              "null_reason": null,
+              "null_explanation": null
+            }
+          },
+          "source": {
+            "group_id": "theme-silicon-wafer",
+            "name": "矽晶圓",
+            "board": "theme",
+            "rank": 8,
+            "board_size": 25
+          },
+          "label": "族群",
+          "null_explanation": null
+        },
+        "news_sentiment": {
+          "score": 0.9573778664007976,
+          "weight": 0.15,
+          "inference": true,
+          "item_coverage": 1.0,
+          "null_reason": null,
+          "items": {
+            "net_direction": {
+              "value": 1.0,
+              "percentile": 0.9573778664007976,
+              "weight": 1.0,
+              "better": "higher",
+              "null_reason": null,
+              "null_explanation": null
+            }
+          },
+          "population": 2007,
+          "instruments_with_news": 389,
+          "counts": {
+            "linked": 1,
+            "positive": 1,
+            "negative": 0,
+            "mixed": 0,
+            "unscored": 0
+          },
+          "news_ids": [
+            55264
+          ],
+          "label": "新聞情緒",
+          "null_explanation": null
+        }
+      },
+      "alternatives": [],
+      "liquidity": {
+        "average_volume_lots_20d": 5104.156,
+        "minimum_lots": 1000,
+        "state": "ok",
+        "below_minimum": false,
+        "data_as_of": "2026-12-29",
+        "window_start": "2026-12-01",
+        "window_end": "2026-12-29",
+        "unit": "lots"
+      },
+      "reasons": [
+        {
+          "code": "breakout_20d_high",
+          "component": "technical",
+          "text": "突破 20 日高點，量比 3.0",
+          "params": {
+            "volume_ratio": "3.0"
+          },
+          "inference": false
+        },
+        {
+          "code": "institutional_net_buy_5d",
+          "component": "chips",
+          "text": "三大法人 5 日淨買超，約 20 日均量的 0.27 倍",
+          "params": {
+            "ratio": "0.27"
+          },
+          "inference": false
+        },
+        {
+          "code": "news_positive_3d",
+          "component": "news_sentiment",
+          "text": "近 3 日 1 則偏多新聞（推論）",
+          "params": {
+            "positive": "1"
+          },
+          "inference": true
+        },
+        {
+          "code": "hot_group_rank",
+          "component": "group",
+          "text": "所屬題材「矽晶圓」熱度第 8",
+          "params": {
+            "board": "題材",
+            "name": "矽晶圓",
+            "rank": "8"
+          },
+          "inference": false
+        }
+      ],
+      "groups": [
+        {
+          "group_id": "theme-silicon-wafer",
+          "name": "矽晶圓",
+          "board": "theme",
+          "qualified": true,
+          "rank": 8,
+          "board_size": 25,
+          "board_percentile": 0.7083333333333333,
+          "score": 67.5,
+          "data_quality": "complete",
+          "score_date": "2026-12-29"
+        },
+        {
+          "group_id": "official-industry-1858340d045a575f",
+          "name": "半導體",
+          "board": "industry",
+          "qualified": true,
+          "rank": 24,
+          "board_size": 34,
+          "board_percentile": 0.303030303030303,
+          "score": 42.11,
+          "data_quality": "complete",
+          "score_date": "2026-12-29"
+        }
+      ],
+      "data_as_of": "2026-12-29",
+      "llm_note": {
+        "status": "done",
+        "inference": true,
+        "selection": "以突破 20 日高點、量比 3.0 為主要依據，新聞情緒 96、技術 92 分較高，另有三大法人 5 日淨買超。",
+        "levels": "規則的進場區為單一價 163.0，條件失效的停損 155.21 約低 4.8%；第一目標 175.46 的 RR 約 1.60，第二目標為 186.36。",
+        "risks": "新聞情緒來自 AI 方向判讀，屬推論，且僅 1 則盤中漲停報導；半導體產業當日排名第 24／34，相對落後。",
+        "model": "claude-sonnet-5-6",
+        "prompt_version": "candidate_notes_v1",
+        "generated_at": "2026-12-29T14:00:13.105958+00:00",
+        "input_hash": "5b14fd01dde70e71a2e2a02aeab1d11c2a4b4994f2dbb54ef2989436d686afc9"
+      },
+      "market": {
+        "trading_date": "2026-12-29",
+        "close": 163.0,
+        "change": 14.5,
+        "change_pct": 0.09764309764309764,
+        "change_status": "known",
+        "source": "tpex"
+      },
+      "sources": {
+        "signal": "analysis:breakout_v3",
+        "market_bar": "tpex",
+        "chips": "tpex_3insti+tpex_margin",
+        "groups": "hot_group_v1",
+        "news": "news_items+news_llm_results:news_v3"
+      },
+      "recent_closes": {
+        "dates": [
+          "2026-11-17",
+          "2026-11-18",
+          "2026-11-19",
+          "2026-11-20",
+          "2026-11-23",
+          "2026-11-24",
+          "2026-11-25",
+          "2026-11-26",
+          "2026-11-27",
+          "2026-11-30",
+          "2026-12-01",
+          "2026-12-02",
+          "2026-12-03",
+          "2026-12-04",
+          "2026-12-07",
+          "2026-12-08",
+          "2026-12-09",
+          "2026-12-10",
+          "2026-12-11",
+          "2026-12-14",
+          "2026-12-15",
+          "2026-12-16",
+          "2026-12-17",
+          "2026-12-18",
+          "2026-12-21",
+          "2026-12-22",
+          "2026-12-23",
+          "2026-12-24",
+          "2026-12-28",
+          "2026-12-29"
+        ],
+        "closes": [
+          144.0,
+          142.0,
+          129.5,
+          117.0,
+          128.5,
+          141.0,
+          133.5,
+          143.5,
+          141.5,
+          149.0,
+          154.0,
+          148.5,
+          154.5,
+          148.5,
+          140.0,
+          143.0,
+          142.0,
+          146.0,
+          137.0,
+          133.0,
+          131.0,
+          144.0,
+          142.0,
+          144.5,
+          150.0,
+          147.5,
+          143.5,
+          146.0,
+          148.5,
+          163.0
+        ]
+      },
+      "overnight_us_links": [
+        "SOX"
+      ],
+      "preopen_news": {
+        "count": 0,
+        "positive": 0,
+        "negative": 0,
+        "mixed": 0,
+        "unknown": 0,
+        "unscored": 0,
+        "items": []
+      }
+    },
+    {
+      "candidate_id": 511,
+      "rank": 2,
+      "trading_date": "2026-12-29",
+      "score_version": "candidate_score_v7",
+      "instrument": {
+        "id": 295,
+        "exchange": "TWSE",
+        "symbol": "2353",
+        "name": "宏碁",
+        "instrument_type": "stock"
+      },
+      "strategy": "breakout_v3",
+      "signal_id": 234031,
+      "signal_status": "conditional",
+      "open_plan_id": null,
+      "levels": {
+        "entry_type": "breakout",
+        "entry": 31.1,
+        "entry_zone": {
+          "low": 31.1,
+          "high": 31.1
+        },
+        "invalid_price": 30.31,
+        "target_1": 32.37,
+        "target_2": 33.48,
+        "risk_reward": 1.6076,
+        "risk_reward_basis": "entry_price",
+        "earliest_execution_date": "2026-12-30"
+      },
+      "entry_plan": {
+        "levels_version": "strategy_levels_v3",
+        "entry_type": "breakout",
+        "availability": "levels",
+        "next_session_date": "2026-12-30",
+        "trigger_price": 31.4,
+        "zone_low": null,
+        "zone_high": null,
+        "min_volume": 12488938,
+        "max_volume": null,
+        "reference_entry": 31.4,
+        "entry_low": null,
+        "entry_high": null,
+        "invalid_price": 30.61,
+        "target_1": 32.67,
+        "target_2": 33.78,
+        "risk_reward": 1.61,
+        "reachable_next_session": true,
+        "price_basis": "score_date_raw_basis",
+        "missing_inputs": [],
+        "missing_labels": [],
+        "conditions": [
+          {
+            "code": "eligibility",
+            "kind": "eligibility",
+            "satisfied": true,
+            "actual": null,
+            "threshold": null,
+            "threshold_high": null,
+            "operator": null,
+            "reasons": [],
+            "next_session": null
+          },
+          {
+            "code": "required_inputs",
+            "kind": "data",
+            "satisfied": true,
+            "actual": null,
+            "threshold": null,
+            "threshold_high": null,
+            "operator": null,
+            "reasons": [],
+            "next_session": null
+          },
+          {
+            "code": "breakout_price",
+            "kind": "price",
+            "satisfied": true,
+            "actual": 31.1,
+            "threshold": 29.5,
+            "threshold_high": null,
+            "operator": "gt",
+            "reasons": [],
+            "next_session": {
+              "min_close": 31.4,
+              "gap": 0.009646
+            }
+          },
+          {
+            "code": "breakout_volume",
+            "kind": "volume",
+            "satisfied": true,
+            "actual": 4.307513,
+            "threshold": 1.2,
+            "threshold_high": null,
+            "operator": "gte",
+            "reasons": [],
+            "next_session": {
+              "min_volume": 12488938
+            }
+          },
+          {
+            "code": "group_relative_strength",
+            "kind": "confirmation",
+            "satisfied": true,
+            "actual": 0.1717268498446718,
+            "threshold": 0.0,
+            "threshold_high": null,
+            "operator": "gt",
+            "reasons": [],
+            "next_session": null
+          },
+          {
+            "code": "institutional_flow",
+            "kind": "confirmation",
+            "satisfied": true,
+            "actual": 2.1730402007627605,
+            "threshold": -0.003,
+            "threshold_high": null,
+            "operator": "gte",
+            "reasons": [],
+            "next_session": null
+          },
+          {
+            "code": "margin_financing",
+            "kind": "confirmation",
+            "satisfied": true,
+            "actual": -0.03437375095381708,
+            "threshold": 0.05,
+            "threshold_high": null,
+            "operator": "lte",
+            "reasons": [],
+            "next_session": null
+          }
+        ]
+      },
+      "total_score": 0.707041,
+      "weight_coverage": 1.0,
+      "partial_components": false,
+      "components": {
+        "technical": {
+          "score": 0.6666666666666666,
+          "weight": 0.35,
+          "inference": false,
+          "item_coverage": 1.0,
+          "null_reason": null,
+          "items": {
+            "volume_ratio": {
+              "value": 4.307513286894265,
+              "percentile": 1.0,
+              "weight": 0.5,
+              "better": "higher",
+              "null_reason": null,
+              "null_explanation": null
+            },
+            "distance": {
+              "value": 0.05423728813559325,
+              "percentile": 0.3333333333333333,
+              "weight": 0.5,
+              "better": "lower",
+              "null_reason": null,
+              "null_explanation": null
+            },
+            "risk_reward": {
+              "value": 1.6075949367088502,
+              "percentile": 1.0,
+              "weight": 0.0,
+              "better": "higher",
+              "null_reason": null,
+              "null_explanation": null
+            }
+          },
+          "population": 7,
+          "label": "技術",
+          "null_explanation": null
+        },
+        "chips": {
+          "score": 0.9477774148950688,
+          "weight": 0.3,
+          "inference": false,
+          "item_coverage": 1.0,
+          "null_reason": null,
+          "items": {
+            "institutional_flow_5d": {
+              "value": 2.1730402007627605,
+              "percentile": 0.9951278928136419,
+              "weight": 0.4,
+              "better": "higher",
+              "null_reason": null,
+              "null_explanation": null
+            },
+            "institutional_flow_20d": {
+              "value": 4.56497450400437,
+              "percentile": 0.987012987012987,
+              "weight": 0.3,
+              "better": "higher",
+              "null_reason": null,
+              "null_explanation": null
+            },
+            "margin_change_5d": {
+              "value": -0.03437375095381708,
+              "percentile": 0.845407872219053,
+              "weight": 0.3,
+              "better": "lower",
+              "null_reason": null,
+              "null_explanation": null
+            }
+          },
+          "population": {
+            "institutional_flow_5d": 1643,
+            "institutional_flow_20d": 1541,
+            "margin_change_5d": 1754
+          },
+          "label": "籌碼",
+          "null_explanation": null
+        },
+        "group": {
+          "score": 0.9393939393939394,
+          "weight": 0.2,
+          "inference": false,
+          "item_coverage": 1.0,
+          "null_reason": null,
+          "items": {
+            "board_percentile": {
+              "value": 0.9393939393939394,
+              "percentile": 0.9393939393939394,
+              "weight": 1.0,
+              "better": "higher",
+              "null_reason": null,
+              "null_explanation": null
+            }
+          },
+          "source": {
+            "group_id": "official-industry-d60be8febbae1cd6",
+            "name": "電腦及週邊",
+            "board": "industry",
+            "rank": 3,
+            "board_size": 34
+          },
+          "label": "族群",
+          "null_explanation": null
+        },
+        "news_sentiment": {
+          "score": 0.009970089730807577,
+          "weight": 0.15,
+          "inference": true,
+          "item_coverage": 1.0,
+          "null_reason": null,
+          "items": {
+            "net_direction": {
+              "value": -1.0,
+              "percentile": 0.009970089730807577,
+              "weight": 1.0,
+              "better": "higher",
+              "null_reason": null,
+              "null_explanation": null
+            }
+          },
+          "population": 2007,
+          "instruments_with_news": 389,
+          "counts": {
+            "linked": 3,
+            "positive": 0,
+            "negative": 1,
+            "mixed": 1,
+            "unscored": 1
+          },
+          "news_ids": [
+            54571,
+            54656,
+            55179
+          ],
+          "label": "新聞情緒",
+          "null_explanation": null
+        }
+      },
+      "alternatives": [],
+      "liquidity": {
+        "average_volume_lots_20d": 10407.448,
+        "minimum_lots": 1000,
+        "state": "ok",
+        "below_minimum": false,
+        "data_as_of": "2026-12-29",
+        "window_start": "2026-12-01",
+        "window_end": "2026-12-29",
+        "unit": "lots"
+      },
+      "reasons": [
+        {
+          "code": "foreign_trust_net_buy_5d",
+          "component": "chips",
+          "text": "外資＋投信 5 日淨買超",
+          "params": {},
+          "inference": false
+        },
+        {
+          "code": "breakout_20d_high",
+          "component": "technical",
+          "text": "突破 20 日高點，量比 4.3",
+          "params": {
+            "volume_ratio": "4.3"
+          },
+          "inference": false
+        },
+        {
+          "code": "hot_group_rank",
+          "component": "group",
+          "text": "所屬產業「電腦及週邊」熱度第 3",
+          "params": {
+            "board": "產業",
+            "name": "電腦及週邊",
+            "rank": "3"
+          },
+          "inference": false
+        },
+        {
+          "code": "institutional_net_buy_20d",
+          "component": "chips",
+          "text": "三大法人 20 日淨買超",
+          "params": {},
+          "inference": false
+        }
+      ],
+      "groups": [
+        {
+          "group_id": "official-industry-d60be8febbae1cd6",
+          "name": "電腦及週邊",
+          "board": "industry",
+          "qualified": true,
+          "rank": 3,
+          "board_size": 34,
+          "board_percentile": 0.9393939393939394,
+          "score": 80.05,
+          "data_quality": "complete",
+          "score_date": "2026-12-29"
+        }
+      ],
+      "data_as_of": "2026-12-29",
+      "llm_note": {
+        "status": "done",
+        "inference": true,
+        "selection": "籌碼 95、族群 94 分較高，外資與投信 5 日淨買超，並突破 20 日高點、量比 4.3；電腦及週邊熱度第 3。",
+        "levels": "規則的進場區為 31.1，條件失效的停損 30.31 約低 2.5%，距離偏近；第一目標 32.37 的 RR 約 1.61，第二目標為 33.48。",
+        "risks": "新聞情緒僅 1 分；近期有庫存年增、跌價風險攀升的偏空報導，另有正負並存及方向未明的消息，AI 判讀屬推論。",
+        "model": "claude-sonnet-5-6",
+        "prompt_version": "candidate_notes_v1",
+        "generated_at": "2026-12-29T14:00:13.105958+00:00",
+        "input_hash": "3bc92005a890c0a3fb2398fa0c92d7ffcab6ff00747c1bda53ae0afc75e868e9"
+      },
+      "market": {
+        "trading_date": "2026-12-29",
+        "close": 31.1,
+        "change": 1.9,
+        "change_pct": 0.06506849315068493,
+        "change_status": "known",
+        "source": "twse"
+      },
+      "sources": {
+        "signal": "analysis:breakout_v3",
+        "market_bar": "twse",
+        "chips": "twse_t86+twse_margin",
+        "groups": "hot_group_v1",
+        "news": "news_items+news_llm_results:news_v3"
+      },
+      "recent_closes": {
+        "dates": [
+          "2026-11-17",
+          "2026-11-18",
+          "2026-11-19",
+          "2026-11-20",
+          "2026-11-23",
+          "2026-11-24",
+          "2026-11-25",
+          "2026-11-26",
+          "2026-11-27",
+          "2026-11-30",
+          "2026-12-01",
+          "2026-12-02",
+          "2026-12-03",
+          "2026-12-04",
+          "2026-12-07",
+          "2026-12-08",
+          "2026-12-09",
+          "2026-12-10",
+          "2026-12-11",
+          "2026-12-14",
+          "2026-12-15",
+          "2026-12-16",
+          "2026-12-17",
+          "2026-12-18",
+          "2026-12-21",
+          "2026-12-22",
+          "2026-12-23",
+          "2026-12-24",
+          "2026-12-28",
+          "2026-12-29"
+        ],
+        "closes": [
+          29.15,
+          28.9,
+          27.7,
+          26.65,
+          26.95,
+          28.65,
+          27.25,
+          27.7,
+          27.65,
+          27.9,
+          27.85,
+          27.75,
+          29.05,
+          28.3,
+          27.8,
+          28.15,
+          28.0,
+          28.25,
+          27.45,
+          27.25,
+          26.7,
+          28.3,
+          28.15,
+          28.25,
+          29.0,
+          28.85,
+          28.7,
+          28.75,
+          29.2,
+          31.1
+        ]
+      },
+      "overnight_us_links": [],
+      "preopen_news": {
+        "count": 0,
+        "positive": 0,
+        "negative": 0,
+        "mixed": 0,
+        "unknown": 0,
+        "unscored": 0,
+        "items": []
+      }
+    },
+    {
+      "candidate_id": 512,
+      "rank": 3,
+      "trading_date": "2026-12-29",
+      "score_version": "candidate_score_v7",
+      "instrument": {
+        "id": 835,
+        "exchange": "TWSE",
+        "symbol": "6416",
+        "name": "瑞祺電通",
+        "instrument_type": "stock"
+      },
+      "strategy": "breakout_v3",
+      "signal_id": 235107,
+      "signal_status": "conditional",
+      "open_plan_id": null,
+      "levels": {
+        "entry_type": "breakout",
+        "entry": 208.5,
+        "entry_zone": {
+          "low": 208.5,
+          "high": 208.5
+        },
+        "invalid_price": 193.39,
+        "target_1": 232.67,
+        "target_2": 253.82,
+        "risk_reward": 1.5996,
+        "risk_reward_basis": "entry_price",
+        "earliest_execution_date": "2026-12-30"
+      },
+      "entry_plan": {
+        "levels_version": "strategy_levels_v3",
+        "entry_type": "breakout",
+        "availability": "levels",
+        "next_session_date": "2026-12-30",
+        "trigger_price": 209.0,
+        "zone_low": null,
+        "zone_high": null,
+        "min_volume": 10309840,
+        "max_volume": null,
+        "reference_entry": 209.0,
+        "entry_low": null,
+        "entry_high": null,
+        "invalid_price": 193.89,
+        "target_1": 233.17,
+        "target_2": 254.32,
+        "risk_reward": 1.6,
+        "reachable_next_session": true,
+        "price_basis": "score_date_raw_basis",
+        "missing_inputs": [],
+        "missing_labels": [],
+        "conditions": [
+          {
+            "code": "eligibility",
+            "kind": "eligibility",
+            "satisfied": true,
+            "actual": null,
+            "threshold": null,
+            "threshold_high": null,
+            "operator": null,
+            "reasons": [],
+            "next_session": null
+          },
+          {
+            "code": "required_inputs",
+            "kind": "data",
+            "satisfied": true,
+            "actual": null,
+            "threshold": null,
+            "threshold_high": null,
+            "operator": null,
+            "reasons": [],
+            "next_session": null
+          },
+          {
+            "code": "breakout_price",
+            "kind": "price",
+            "satisfied": true,
+            "actual": 208.5,
+            "threshold": 194.5,
+            "threshold_high": null,
+            "operator": "gt",
+            "reasons": [],
+            "next_session": {
+              "min_close": 209.0,
+              "gap": 0.002398
+            }
+          },
+          {
+            "code": "breakout_volume",
+            "kind": "volume",
+            "satisfied": true,
+            "actual": 2.767459,
+            "threshold": 1.2,
+            "threshold_high": null,
+            "operator": "gte",
+            "reasons": [],
+            "next_session": {
+              "min_volume": 10309840
+            }
+          },
+          {
+            "code": "group_relative_strength",
+            "kind": "confirmation",
+            "satisfied": true,
+            "actual": 1.0240126414183512,
+            "threshold": 0.0,
+            "threshold_high": null,
+            "operator": "gt",
+            "reasons": [],
+            "next_session": null
+          },
+          {
+            "code": "institutional_flow",
+            "kind": "confirmation",
+            "satisfied": true,
+            "actual": 0.6121381542775356,
+            "threshold": -0.003,
+            "threshold_high": null,
+            "operator": "gte",
+            "reasons": [],
+            "next_session": null
+          },
+          {
+            "code": "margin_financing",
+            "kind": "confirmation",
+            "satisfied": true,
+            "actual": -0.07632600258732213,
+            "threshold": 0.05,
+            "threshold_high": null,
+            "operator": "lte",
+            "reasons": [],
+            "next_session": null
+          }
+        ]
+      },
+      "total_score": 0.704231,
+      "weight_coverage": 1.0,
+      "partial_components": false,
+      "components": {
+        "technical": {
+          "score": 0.3333333333333333,
+          "weight": 0.35,
+          "inference": false,
+          "item_coverage": 1.0,
+          "null_reason": null,
+          "items": {
+            "volume_ratio": {
+              "value": 2.767458674088238,
+              "percentile": 0.6666666666666666,
+              "weight": 0.5,
+              "better": "higher",
+              "null_reason": null,
+              "null_explanation": null
+            },
+            "distance": {
+              "value": 0.07197943444730082,
+              "percentile": 0.0,
+              "weight": 0.5,
+              "better": "lower",
+              "null_reason": null,
+              "null_explanation": null
+            },
+            "risk_reward": {
+              "value": 1.5996029119788198,
+              "percentile": 0.5,
+              "weight": 0.0,
+              "better": "higher",
+              "null_reason": null,
+              "null_explanation": null
+            }
+          },
+          "population": 7,
+          "label": "技術",
+          "null_explanation": null
+        },
+        "chips": {
+          "score": 0.8131929978578389,
+          "weight": 0.3,
+          "inference": false,
+          "item_coverage": 1.0,
+          "null_reason": null,
+          "items": {
+            "institutional_flow_5d": {
+              "value": 0.6121381542775356,
+              "percentile": 0.8848964677222899,
+              "weight": 0.4,
+              "better": "higher",
+              "null_reason": null,
+              "null_explanation": null
+            },
+            "institutional_flow_20d": {
+              "value": 0.36489682239761,
+              "percentile": 0.6077922077922078,
+              "weight": 0.3,
+              "better": "higher",
+              "null_reason": null,
+              "null_explanation": null
+            },
+            "margin_change_5d": {
+              "value": -0.07632600258732213,
+              "percentile": 0.9229891614375356,
+              "weight": 0.3,
+              "better": "lower",
+              "null_reason": null,
+              "null_explanation": null
+            }
+          },
+          "population": {
+            "institutional_flow_5d": 1643,
+            "institutional_flow_20d": 1541,
+            "margin_change_5d": 1754
+          },
+          "label": "籌碼",
+          "null_explanation": null
+        },
+        "group": {
+          "score": 1.0,
+          "weight": 0.2,
+          "inference": false,
+          "item_coverage": 1.0,
+          "null_reason": null,
+          "items": {
+            "board_percentile": {
+              "value": 1.0,
+              "percentile": 1.0,
+              "weight": 1.0,
+              "better": "higher",
+              "null_reason": null,
+              "null_explanation": null
+            }
+          },
+          "source": {
+            "group_id": "official-industry-657bfca32dacb091",
+            "name": "通信網路",
+            "board": "industry",
+            "rank": 1,
+            "board_size": 34
+          },
+          "label": "族群",
+          "null_explanation": null
+        },
+        "news_sentiment": {
+          "score": 0.9573778664007976,
+          "weight": 0.15,
+          "inference": true,
+          "item_coverage": 1.0,
+          "null_reason": null,
+          "items": {
+            "net_direction": {
+              "value": 1.0,
+              "percentile": 0.9573778664007976,
+              "weight": 1.0,
+              "better": "higher",
+              "null_reason": null,
+              "null_explanation": null
+            }
+          },
+          "population": 2007,
+          "instruments_with_news": 389,
+          "counts": {
+            "linked": 2,
+            "positive": 1,
+            "negative": 0,
+            "mixed": 1,
+            "unscored": 0
+          },
+          "news_ids": [
+            54766,
+            55373
+          ],
+          "label": "新聞情緒",
+          "null_explanation": null
+        }
+      },
+      "alternatives": [],
+      "liquidity": {
+        "average_volume_lots_20d": 8591.532,
+        "minimum_lots": 1000,
+        "state": "ok",
+        "below_minimum": false,
+        "data_as_of": "2026-12-29",
+        "window_start": "2026-12-01",
+        "window_end": "2026-12-29",
+        "unit": "lots"
+      },
+      "reasons": [
+        {
+          "code": "foreign_trust_net_buy_5d",
+          "component": "chips",
+          "text": "外資＋投信 5 日淨買超",
+          "params": {},
+          "inference": false
+        },
+        {
+          "code": "hot_group_rank",
+          "component": "group",
+          "text": "所屬產業「通信網路」熱度第 1",
+          "params": {
+            "board": "產業",
+            "name": "通信網路",
+            "rank": "1"
+          },
+          "inference": false
+        },
+        {
+          "code": "news_positive_3d",
+          "component": "news_sentiment",
+          "text": "近 3 日 1 則偏多新聞（推論）",
+          "params": {
+            "positive": "1"
+          },
+          "inference": true
+        },
+        {
+          "code": "breakout_20d_high",
+          "component": "technical",
+          "text": "突破 20 日高點，量比 2.8",
+          "params": {
+            "volume_ratio": "2.8"
+          },
+          "inference": false
+        }
+      ],
+      "groups": [
+        {
+          "group_id": "official-industry-657bfca32dacb091",
+          "name": "通信網路",
+          "board": "industry",
+          "qualified": true,
+          "rank": 1,
+          "board_size": 34,
+          "board_percentile": 1.0,
+          "score": 82.99,
+          "data_quality": "complete",
+          "score_date": "2026-12-29"
+        }
+      ],
+      "data_as_of": "2026-12-29",
+      "llm_note": {
+        "status": "done",
+        "inference": true,
+        "selection": "族群 100、新聞情緒 96、籌碼 81 分較高，通信網路熱度第 1，外資與投信 5 日淨買超，並突破 20 日高點、量比 2.8。",
+        "levels": "規則的進場區為 208.5，條件失效的停損 193.39 約低 7.2%；第一目標 232.67 的 RR 約 1.60，第二目標為 253.82。",
+        "risks": "技術分僅 33；報導指 12 月以來股價已漲 96.70%，需留意波動。另有正負並存新聞，新聞方向屬 AI 推論。",
+        "model": "claude-sonnet-5-6",
+        "prompt_version": "candidate_notes_v1",
+        "generated_at": "2026-12-29T14:00:13.105958+00:00",
+        "input_hash": "f950c9aa6c4ef3e621d22052f342a5e59da2d0107f285c5d5f6be71235642ea7"
+      },
+      "market": {
+        "trading_date": "2026-12-29",
+        "close": 208.5,
+        "change": 14.0,
+        "change_pct": 0.07197943444730077,
+        "change_status": "known",
+        "source": "twse"
+      },
+      "sources": {
+        "signal": "analysis:breakout_v3",
+        "market_bar": "twse",
+        "chips": "twse_t86+twse_margin",
+        "groups": "hot_group_v1",
+        "news": "news_items+news_llm_results:news_v3"
+      },
+      "recent_closes": {
+        "dates": [
+          "2026-11-17",
+          "2026-11-18",
+          "2026-11-19",
+          "2026-11-20",
+          "2026-11-23",
+          "2026-11-24",
+          "2026-11-25",
+          "2026-11-26",
+          "2026-11-27",
+          "2026-11-30",
+          "2026-12-01",
+          "2026-12-02",
+          "2026-12-03",
+          "2026-12-04",
+          "2026-12-07",
+          "2026-12-08",
+          "2026-12-09",
+          "2026-12-10",
+          "2026-12-11",
+          "2026-12-14",
+          "2026-12-15",
+          "2026-12-16",
+          "2026-12-17",
+          "2026-12-18",
+          "2026-12-21",
+          "2026-12-22",
+          "2026-12-23",
+          "2026-12-24",
+          "2026-12-28",
+          "2026-12-29"
+        ],
+        "closes": [
+          112.5,
+          121.0,
+          114.5,
+          103.5,
+          101.5,
+          108.0,
+          104.0,
+          109.5,
+          104.5,
+          106.0,
+          116.5,
+          115.0,
+          122.0,
+          134.0,
+          123.5,
+          125.5,
+          123.0,
+          130.0,
+          121.0,
+          133.0,
+          146.0,
+          147.0,
+          155.5,
+          159.5,
+          170.0,
+          168.5,
+          169.5,
+          177.0,
+          194.5,
+          208.5
+        ]
+      },
+      "overnight_us_links": [],
+      "preopen_news": {
+        "count": 0,
+        "positive": 0,
+        "negative": 0,
+        "mixed": 0,
+        "unknown": 0,
+        "unscored": 0,
+        "items": []
+      }
+    },
+    {
+      "candidate_id": 513,
+      "rank": 4,
+      "trading_date": "2026-12-29",
+      "score_version": "candidate_score_v7",
+      "instrument": {
+        "id": 896,
+        "exchange": "TWSE",
+        "symbol": "6753",
+        "name": "龍德造船",
+        "instrument_type": "stock"
+      },
+      "strategy": "breakout_v3",
+      "signal_id": 235227,
+      "signal_status": "conditional",
+      "open_plan_id": null,
+      "levels": {
+        "entry_type": "breakout",
+        "entry": 136.5,
+        "entry_zone": {
+          "low": 136.5,
+          "high": 136.5
+        },
+        "invalid_price": 129.36,
+        "target_1": 147.93,
+        "target_2": 157.93,
+        "risk_reward": 1.6008,
+        "risk_reward_basis": "entry_price",
+        "earliest_execution_date": "2026-12-30"
+      },
+      "entry_plan": {
+        "levels_version": "strategy_levels_v3",
+        "entry_type": "breakout",
+        "availability": "levels",
+        "next_session_date": "2026-12-30",
+        "trigger_price": 142.0,
+        "zone_low": null,
+        "zone_high": null,
+        "min_volume": 1500122,
+        "max_volume": null,
+        "reference_entry": 142.0,
+        "entry_low": null,
+        "entry_high": null,
+        "invalid_price": 134.86,
+        "target_1": 153.43,
+        "target_2": 163.43,
+        "risk_reward": 1.6,
+        "reachable_next_session": true,
+        "price_basis": "score_date_raw_basis",
+        "missing_inputs": [],
+        "missing_labels": [],
+        "conditions": [
+          {
+            "code": "eligibility",
+            "kind": "eligibility",
+            "satisfied": true,
+            "actual": null,
+            "threshold": null,
+            "threshold_high": null,
+            "operator": null,
+            "reasons": [],
+            "next_session": null
+          },
+          {
+            "code": "required_inputs",
+            "kind": "data",
+            "satisfied": true,
+            "actual": null,
+            "threshold": null,
+            "threshold_high": null,
+            "operator": null,
+            "reasons": [],
+            "next_session": null
+          },
+          {
+            "code": "breakout_price",
+            "kind": "price",
+            "satisfied": true,
+            "actual": 136.5,
+            "threshold": 134.5,
+            "threshold_high": null,
+            "operator": "gt",
+            "reasons": [],
+            "next_session": {
+              "min_close": 142.0,
+              "gap": 0.040293
+            }
+          },
+          {
+            "code": "breakout_volume",
+            "kind": "volume",
+            "satisfied": true,
+            "actual": 2.630192,
+            "threshold": 1.2,
+            "threshold_high": null,
+            "operator": "gte",
+            "reasons": [],
+            "next_session": {
+              "min_volume": 1500122
+            }
+          },
+          {
+            "code": "group_relative_strength",
+            "kind": "confirmation",
+            "satisfied": true,
+            "actual": 0.3695315093428795,
+            "threshold": 0.0,
+            "threshold_high": null,
+            "operator": "gt",
+            "reasons": [],
+            "next_session": null
+          },
+          {
+            "code": "institutional_flow",
+            "kind": "confirmation",
+            "satisfied": true,
+            "actual": 1.9735607836916582,
+            "threshold": -0.003,
+            "threshold_high": null,
+            "operator": "gte",
+            "reasons": [],
+            "next_session": null
+          },
+          {
+            "code": "margin_financing",
+            "kind": "confirmation",
+            "satisfied": true,
+            "actual": -0.07695382770337797,
+            "threshold": 0.05,
+            "threshold_high": null,
+            "operator": "lte",
+            "reasons": [],
+            "next_session": null
+          }
+        ]
+      },
+      "total_score": 0.681699,
+      "weight_coverage": 1.0,
+      "partial_components": false,
+      "components": {
+        "technical": {
+          "score": 0.5833333333333334,
+          "weight": 0.35,
+          "inference": false,
+          "item_coverage": 1.0,
+          "null_reason": null,
+          "items": {
+            "volume_ratio": {
+              "value": 2.6301923546318267,
+              "percentile": 0.3333333333333333,
+              "weight": 0.5,
+              "better": "higher",
+              "null_reason": null,
+              "null_explanation": null
+            },
+            "distance": {
+              "value": 0.014869888475836479,
+              "percentile": 0.8333333333333334,
+              "weight": 0.5,
+              "better": "lower",
+              "null_reason": null,
+              "null_explanation": null
+            },
+            "risk_reward": {
+              "value": 1.6008403361344579,
+              "percentile": 0.8333333333333334,
+              "weight": 0.0,
+              "better": "higher",
+              "null_reason": null,
+              "null_explanation": null
+            }
+          },
+          "population": 7,
+          "label": "技術",
+          "null_explanation": null
+        },
+        "chips": {
+          "score": 0.9291220140235192,
+          "weight": 0.3,
+          "inference": false,
+          "item_coverage": 1.0,
+          "null_reason": null,
+          "items": {
+            "institutional_flow_5d": {
+              "value": 1.9735607836916582,
+              "percentile": 0.9908647990255786,
+              "weight": 0.4,
+              "better": "higher",
+              "null_reason": null,
+              "null_explanation": null
+            },
+            "institutional_flow_20d": {
+              "value": 1.7438762065171756,
+              "percentile": 0.8506493506493507,
+              "weight": 0.3,
+              "better": "higher",
+              "null_reason": null,
+              "null_explanation": null
+            },
+            "margin_change_5d": {
+              "value": -0.07695382770337797,
+              "percentile": 0.9252709640616087,
+              "weight": 0.3,
+              "better": "lower",
+              "null_reason": null,
+              "null_explanation": null
+            }
+          },
+          "population": {
+            "institutional_flow_5d": 1643,
+            "institutional_flow_20d": 1541,
+            "margin_change_5d": 1754
+          },
+          "label": "籌碼",
+          "null_explanation": null
+        },
+        "group": {
+          "score": 0.6363636363636364,
+          "weight": 0.2,
+          "inference": false,
+          "item_coverage": 1.0,
+          "null_reason": null,
+          "items": {
+            "board_percentile": {
+              "value": 0.6363636363636364,
+              "percentile": 0.6363636363636364,
+              "weight": 1.0,
+              "better": "higher",
+              "null_reason": null,
+              "null_explanation": null
+            }
+          },
+          "source": {
+            "group_id": "official-industry-0435ae1f54a7615d",
+            "name": "航運",
+            "board": "industry",
+            "rank": 13,
+            "board_size": 34
+          },
+          "label": "族群",
+          "null_explanation": null
+        },
+        "news_sentiment": {
+          "score": 0.4768195413758724,
+          "weight": 0.15,
+          "inference": true,
+          "item_coverage": 1.0,
+          "null_reason": null,
+          "items": {
+            "net_direction": {
+              "value": 0.0,
+              "percentile": 0.4768195413758724,
+              "weight": 1.0,
+              "better": "higher",
+              "null_reason": null,
+              "null_explanation": null
+            }
+          },
+          "population": 2007,
+          "instruments_with_news": 389,
+          "counts": {
+            "linked": 0,
+            "positive": 0,
+            "negative": 0,
+            "mixed": 0,
+            "unscored": 0
+          },
+          "news_ids": [],
+          "label": "新聞情緒",
+          "null_explanation": null
+        }
+      },
+      "alternatives": [],
+      "liquidity": {
+        "average_volume_lots_20d": 1250.101,
+        "minimum_lots": 1000,
+        "state": "ok",
+        "below_minimum": false,
+        "data_as_of": "2026-12-29",
+        "window_start": "2026-12-01",
+        "window_end": "2026-12-29",
+        "unit": "lots"
+      },
+      "reasons": [
+        {
+          "code": "foreign_trust_net_buy_5d",
+          "component": "chips",
+          "text": "外資＋投信 5 日淨買超",
+          "params": {},
+          "inference": false
+        },
+        {
+          "code": "breakout_20d_high",
+          "component": "technical",
+          "text": "突破 20 日高點，量比 2.6",
+          "params": {
+            "volume_ratio": "2.6"
+          },
+          "inference": false
+        },
+        {
+          "code": "hot_group_rank",
+          "component": "group",
+          "text": "所屬產業「航運」熱度第 13",
+          "params": {
+            "board": "產業",
+            "name": "航運",
+            "rank": "13"
+          },
+          "inference": false
+        },
+        {
+          "code": "institutional_net_buy_20d",
+          "component": "chips",
+          "text": "三大法人 20 日淨買超",
+          "params": {},
+          "inference": false
+        }
+      ],
+      "groups": [
+        {
+          "group_id": "official-industry-0435ae1f54a7615d",
+          "name": "航運",
+          "board": "industry",
+          "qualified": true,
+          "rank": 13,
+          "board_size": 34,
+          "board_percentile": 0.6363636363636364,
+          "score": 63.26,
+          "data_quality": "complete",
+          "score_date": "2026-12-29"
+        }
+      ],
+      "data_as_of": "2026-12-29",
+      "llm_note": {
+        "status": "done",
+        "inference": true,
+        "selection": "籌碼 93 分為主要支撐，外資與投信 5 日淨買超、三大法人 20 日淨買超，並突破 20 日高點、量比 2.6。",
+        "levels": "規則的進場區為 136.5，條件失效的停損 129.36 約低 5.2%；第一目標 147.93 的 RR 約 1.60，第二目標為 157.93。",
+        "risks": "技術 58、新聞情緒 48 分偏中等，航運熱度第 13／34；輸入未列近 3 日相關新聞，缺少消息面佐證。",
+        "model": "claude-sonnet-5-6",
+        "prompt_version": "candidate_notes_v1",
+        "generated_at": "2026-12-29T14:00:13.105958+00:00",
+        "input_hash": "991728712b47e6f15cbd5bfb5bbf0e1b646fef3eae274d7266e9ee3fe2bf0958"
+      },
+      "market": {
+        "trading_date": "2026-12-29",
+        "close": 136.5,
+        "change": 4.5,
+        "change_pct": 0.03409090909090909,
+        "change_status": "known",
+        "source": "twse"
+      },
+      "sources": {
+        "signal": "analysis:breakout_v3",
+        "market_bar": "twse",
+        "chips": "twse_t86+twse_margin",
+        "groups": "hot_group_v1",
+        "news": "news_items+news_llm_results:news_v3"
+      },
+      "recent_closes": {
+        "dates": [
+          "2026-11-17",
+          "2026-11-18",
+          "2026-11-19",
+          "2026-11-20",
+          "2026-11-23",
+          "2026-11-24",
+          "2026-11-25",
+          "2026-11-26",
+          "2026-11-27",
+          "2026-11-30",
+          "2026-12-01",
+          "2026-12-02",
+          "2026-12-03",
+          "2026-12-04",
+          "2026-12-07",
+          "2026-12-08",
+          "2026-12-09",
+          "2026-12-10",
+          "2026-12-11",
+          "2026-12-14",
+          "2026-12-15",
+          "2026-12-16",
+          "2026-12-17",
+          "2026-12-18",
+          "2026-12-21",
+          "2026-12-22",
+          "2026-12-23",
+          "2026-12-24",
+          "2026-12-28",
+          "2026-12-29"
+        ],
+        "closes": [
+          109.0,
+          111.5,
+          104.0,
+          99.1,
+          100.0,
+          104.5,
+          99.2,
+          102.5,
+          104.5,
+          104.0,
+          105.0,
+          102.5,
+          107.5,
+          106.5,
+          103.0,
+          105.0,
+          106.5,
+          117.0,
+          108.0,
+          108.5,
+          114.0,
+          118.0,
+          115.5,
+          117.0,
+          119.0,
+          125.0,
+          122.0,
+          127.0,
+          132.0,
+          136.5
+        ]
+      },
+      "overnight_us_links": [],
+      "preopen_news": {
+        "count": 0,
+        "positive": 0,
+        "negative": 0,
+        "mixed": 0,
+        "unknown": 0,
+        "unscored": 0,
+        "items": []
+      }
+    },
+    {
+      "candidate_id": 514,
+      "rank": 5,
+      "trading_date": "2026-12-29",
+      "score_version": "candidate_score_v7",
+      "instrument": {
+        "id": 513,
+        "exchange": "TWSE",
+        "symbol": "3005",
+        "name": "神基",
+        "instrument_type": "stock"
+      },
+      "strategy": "breakout_v3",
+      "signal_id": 234465,
+      "signal_status": "conditional",
+      "open_plan_id": null,
+      "levels": {
+        "entry_type": "breakout",
+        "entry": 127.0,
+        "entry_zone": {
+          "low": 127.0,
+          "high": 127.0
+        },
+        "invalid_price": 122.93,
+        "target_1": 133.51,
+        "target_2": 139.21,
+        "risk_reward": 1.5995,
+        "risk_reward_basis": "entry_price",
+        "earliest_execution_date": "2026-12-30"
+      },
+      "entry_plan": {
+        "levels_version": "strategy_levels_v3",
+        "entry_type": "breakout",
+        "availability": "levels",
+        "next_session_date": "2026-12-30",
+        "trigger_price": 127.5,
+        "zone_low": null,
+        "zone_high": null,
+        "min_volume": 4305026,
+        "max_volume": null,
+        "reference_entry": 127.5,
+        "entry_low": null,
+        "entry_high": null,
+        "invalid_price": 123.43,
+        "target_1": 134.01,
+        "target_2": 139.71,
+        "risk_reward": 1.6,
+        "reachable_next_session": true,
+        "price_basis": "score_date_raw_basis",
+        "missing_inputs": [],
+        "missing_labels": [],
+        "conditions": [
+          {
+            "code": "eligibility",
+            "kind": "eligibility",
+            "satisfied": true,
+            "actual": null,
+            "threshold": null,
+            "threshold_high": null,
+            "operator": null,
+            "reasons": [],
+            "next_session": null
+          },
+          {
+            "code": "required_inputs",
+            "kind": "data",
+            "satisfied": true,
+            "actual": null,
+            "threshold": null,
+            "threshold_high": null,
+            "operator": null,
+            "reasons": [],
+            "next_session": null
+          },
+          {
+            "code": "breakout_price",
+            "kind": "price",
+            "satisfied": true,
+            "actual": 127.0,
+            "threshold": 125.0,
+            "threshold_high": null,
+            "operator": "gt",
+            "reasons": [],
+            "next_session": {
+              "min_close": 127.5,
+              "gap": 0.003937
+            }
+          },
+          {
+            "code": "breakout_volume",
+            "kind": "volume",
+            "satisfied": true,
+            "actual": 1.519853,
+            "threshold": 1.2,
+            "threshold_high": null,
+            "operator": "gte",
+            "reasons": [],
+            "next_session": {
+              "min_volume": 4305026
+            }
+          },
+          {
+            "code": "group_relative_strength",
+            "kind": "confirmation",
+            "satisfied": true,
+            "actual": 0.3144572519171369,
+            "threshold": 0.0,
+            "threshold_high": null,
+            "operator": "gt",
+            "reasons": [],
+            "next_session": null
+          },
+          {
+            "code": "institutional_flow",
+            "kind": "confirmation",
+            "satisfied": true,
+            "actual": 2.556902585810287,
+            "threshold": -0.003,
+            "threshold_high": null,
+            "operator": "gte",
+            "reasons": [],
+            "next_session": null
+          },
+          {
+            "code": "margin_financing",
+            "kind": "confirmation",
+            "satisfied": true,
+            "actual": -0.2574366507528461,
+            "threshold": 0.05,
+            "threshold_high": null,
+            "operator": "lte",
+            "reasons": [],
+            "next_session": null
+          }
+        ]
+      },
+      "total_score": 0.672441,
+      "weight_coverage": 1.0,
+      "partial_components": false,
+      "components": {
+        "technical": {
+          "score": 0.3333333333333333,
+          "weight": 0.35,
+          "inference": false,
+          "item_coverage": 1.0,
+          "null_reason": null,
+          "items": {
+            "volume_ratio": {
+              "value": 1.5198533777668524,
+              "percentile": 0.0,
+              "weight": 0.5,
+              "better": "higher",
+              "null_reason": null,
+              "null_explanation": null
+            },
+            "distance": {
+              "value": 0.016000000000000014,
+              "percentile": 0.6666666666666666,
+              "weight": 0.5,
+              "better": "lower",
+              "null_reason": null,
+              "null_explanation": null
+            },
+            "risk_reward": {
+              "value": 1.5995085995086,
+              "percentile": 0.3333333333333333,
+              "weight": 0.0,
+              "better": "higher",
+              "null_reason": null,
+              "null_explanation": null
+            }
+          },
+          "population": 7,
+          "label": "技術",
+          "null_explanation": null
+        },
+        "chips": {
+          "score": 0.9879082671634365,
+          "weight": 0.3,
+          "inference": false,
+          "item_coverage": 1.0,
+          "null_reason": null,
+          "items": {
+            "institutional_flow_5d": {
+              "value": 2.556902585810287,
+              "percentile": 0.9987819732034104,
+              "weight": 0.4,
+              "better": "higher",
+              "null_reason": null,
+              "null_explanation": null
+            },
+            "institutional_flow_20d": {
+              "value": 3.8774081214565546,
+              "percentile": 0.9727272727272728,
+              "weight": 0.3,
+              "better": "higher",
+              "null_reason": null,
+              "null_explanation": null
+            },
+            "margin_change_5d": {
+              "value": -0.2574366507528461,
+              "percentile": 0.9885909868796349,
+              "weight": 0.3,
+              "better": "lower",
+              "null_reason": null,
+              "null_explanation": null
+            }
+          },
+          "population": {
+            "institutional_flow_5d": 1643,
+            "institutional_flow_20d": 1541,
+            "margin_change_5d": 1754
+          },
+          "label": "籌碼",
+          "null_explanation": null
+        },
+        "group": {
+          "score": 0.9393939393939394,
+          "weight": 0.2,
+          "inference": false,
+          "item_coverage": 1.0,
+          "null_reason": null,
+          "items": {
+            "board_percentile": {
+              "value": 0.9393939393939394,
+              "percentile": 0.9393939393939394,
+              "weight": 1.0,
+              "better": "higher",
+              "null_reason": null,
+              "null_explanation": null
+            }
+          },
+          "source": {
+            "group_id": "official-industry-d60be8febbae1cd6",
+            "name": "電腦及週邊",
+            "board": "industry",
+            "rank": 3,
+            "board_size": 34
+          },
+          "label": "族群",
+          "null_explanation": null
+        },
+        "news_sentiment": {
+          "score": 0.4768195413758724,
+          "weight": 0.15,
+          "inference": true,
+          "item_coverage": 1.0,
+          "null_reason": null,
+          "items": {
+            "net_direction": {
+              "value": 0.0,
+              "percentile": 0.4768195413758724,
+              "weight": 1.0,
+              "better": "higher",
+              "null_reason": null,
+              "null_explanation": null
+            }
+          },
+          "population": 2007,
+          "instruments_with_news": 389,
+          "counts": {
+            "linked": 0,
+            "positive": 0,
+            "negative": 0,
+            "mixed": 0,
+            "unscored": 0
+          },
+          "news_ids": [],
+          "label": "新聞情緒",
+          "null_explanation": null
+        }
+      },
+      "alternatives": [],
+      "liquidity": {
+        "average_volume_lots_20d": 3587.521,
+        "minimum_lots": 1000,
+        "state": "ok",
+        "below_minimum": false,
+        "data_as_of": "2026-12-29",
+        "window_start": "2026-12-01",
+        "window_end": "2026-12-29",
+        "unit": "lots"
+      },
+      "reasons": [
+        {
+          "code": "institutional_net_buy_5d",
+          "component": "chips",
+          "text": "三大法人 5 日淨買超，約 20 日均量的 2.56 倍",
+          "params": {
+            "ratio": "2.56"
+          },
+          "inference": false
+        },
+        {
+          "code": "hot_group_rank",
+          "component": "group",
+          "text": "所屬產業「電腦及週邊」熱度第 3",
+          "params": {
+            "board": "產業",
+            "name": "電腦及週邊",
+            "rank": "3"
+          },
+          "inference": false
+        },
+        {
+          "code": "breakout_20d_high",
+          "component": "technical",
+          "text": "突破 20 日高點，量比 1.5",
+          "params": {
+            "volume_ratio": "1.5"
+          },
+          "inference": false
+        },
+        {
+          "code": "institutional_net_buy_20d",
+          "component": "chips",
+          "text": "三大法人 20 日淨買超",
+          "params": {},
+          "inference": false
+        }
+      ],
+      "groups": [
+        {
+          "group_id": "official-industry-d60be8febbae1cd6",
+          "name": "電腦及週邊",
+          "board": "industry",
+          "qualified": true,
+          "rank": 3,
+          "board_size": 34,
+          "board_percentile": 0.9393939393939394,
+          "score": 80.05,
+          "data_quality": "complete",
+          "score_date": "2026-12-29"
+        }
+      ],
+      "data_as_of": "2026-12-29",
+      "llm_note": {
+        "status": "done",
+        "inference": true,
+        "selection": "籌碼 99、族群 94 分突出，三大法人 5 日淨買超約為 20 日均量的 2.56 倍，電腦及週邊熱度第 3，並突破 20 日高點。",
+        "levels": "規則的進場區為 127.0，條件失效的停損 122.93 約低 3.2%；第一目標 133.51 的 RR 約 1.60，第二目標為 139.21。",
+        "risks": "技術分僅 33，突破量比 1.5；新聞情緒 48 分，且輸入未列近 3 日相關新聞，缺少消息面佐證。",
+        "model": "claude-sonnet-5-6",
+        "prompt_version": "candidate_notes_v1",
+        "generated_at": "2026-12-29T14:00:13.105958+00:00",
+        "input_hash": "e5f7d5e1ca78279ea30b33c5b58ef076bb13aef12532eb3c834462bc06cf55d4"
+      },
+      "market": {
+        "trading_date": "2026-12-29",
+        "close": 127.0,
+        "change": 3.5,
+        "change_pct": 0.02834008097165992,
+        "change_status": "known",
+        "source": "twse"
+      },
+      "sources": {
+        "signal": "analysis:breakout_v3",
+        "market_bar": "twse",
+        "chips": "twse_t86+twse_margin",
+        "groups": "hot_group_v1",
+        "news": "news_items+news_llm_results:news_v3"
+      },
+      "recent_closes": {
+        "dates": [
+          "2026-11-17",
+          "2026-11-18",
+          "2026-11-19",
+          "2026-11-20",
+          "2026-11-23",
+          "2026-11-24",
+          "2026-11-25",
+          "2026-11-26",
+          "2026-11-27",
+          "2026-11-30",
+          "2026-12-01",
+          "2026-12-02",
+          "2026-12-03",
+          "2026-12-04",
+          "2026-12-07",
+          "2026-12-08",
+          "2026-12-09",
+          "2026-12-10",
+          "2026-12-11",
+          "2026-12-14",
+          "2026-12-15",
+          "2026-12-16",
+          "2026-12-17",
+          "2026-12-18",
+          "2026-12-21",
+          "2026-12-22",
+          "2026-12-23",
+          "2026-12-24",
+          "2026-12-28",
+          "2026-12-29"
+        ],
+        "closes": [
+          100.5,
+          101.0,
+          96.6,
+          90.3,
+          93.3,
+          100.5,
+          97.7,
+          100.5,
+          100.5,
+          101.0,
+          99.1,
+          98.5,
+          101.0,
+          99.7,
+          97.2,
+          101.0,
+          100.0,
+          104.0,
+          102.5,
+          103.5,
+          102.0,
+          106.0,
+          110.0,
+          110.0,
+          121.0,
+          122.0,
+          123.0,
+          122.5,
+          123.5,
+          127.0
+        ]
+      },
+      "overnight_us_links": [],
+      "preopen_news": {
+        "count": 0,
+        "positive": 0,
+        "negative": 0,
+        "mixed": 0,
+        "unknown": 0,
+        "unscored": 0,
+        "items": []
+      }
+    },
+    {
+      "candidate_id": 515,
+      "rank": 6,
+      "trading_date": "2026-12-29",
+      "score_version": "candidate_score_v7",
+      "instrument": {
+        "id": 2236,
+        "exchange": "TPEx",
+        "symbol": "8415",
+        "name": "大國鋼",
+        "instrument_type": "stock"
+      },
+      "strategy": "pullback_v4",
+      "signal_id": 237258,
+      "signal_status": "conditional",
+      "open_plan_id": null,
+      "levels": {
+        "entry_type": "pullback",
+        "entry": 50.87,
+        "entry_zone": {
+          "low": 49.86,
+          "high": 51.88
+        },
+        "invalid_price": 48.99,
+        "target_1": 54.22,
+        "target_2": 57.03,
+        "risk_reward": 1.7819,
+        "risk_reward_basis": "entry_zone_midpoint",
+        "earliest_execution_date": "2026-12-30"
+      },
+      "entry_plan": {
+        "levels_version": "strategy_levels_v3",
+        "entry_type": "pullback",
+        "availability": "levels",
+        "next_session_date": "2026-12-30",
+        "trigger_price": null,
+        "zone_low": 49.6,
+        "zone_high": 52.2,
+        "min_volume": 2022688,
+        "max_volume": 4045374,
+        "reference_entry": 51.16,
+        "entry_low": 50.15,
+        "entry_high": 52.17,
+        "invalid_price": 48.99,
+        "target_1": 54.22,
+        "target_2": 57.03,
+        "risk_reward": 1.41,
+        "reachable_next_session": true,
+        "price_basis": "score_date_raw_basis",
+        "missing_inputs": [],
+        "missing_labels": [],
+        "conditions": [
+          {
+            "code": "eligibility",
+            "kind": "eligibility",
+            "satisfied": true,
+            "actual": null,
+            "threshold": null,
+            "threshold_high": null,
+            "operator": null,
+            "reasons": [],
+            "next_session": null
+          },
+          {
+            "code": "required_inputs",
+            "kind": "data",
+            "satisfied": true,
+            "actual": null,
+            "threshold": null,
+            "threshold_high": null,
+            "operator": null,
+            "reasons": [],
+            "next_session": null
+          },
+          {
+            "code": "pullback_history",
+            "kind": "data",
+            "satisfied": true,
+            "actual": 545,
+            "threshold": 60,
+            "threshold_high": null,
+            "operator": "gte",
+            "reasons": [],
+            "next_session": {
+              "bar_count": 546
+            }
+          },
+          {
+            "code": "pullback_trend",
+            "kind": "trend",
+            "satisfied": true,
+            "actual": 50.87,
+            "threshold": 42.1825,
+            "threshold_high": null,
+            "operator": "gt",
+            "reasons": [],
+            "next_session": {
+              "min_close": -210.59
+            }
+          },
+          {
+            "code": "pullback_above_ma60",
+            "kind": "trend",
+            "satisfied": true,
+            "actual": 51.0,
+            "threshold": 42.1825,
+            "threshold_high": null,
+            "operator": "gte",
+            "reasons": [],
+            "next_session": {
+              "min_close": 42.3
+            }
+          },
+          {
+            "code": "pullback_support_zone",
+            "kind": "price",
+            "satisfied": true,
+            "actual": 51.0,
+            "threshold": 49.3439,
+            "threshold_high": 51.8874,
+            "operator": "between",
+            "reasons": [],
+            "next_session": {
+              "min_close": 49.6,
+              "max_close": 52.2,
+              "position": "inside",
+              "gap": 0.0
+            }
+          },
+          {
+            "code": "pullback_volume",
+            "kind": "volume",
+            "satisfied": true,
+            "actual": 0.636575,
+            "threshold": 0.6,
+            "threshold_high": 1.2,
+            "operator": "between",
+            "reasons": [],
+            "next_session": {
+              "min_volume": 2022688,
+              "max_volume": 4045374
+            }
+          },
+          {
+            "code": "group_relative_strength",
+            "kind": "confirmation",
+            "satisfied": true,
+            "actual": 0.24170049888991785,
+            "threshold": 0.0,
+            "threshold_high": null,
+            "operator": "gt",
+            "reasons": [],
+            "next_session": null
+          },
+          {
+            "code": "institutional_flow",
+            "kind": "confirmation",
+            "satisfied": true,
+            "actual": 0.5999777256698662,
+            "threshold": -0.003,
+            "threshold_high": null,
+            "operator": "gte",
+            "reasons": [],
+            "next_session": null
+          },
+          {
+            "code": "margin_financing",
+            "kind": "confirmation",
+            "satisfied": true,
+            "actual": -0.725192385581207,
+            "threshold": 0.05,
+            "threshold_high": null,
+            "operator": "lte",
+            "reasons": [],
+            "next_session": null
+          }
+        ]
+      },
+      "total_score": 0.668147,
+      "weight_coverage": 1.0,
+      "partial_components": false,
+      "components": {
+        "technical": {
+          "score": 0.5,
+          "weight": 0.35,
+          "inference": false,
+          "item_coverage": 1.0,
+          "null_reason": null,
+          "items": {
+            "volume_ratio": {
+              "value": 0.6365753744487167,
+              "percentile": 0.5,
+              "weight": 0.5,
+              "better": "lower",
+              "null_reason": null,
+              "null_explanation": null
+            },
+            "distance": {
+              "value": 0.002555533713387126,
+              "percentile": 0.5,
+              "weight": 0.5,
+              "better": "lower",
+              "null_reason": null,
+              "null_explanation": null
+            },
+            "risk_reward": {
+              "value": 1.7819148936170264,
+              "percentile": 0.5,
+              "weight": 0.0,
+              "better": "higher",
+              "null_reason": null,
+              "null_explanation": null
+            }
+          },
+          "population": 1,
+          "label": "技術",
+          "null_explanation": null
+        },
+        "chips": {
+          "score": 0.9003616328877287,
+          "weight": 0.3,
+          "inference": false,
+          "item_coverage": 1.0,
+          "null_reason": null,
+          "items": {
+            "institutional_flow_5d": {
+              "value": 0.5999777256698662,
+              "percentile": 0.881851400730816,
+              "weight": 0.4,
+              "better": "higher",
+              "null_reason": null,
+              "null_explanation": null
+            },
+            "institutional_flow_20d": {
+              "value": 1.5168970105010162,
+              "percentile": 0.825974025974026,
+              "weight": 0.3,
+              "better": "higher",
+              "null_reason": null,
+              "null_explanation": null
+            },
+            "margin_change_5d": {
+              "value": -0.725192385581207,
+              "percentile": 0.9994295493439818,
+              "weight": 0.3,
+              "better": "lower",
+              "null_reason": null,
+              "null_explanation": null
+            }
+          },
+          "population": {
+            "institutional_flow_5d": 1643,
+            "institutional_flow_20d": 1541,
+            "margin_change_5d": 1754
+          },
+          "label": "籌碼",
+          "null_explanation": null
+        },
+        "group": {
+          "score": 0.7575757575757576,
+          "weight": 0.2,
+          "inference": false,
+          "item_coverage": 1.0,
+          "null_reason": null,
+          "items": {
+            "board_percentile": {
+              "value": 0.7575757575757576,
+              "percentile": 0.7575757575757576,
+              "weight": 1.0,
+              "better": "higher",
+              "null_reason": null,
+              "null_explanation": null
+            }
+          },
+          "source": {
+            "group_id": "official-industry-b597d5609a60578d",
+            "name": "鋼鐵",
+            "board": "industry",
+            "rank": 9,
+            "board_size": 34
+          },
+          "label": "族群",
+          "null_explanation": null
+        },
+        "news_sentiment": {
+          "score": 0.4768195413758724,
+          "weight": 0.15,
+          "inference": true,
+          "item_coverage": 1.0,
+          "null_reason": null,
+          "items": {
+            "net_direction": {
+              "value": 0.0,
+              "percentile": 0.4768195413758724,
+              "weight": 1.0,
+              "better": "higher",
+              "null_reason": null,
+              "null_explanation": null
+            }
+          },
+          "population": 2007,
+          "instruments_with_news": 389,
+          "counts": {
+            "linked": 0,
+            "positive": 0,
+            "negative": 0,
+            "mixed": 0,
+            "unscored": 0
+          },
+          "news_ids": [],
+          "label": "新聞情緒",
+          "null_explanation": null
+        }
+      },
+      "alternatives": [],
+      "liquidity": {
+        "average_volume_lots_20d": 3371.145,
+        "minimum_lots": 1000,
+        "state": "ok",
+        "below_minimum": false,
+        "data_as_of": "2026-12-29",
+        "window_start": "2026-12-01",
+        "window_end": "2026-12-29",
+        "unit": "lots"
+      },
+      "reasons": [
+        {
+          "code": "foreign_trust_net_buy_5d",
+          "component": "chips",
+          "text": "外資＋投信 5 日淨買超",
+          "params": {},
+          "inference": false
+        },
+        {
+          "code": "pullback_ma20_support",
+          "component": "technical",
+          "text": "回測 20 日均線，距均線 0.3%，量比 0.6",
+          "params": {
+            "distance": "0.3%",
+            "volume_ratio": "0.6"
+          },
+          "inference": false
+        },
+        {
+          "code": "hot_group_rank",
+          "component": "group",
+          "text": "所屬產業「鋼鐵」熱度第 9",
+          "params": {
+            "board": "產業",
+            "name": "鋼鐵",
+            "rank": "9"
+          },
+          "inference": false
+        },
+        {
+          "code": "institutional_net_buy_20d",
+          "component": "chips",
+          "text": "三大法人 20 日淨買超",
+          "params": {},
+          "inference": false
+        }
+      ],
+      "groups": [
+        {
+          "group_id": "official-industry-b597d5609a60578d",
+          "name": "鋼鐵",
+          "board": "industry",
+          "qualified": true,
+          "rank": 9,
+          "board_size": 34,
+          "board_percentile": 0.7575757575757576,
+          "score": 68.05,
+          "data_quality": "complete",
+          "score_date": "2026-12-29"
+        }
+      ],
+      "data_as_of": "2026-12-29",
+      "llm_note": {
+        "status": "done",
+        "inference": true,
+        "selection": "符合回踩條件：回測 20 日均線（距均線 0.3%、量比 0.6），籌碼分 90 最突出，外資＋投信 5 日與三大法人 20 日皆淨買超。",
+        "levels": "規則的進場區為 49.86～51.88，條件失效的停損 48.99；第一目標 54.22、第二目標 57.03，RR 1.78。若以進場區上緣衡量，到第一目標的空間小於到停損的距離。",
+        "risks": "技術分 50、新聞情緒分 48 均不突出，且近 3 日無關聯新聞可供佐證；鋼鐵族群熱度排名第 9（共 34）。",
+        "model": "claude-sonnet-5-6",
+        "prompt_version": "candidate_notes_v1",
+        "generated_at": "2026-12-29T14:00:22.175000+00:00",
+        "input_hash": "5c83514d6e546918dcd12e89a2d61f2cf0f8f0b0a0655c250823969fce72bc41"
+      },
+      "market": {
+        "trading_date": "2026-12-29",
+        "close": 51.0,
+        "change": -0.2,
+        "change_pct": -0.00390625,
+        "change_status": "known",
+        "source": "tpex"
+      },
+      "sources": {
+        "signal": "analysis:pullback_v4",
+        "market_bar": "tpex",
+        "chips": "tpex_3insti+tpex_margin",
+        "groups": "hot_group_v1",
+        "news": "news_items+news_llm_results:news_v3"
+      },
+      "recent_closes": {
+        "dates": [
+          "2026-11-17",
+          "2026-11-18",
+          "2026-11-19",
+          "2026-11-20",
+          "2026-11-23",
+          "2026-11-24",
+          "2026-11-25",
+          "2026-11-26",
+          "2026-11-27",
+          "2026-11-30",
+          "2026-12-01",
+          "2026-12-02",
+          "2026-12-03",
+          "2026-12-04",
+          "2026-12-07",
+          "2026-12-08",
+          "2026-12-09",
+          "2026-12-10",
+          "2026-12-11",
+          "2026-12-14",
+          "2026-12-15",
+          "2026-12-16",
+          "2026-12-17",
+          "2026-12-18",
+          "2026-12-21",
+          "2026-12-22",
+          "2026-12-23",
+          "2026-12-24",
+          "2026-12-28",
+          "2026-12-29"
+        ],
+        "closes": [
+          41.35,
+          41.6,
+          42.2,
+          39.85,
+          41.1,
+          42.1,
+          40.65,
+          42.6,
+          42.5,
+          43.05,
+          45.2,
+          49.7,
+          49.1,
+          50.3,
+          48.2,
+          50.6,
+          50.3,
+          50.7,
+          50.7,
+          51.0,
+          50.8,
+          50.8,
+          53.6,
+          52.2,
+          52.9,
+          53.0,
+          53.1,
+          53.0,
+          51.2,
+          51.0
+        ]
+      },
+      "overnight_us_links": [],
+      "preopen_news": {
+        "count": 0,
+        "positive": 0,
+        "negative": 0,
+        "mixed": 0,
+        "unknown": 0,
+        "unscored": 0,
+        "items": []
+      }
+    },
+    {
+      "candidate_id": 516,
+      "rank": 7,
+      "trading_date": "2026-12-29",
+      "score_version": "candidate_score_v7",
+      "instrument": {
+        "id": 526,
+        "exchange": "TWSE",
+        "symbol": "3022",
+        "name": "威強電",
+        "instrument_type": "stock"
+      },
+      "strategy": "breakout_v3",
+      "signal_id": 234491,
+      "signal_status": "conditional",
+      "open_plan_id": null,
+      "levels": {
+        "entry_type": "breakout",
+        "entry": 102.5,
+        "entry_zone": {
+          "low": 102.5,
+          "high": 102.5
+        },
+        "invalid_price": 97.46,
+        "target_1": 110.56,
+        "target_2": 117.61,
+        "risk_reward": 1.5992,
+        "risk_reward_basis": "entry_price",
+        "earliest_execution_date": "2026-12-30"
+      },
+      "entry_plan": {
+        "levels_version": "strategy_levels_v3",
+        "entry_type": "breakout",
+        "availability": "levels",
+        "next_session_date": "2026-12-30",
+        "trigger_price": 103.5,
+        "zone_low": null,
+        "zone_high": null,
+        "min_volume": 4153043,
+        "max_volume": null,
+        "reference_entry": 103.5,
+        "entry_low": null,
+        "entry_high": null,
+        "invalid_price": 98.46,
+        "target_1": 111.56,
+        "target_2": 118.61,
+        "risk_reward": 1.6,
+        "reachable_next_session": true,
+        "price_basis": "score_date_raw_basis",
+        "missing_inputs": [],
+        "missing_labels": [],
+        "conditions": [
+          {
+            "code": "eligibility",
+            "kind": "eligibility",
+            "satisfied": true,
+            "actual": null,
+            "threshold": null,
+            "threshold_high": null,
+            "operator": null,
+            "reasons": [],
+            "next_session": null
+          },
+          {
+            "code": "required_inputs",
+            "kind": "data",
+            "satisfied": true,
+            "actual": null,
+            "threshold": null,
+            "threshold_high": null,
+            "operator": null,
+            "reasons": [],
+            "next_session": null
+          },
+          {
+            "code": "breakout_price",
+            "kind": "price",
+            "satisfied": true,
+            "actual": 102.5,
+            "threshold": 98.4,
+            "threshold_high": null,
+            "operator": "gt",
+            "reasons": [],
+            "next_session": {
+              "min_close": 103.5,
+              "gap": 0.009756
+            }
+          },
+          {
+            "code": "breakout_volume",
+            "kind": "volume",
+            "satisfied": true,
+            "actual": 2.641851,
+            "threshold": 1.2,
+            "threshold_high": null,
+            "operator": "gte",
+            "reasons": [],
+            "next_session": {
+              "min_volume": 4153043
+            }
+          },
+          {
+            "code": "group_relative_strength",
+            "kind": "confirmation",
+            "satisfied": true,
+            "actual": 0.5555695210387859,
+            "threshold": 0.0,
+            "threshold_high": null,
+            "operator": "gt",
+            "reasons": [],
+            "next_session": null
+          },
+          {
+            "code": "institutional_flow",
+            "kind": "confirmation",
+            "satisfied": true,
+            "actual": 0.9316148632034325,
+            "threshold": -0.003,
+            "threshold_high": null,
+            "operator": "gte",
+            "reasons": [],
+            "next_session": null
+          },
+          {
+            "code": "margin_financing",
+            "kind": "confirmation",
+            "satisfied": true,
+            "actual": 0.03755458515283843,
+            "threshold": 0.05,
+            "threshold_high": null,
+            "operator": "lte",
+            "reasons": [],
+            "next_session": null
+          }
+        ]
+      },
+      "total_score": 0.644948,
+      "weight_coverage": 1.0,
+      "partial_components": false,
+      "components": {
+        "technical": {
+          "score": 0.5,
+          "weight": 0.35,
+          "inference": false,
+          "item_coverage": 1.0,
+          "null_reason": null,
+          "items": {
+            "volume_ratio": {
+              "value": 2.6418506717902215,
+              "percentile": 0.5,
+              "weight": 0.5,
+              "better": "higher",
+              "null_reason": null,
+              "null_explanation": null
+            },
+            "distance": {
+              "value": 0.04166666666666652,
+              "percentile": 0.5,
+              "weight": 0.5,
+              "better": "lower",
+              "null_reason": null,
+              "null_explanation": null
+            },
+            "risk_reward": {
+              "value": 1.5992063492063477,
+              "percentile": 0.0,
+              "weight": 0.0,
+              "better": "higher",
+              "null_reason": null,
+              "null_explanation": null
+            }
+          },
+          "population": 7,
+          "label": "技術",
+          "null_explanation": null
+        },
+        "chips": {
+          "score": 0.6614156484206226,
+          "weight": 0.3,
+          "inference": false,
+          "item_coverage": 1.0,
+          "null_reason": null,
+          "items": {
+            "institutional_flow_5d": {
+              "value": 0.9316148632034325,
+              "percentile": 0.9464068209500609,
+              "weight": 0.4,
+              "better": "higher",
+              "null_reason": null,
+              "null_explanation": null
+            },
+            "institutional_flow_20d": {
+              "value": 1.2112686149056784,
+              "percentile": 0.7831168831168831,
+              "weight": 0.3,
+              "better": "higher",
+              "null_reason": null,
+              "null_explanation": null
+            },
+            "margin_change_5d": {
+              "value": 0.03755458515283843,
+              "percentile": 0.15972618368511124,
+              "weight": 0.3,
+              "better": "lower",
+              "null_reason": null,
+              "null_explanation": null
+            }
+          },
+          "population": {
+            "institutional_flow_5d": 1643,
+            "institutional_flow_20d": 1541,
+            "margin_change_5d": 1754
+          },
+          "label": "籌碼",
+          "null_explanation": null
+        },
+        "group": {
+          "score": 1.0,
+          "weight": 0.2,
+          "inference": false,
+          "item_coverage": 1.0,
+          "null_reason": null,
+          "items": {
+            "board_percentile": {
+              "value": 1.0,
+              "percentile": 1.0,
+              "weight": 1.0,
+              "better": "higher",
+              "null_reason": null,
+              "null_explanation": null
+            }
+          },
+          "source": {
+            "group_id": "theme-industrial-computer",
+            "name": "工業電腦",
+            "board": "theme",
+            "rank": 1,
+            "board_size": 25
+          },
+          "label": "族群",
+          "null_explanation": null
+        },
+        "news_sentiment": {
+          "score": 0.4768195413758724,
+          "weight": 0.15,
+          "inference": true,
+          "item_coverage": 1.0,
+          "null_reason": null,
+          "items": {
+            "net_direction": {
+              "value": 0.0,
+              "percentile": 0.4768195413758724,
+              "weight": 1.0,
+              "better": "higher",
+              "null_reason": null,
+              "null_explanation": null
+            }
+          },
+          "population": 2007,
+          "instruments_with_news": 389,
+          "counts": {
+            "linked": 0,
+            "positive": 0,
+            "negative": 0,
+            "mixed": 0,
+            "unscored": 0
+          },
+          "news_ids": [],
+          "label": "新聞情緒",
+          "null_explanation": null
+        }
+      },
+      "alternatives": [],
+      "liquidity": {
+        "average_volume_lots_20d": 3460.869,
+        "minimum_lots": 1000,
+        "state": "ok",
+        "below_minimum": false,
+        "data_as_of": "2026-12-29",
+        "window_start": "2026-12-01",
+        "window_end": "2026-12-29",
+        "unit": "lots"
+      },
+      "reasons": [
+        {
+          "code": "hot_group_rank",
+          "component": "group",
+          "text": "所屬題材「工業電腦」熱度第 1",
+          "params": {
+            "board": "題材",
+            "name": "工業電腦",
+            "rank": "1"
+          },
+          "inference": false
+        },
+        {
+          "code": "institutional_net_buy_5d",
+          "component": "chips",
+          "text": "三大法人 5 日淨買超，約 20 日均量的 0.93 倍",
+          "params": {
+            "ratio": "0.93"
+          },
+          "inference": false
+        },
+        {
+          "code": "breakout_20d_high",
+          "component": "technical",
+          "text": "突破 20 日高點，量比 2.6",
+          "params": {
+            "volume_ratio": "2.6"
+          },
+          "inference": false
+        },
+        {
+          "code": "institutional_net_buy_20d",
+          "component": "chips",
+          "text": "三大法人 20 日淨買超",
+          "params": {},
+          "inference": false
+        }
+      ],
+      "groups": [
+        {
+          "group_id": "theme-industrial-computer",
+          "name": "工業電腦",
+          "board": "theme",
+          "qualified": true,
+          "rank": 1,
+          "board_size": 25,
+          "board_percentile": 1.0,
+          "score": 87.29,
+          "data_quality": "complete",
+          "score_date": "2026-12-29"
+        },
+        {
+          "group_id": "official-industry-d60be8febbae1cd6",
+          "name": "電腦及週邊",
+          "board": "industry",
+          "qualified": true,
+          "rank": 3,
+          "board_size": 34,
+          "board_percentile": 0.9393939393939394,
+          "score": 80.05,
+          "data_quality": "complete",
+          "score_date": "2026-12-29"
+        }
+      ],
+      "data_as_of": "2026-12-29",
+      "llm_note": {
+        "status": "done",
+        "inference": true,
+        "selection": "符合突破條件：突破 20 日高點、量比 2.6，工業電腦題材熱度第 1（族群分 100），三大法人 5 日與 20 日皆淨買超。",
+        "levels": "規則的進場區為單一價 102.5，條件失效的停損 97.46；第一目標 110.56、第二目標 117.61，RR 約 1.60，即第一目標空間約為停損距離的 1.6 倍。",
+        "risks": "技術分僅 50、新聞情緒分 48，近 3 日無關聯新聞可供佐證；入選依據較偏重族群熱度與籌碼。",
+        "model": "claude-sonnet-5-6",
+        "prompt_version": "candidate_notes_v1",
+        "generated_at": "2026-12-29T14:00:22.175000+00:00",
+        "input_hash": "ffc6659cd881a01fd0302fca4685d970c6b93556e6c17c1857f118ed5af0688e"
+      },
+      "market": {
+        "trading_date": "2026-12-29",
+        "close": 102.5,
+        "change": 8.2,
+        "change_pct": 0.08695652173913043,
+        "change_status": "known",
+        "source": "twse"
+      },
+      "sources": {
+        "signal": "analysis:breakout_v3",
+        "market_bar": "twse",
+        "chips": "twse_t86+twse_margin",
+        "groups": "hot_group_v1",
+        "news": "news_items+news_llm_results:news_v3"
+      },
+      "recent_closes": {
+        "dates": [
+          "2026-11-17",
+          "2026-11-18",
+          "2026-11-19",
+          "2026-11-20",
+          "2026-11-23",
+          "2026-11-24",
+          "2026-11-25",
+          "2026-11-26",
+          "2026-11-27",
+          "2026-11-30",
+          "2026-12-01",
+          "2026-12-02",
+          "2026-12-03",
+          "2026-12-04",
+          "2026-12-07",
+          "2026-12-08",
+          "2026-12-09",
+          "2026-12-10",
+          "2026-12-11",
+          "2026-12-14",
+          "2026-12-15",
+          "2026-12-16",
+          "2026-12-17",
+          "2026-12-18",
+          "2026-12-21",
+          "2026-12-22",
+          "2026-12-23",
+          "2026-12-24",
+          "2026-12-28",
+          "2026-12-29"
+        ],
+        "closes": [
+          69.8,
+          70.6,
+          68.1,
+          64.6,
+          66.3,
+          69.8,
+          65.6,
+          67.8,
+          67.3,
+          68.4,
+          69.7,
+          68.1,
+          74.9,
+          74.8,
+          73.3,
+          80.6,
+          77.7,
+          78.7,
+          77.5,
+          79.2,
+          77.9,
+          79.4,
+          87.3,
+          92.6,
+          95.9,
+          95.4,
+          91.9,
+          94.2,
+          94.3,
+          102.5
+        ]
+      },
+      "overnight_us_links": [],
+      "preopen_news": {
+        "count": 0,
+        "positive": 0,
+        "negative": 0,
+        "mixed": 0,
+        "unknown": 0,
+        "unscored": 0,
+        "items": []
+      }
+    },
+    {
+      "candidate_id": 517,
+      "rank": 8,
+      "trading_date": "2026-12-29",
+      "score_version": "candidate_score_v7",
+      "instrument": {
+        "id": 111,
+        "exchange": "TWSE",
+        "symbol": "1519",
+        "name": "華城",
+        "instrument_type": "stock"
+      },
+      "strategy": "breakout_v3",
+      "signal_id": 233671,
+      "signal_status": "conditional",
+      "open_plan_id": null,
+      "levels": {
+        "entry_type": "breakout",
+        "entry": 671.0,
+        "entry_zone": {
+          "low": 671.0,
+          "high": 671.0
+        },
+        "invalid_price": 639.36,
+        "target_1": 721.63,
+        "target_2": 765.93,
+        "risk_reward": 1.6002,
+        "risk_reward_basis": "entry_price",
+        "earliest_execution_date": "2026-12-30"
+      },
+      "entry_plan": {
+        "levels_version": "strategy_levels_v3",
+        "entry_type": "breakout",
+        "availability": "levels",
+        "next_session_date": "2026-12-30",
+        "trigger_price": 672.0,
+        "zone_low": null,
+        "zone_high": null,
+        "min_volume": 2526661,
+        "max_volume": null,
+        "reference_entry": 672.0,
+        "entry_low": null,
+        "entry_high": null,
+        "invalid_price": 640.36,
+        "target_1": 722.63,
+        "target_2": 766.93,
+        "risk_reward": 1.6,
+        "reachable_next_session": true,
+        "price_basis": "score_date_raw_basis",
+        "missing_inputs": [],
+        "missing_labels": [],
+        "conditions": [
+          {
+            "code": "eligibility",
+            "kind": "eligibility",
+            "satisfied": true,
+            "actual": null,
+            "threshold": null,
+            "threshold_high": null,
+            "operator": null,
+            "reasons": [],
+            "next_session": null
+          },
+          {
+            "code": "required_inputs",
+            "kind": "data",
+            "satisfied": true,
+            "actual": null,
+            "threshold": null,
+            "threshold_high": null,
+            "operator": null,
+            "reasons": [],
+            "next_session": null
+          },
+          {
+            "code": "breakout_price",
+            "kind": "price",
+            "satisfied": true,
+            "actual": 671.0,
+            "threshold": 633.0,
+            "threshold_high": null,
+            "operator": "gt",
+            "reasons": [],
+            "next_session": {
+              "min_close": 672.0,
+              "gap": 0.00149
+            }
+          },
+          {
+            "code": "breakout_volume",
+            "kind": "volume",
+            "satisfied": true,
+            "actual": 2.27051,
+            "threshold": 1.2,
+            "threshold_high": null,
+            "operator": "gte",
+            "reasons": [],
+            "next_session": {
+              "min_volume": 2526661
+            }
+          },
+          {
+            "code": "group_relative_strength",
+            "kind": "confirmation",
+            "satisfied": true,
+            "actual": 0.31830970483160126,
+            "threshold": 0.0,
+            "threshold_high": null,
+            "operator": "gt",
+            "reasons": [],
+            "next_session": null
+          },
+          {
+            "code": "institutional_flow",
+            "kind": "confirmation",
+            "satisfied": true,
+            "actual": 0.8049220573176007,
+            "threshold": -0.003,
+            "threshold_high": null,
+            "operator": "gte",
+            "reasons": [],
+            "next_session": null
+          },
+          {
+            "code": "margin_financing",
+            "kind": "confirmation",
+            "satisfied": true,
+            "actual": -0.024013024013024013,
+            "threshold": 0.05,
+            "threshold_high": null,
+            "operator": "lte",
+            "reasons": [],
+            "next_session": null
+          }
+        ]
+      },
+      "total_score": 0.574577,
+      "weight_coverage": 1.0,
+      "partial_components": false,
+      "components": {
+        "technical": {
+          "score": 0.16666666666666666,
+          "weight": 0.35,
+          "inference": false,
+          "item_coverage": 1.0,
+          "null_reason": null,
+          "items": {
+            "volume_ratio": {
+              "value": 2.270510458112349,
+              "percentile": 0.16666666666666666,
+              "weight": 0.5,
+              "better": "higher",
+              "null_reason": null,
+              "null_explanation": null
+            },
+            "distance": {
+              "value": 0.0600315955766193,
+              "percentile": 0.16666666666666666,
+              "weight": 0.5,
+              "better": "lower",
+              "null_reason": null,
+              "null_explanation": null
+            },
+            "risk_reward": {
+              "value": 1.6001896333754746,
+              "percentile": 0.6666666666666666,
+              "weight": 0.0,
+              "better": "higher",
+              "null_reason": null,
+              "null_explanation": null
+            }
+          },
+          "population": 7,
+          "label": "技術",
+          "null_explanation": null
+        },
+        "chips": {
+          "score": 0.8712904184981112,
+          "weight": 0.3,
+          "inference": false,
+          "item_coverage": 1.0,
+          "null_reason": null,
+          "items": {
+            "institutional_flow_5d": {
+              "value": 0.8049220573176007,
+              "percentile": 0.9293544457978076,
+              "weight": 0.4,
+              "better": "higher",
+              "null_reason": null,
+              "null_explanation": null
+            },
+            "institutional_flow_20d": {
+              "value": 1.9019444535275798,
+              "percentile": 0.8733766233766234,
+              "weight": 0.3,
+              "better": "higher",
+              "null_reason": null,
+              "null_explanation": null
+            },
+            "margin_change_5d": {
+              "value": -0.024013024013024013,
+              "percentile": 0.7917855105533371,
+              "weight": 0.3,
+              "better": "lower",
+              "null_reason": null,
+              "null_explanation": null
+            }
+          },
+          "population": {
+            "institutional_flow_5d": 1643,
+            "institutional_flow_20d": 1541,
+            "margin_change_5d": 1754
+          },
+          "label": "籌碼",
+          "null_explanation": null
+        },
+        "group": {
+          "score": 0.9166666666666666,
+          "weight": 0.2,
+          "inference": false,
+          "item_coverage": 1.0,
+          "null_reason": null,
+          "items": {
+            "board_percentile": {
+              "value": 0.9166666666666666,
+              "percentile": 0.9166666666666666,
+              "weight": 1.0,
+              "better": "higher",
+              "null_reason": null,
+              "null_explanation": null
+            }
+          },
+          "source": {
+            "group_id": "theme-heavy-electrical",
+            "name": "重電",
+            "board": "theme",
+            "rank": 3,
+            "board_size": 25
+          },
+          "label": "族群",
+          "null_explanation": null
+        },
+        "news_sentiment": {
+          "score": 0.4768195413758724,
+          "weight": 0.15,
+          "inference": true,
+          "item_coverage": 1.0,
+          "null_reason": null,
+          "items": {
+            "net_direction": {
+              "value": 0.0,
+              "percentile": 0.4768195413758724,
+              "weight": 1.0,
+              "better": "higher",
+              "null_reason": null,
+              "null_explanation": null
+            }
+          },
+          "population": 2007,
+          "instruments_with_news": 389,
+          "counts": {
+            "linked": 1,
+            "positive": 0,
+            "negative": 0,
+            "mixed": 1,
+            "unscored": 0
+          },
+          "news_ids": [
+            55421
+          ],
+          "label": "新聞情緒",
+          "null_explanation": null
+        }
+      },
+      "alternatives": [],
+      "liquidity": {
+        "average_volume_lots_20d": 2105.55,
+        "minimum_lots": 1000,
+        "state": "ok",
+        "below_minimum": false,
+        "data_as_of": "2026-12-29",
+        "window_start": "2026-12-01",
+        "window_end": "2026-12-29",
+        "unit": "lots"
+      },
+      "reasons": [
+        {
+          "code": "foreign_trust_net_buy_5d",
+          "component": "chips",
+          "text": "外資＋投信 5 日淨買超",
+          "params": {},
+          "inference": false
+        },
+        {
+          "code": "hot_group_rank",
+          "component": "group",
+          "text": "所屬題材「重電」熱度第 3",
+          "params": {
+            "board": "題材",
+            "name": "重電",
+            "rank": "3"
+          },
+          "inference": false
+        },
+        {
+          "code": "breakout_20d_high",
+          "component": "technical",
+          "text": "突破 20 日高點，量比 2.3",
+          "params": {
+            "volume_ratio": "2.3"
+          },
+          "inference": false
+        },
+        {
+          "code": "institutional_net_buy_20d",
+          "component": "chips",
+          "text": "三大法人 20 日淨買超",
+          "params": {},
+          "inference": false
+        }
+      ],
+      "groups": [
+        {
+          "group_id": "theme-heavy-electrical",
+          "name": "重電",
+          "board": "theme",
+          "qualified": true,
+          "rank": 3,
+          "board_size": 25,
+          "board_percentile": 0.9166666666666666,
+          "score": 79.42,
+          "data_quality": "complete",
+          "score_date": "2026-12-29"
+        },
+        {
+          "group_id": "official-industry-b3e4fde64ad389a7",
+          "name": "電機機械",
+          "board": "industry",
+          "qualified": true,
+          "rank": 7,
+          "board_size": 34,
+          "board_percentile": 0.8181818181818181,
+          "score": 72.74,
+          "data_quality": "complete",
+          "score_date": "2026-12-29"
+        }
+      ],
+      "data_as_of": "2026-12-29",
+      "llm_note": {
+        "status": "done",
+        "inference": true,
+        "selection": "符合突破條件：突破 20 日高點、量比 2.3，族群分 92（重電題材第 3）、籌碼分 87，法人 5 日與 20 日均有淨買超理由。",
+        "levels": "規則的進場區為單一價 671.0，條件失效的停損 639.36；第一目標 721.63、第二目標 765.93，RR 約 1.60，即第一目標空間約為停損距離的 1.6 倍。",
+        "risks": "技術分僅 17，明顯偏低；12/29 相關新聞的 AI 方向判讀為正負並存，摘要與判讀均出自 AI，屬參考性質。",
+        "model": "claude-sonnet-5-6",
+        "prompt_version": "candidate_notes_v1",
+        "generated_at": "2026-12-29T14:00:22.175000+00:00",
+        "input_hash": "8482eb34bccf8b47858089f41f1060f2f7f2162d16b00e18c87072af1fa94dad"
+      },
+      "market": {
+        "trading_date": "2026-12-29",
+        "close": 671.0,
+        "change": 61.0,
+        "change_pct": 0.1,
+        "change_status": "known",
+        "source": "twse"
+      },
+      "sources": {
+        "signal": "analysis:breakout_v3",
+        "market_bar": "twse",
+        "chips": "twse_t86+twse_margin",
+        "groups": "hot_group_v1",
+        "news": "news_items+news_llm_results:news_v3"
+      },
+      "recent_closes": {
+        "dates": [
+          "2026-11-17",
+          "2026-11-18",
+          "2026-11-19",
+          "2026-11-20",
+          "2026-11-23",
+          "2026-11-24",
+          "2026-11-25",
+          "2026-11-26",
+          "2026-11-27",
+          "2026-11-30",
+          "2026-12-01",
+          "2026-12-02",
+          "2026-12-03",
+          "2026-12-04",
+          "2026-12-07",
+          "2026-12-08",
+          "2026-12-09",
+          "2026-12-10",
+          "2026-12-11",
+          "2026-12-14",
+          "2026-12-15",
+          "2026-12-16",
+          "2026-12-17",
+          "2026-12-18",
+          "2026-12-21",
+          "2026-12-22",
+          "2026-12-23",
+          "2026-12-24",
+          "2026-12-28",
+          "2026-12-29"
+        ],
+        "closes": [
+          467.5,
+          478.0,
+          468.0,
+          421.5,
+          425.0,
+          467.5,
+          433.0,
+          476.0,
+          484.0,
+          532.0,
+          557.0,
+          525.0,
+          560.0,
+          550.0,
+          512.0,
+          509.0,
+          492.5,
+          494.5,
+          483.0,
+          485.5,
+          483.0,
+          531.0,
+          584.0,
+          617.0,
+          619.0,
+          603.0,
+          590.0,
+          611.0,
+          610.0,
+          671.0
+        ]
+      },
+      "overnight_us_links": [],
+      "preopen_news": {
+        "count": 1,
+        "positive": 1,
+        "negative": 0,
+        "mixed": 0,
+        "unknown": 0,
+        "unscored": 0,
+        "items": [
+          {
+            "id": "55769",
+            "title": "華城 法人買超攻上漲停",
+            "display_time": "2026-12-29T19:00:00+00:00",
+            "event_date": null,
+            "time_precision": "datetime",
+            "source_name": "工商時報",
+            "source_url": "https://www.ctee.com.tw/news/20261230700240-430204",
+            "direction": "positive"
+          }
+        ]
+      }
+    }
+  ]
+}

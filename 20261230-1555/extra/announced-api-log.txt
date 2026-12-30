@@ -1,0 +1,2 @@
+  10 announced ex-rights unreadable exchange=TPEx error=FileNotFoundError
+  10 announced ex-rights unreadable exchange=TWSE error=FileNotFoundError

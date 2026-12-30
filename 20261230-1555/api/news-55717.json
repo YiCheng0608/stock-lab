@@ -1,0 +1,267 @@
+{
+  "id": "55717",
+  "canonical_key": "news:yahoo_tw:c2ea349a82e73ab207f83482dce34bfffdcf4d3af9e310ec53223a49c66b20e7",
+  "dedupe_cluster_id": "news-title:2d474a9326f9ada4a197d292dd21ccfa",
+  "category": "domestic",
+  "source_kind": "media",
+  "source_name": "Yahoo奇摩股市",
+  "source": {
+    "name": "Yahoo奇摩股市",
+    "url": "https://tw.stock.yahoo.com/news/%E5%8F%B0%E8%82%A1%E6%96%B0%E5%A2%9E7%E6%AA%94%E8%99%95%E7%BD%AE%E8%82%A1%E9%97%9C%E5%88%B0%E6%98%8E%E5%B9%B4-3%E6%AA%94%E7%86%B1%E9%96%80%E8%B3%87%E5%AE%89%E8%82%A1%E5%85%A5%E5%88%97-%E9%80%99%E7%B6%B2%E9%80%9A%E5%BB%A0-%E4%B9%9F%E4%B8%AD%E9%8F%A2-153600539.html",
+    "url_kind": "item"
+  },
+  "source_item_id": null,
+  "title": "台股新增7檔處置股關到明年！3檔熱門資安股入列、「這網通廠」也中鏢",
+  "summary": "[FTNN新聞網]記者王凱暄／綜合報導證交所、櫃買中心於今（29）日公布新一波處置名單，共有7檔個股位列名單上，包括資安股中華資安（7765）、奧義賽博-KY創（7...",
+  "description": "[FTNN新聞網]記者王凱暄／綜合報導證交所、櫃買中心於今（29）日公布新一波處置名單，共有7檔個股位列名單上，包括資安股中華資安（7765）、奧義賽博-KY創（7...",
+  "summary_preview": "[FTNN新聞網]記者王凱暄／綜合報導證交所、櫃買中心於今（29）日公布新一波處置名單，共有7檔個股位列名單上，包括資安股中華資安（7765）、奧義賽博-KY創（7...",
+  "language": "zh-Hant",
+  "published_at": "2026-12-29T15:36:00+00:00",
+  "event_at": null,
+  "event_date": null,
+  "display_time": "2026-12-29T15:36:00+00:00",
+  "time_basis": "published",
+  "time_precision": "datetime",
+  "time_consistency": "verified",
+  "product_time": {
+    "version": "product-time/v1",
+    "scope": "news_item",
+    "availability_truth": "not_asserted",
+    "timezone_policy": {
+      "display_timezone": "Asia/Taipei",
+      "known_instant": "UTC_normalized_then_displayed_in_Asia_Taipei",
+      "date_only": "calendar_date_without_timezone_conversion",
+      "naive_or_missing": "unknown_with_reason"
+    },
+    "roles": {
+      "market_date": {
+        "role": "market_date",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "news_item",
+        "evidence": null,
+        "ref": null,
+        "reason": "news_market_date_not_persisted",
+        "timezone_policy": "not_applicable"
+      },
+      "event_date": {
+        "role": "event_date",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "event.event_date",
+        "evidence": null,
+        "ref": null,
+        "reason": "news_event_date_not_persisted",
+        "timezone_policy": "not_applicable"
+      },
+      "event_at": {
+        "role": "event_at",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "news_item.event_at",
+        "evidence": null,
+        "ref": null,
+        "reason": "news_event_at_not_display_basis",
+        "timezone_policy": "not_applicable"
+      },
+      "published_at": {
+        "role": "published_at",
+        "status": "known",
+        "precision": "instant",
+        "value": "2026-12-29T15:36:00+00:00",
+        "utc": "2026-12-29T15:36:00+00:00",
+        "date": null,
+        "source": "news_item.published_at",
+        "evidence": null,
+        "ref": null,
+        "reason": null,
+        "timezone_policy": "source_offset_normalized_to_UTC"
+      },
+      "first_available_at": {
+        "role": "first_available_at",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "news_item",
+        "evidence": null,
+        "ref": null,
+        "reason": "news_first_available_at_not_persisted",
+        "timezone_policy": "not_applicable"
+      },
+      "collected_at": {
+        "role": "collected_at",
+        "status": "known",
+        "precision": "instant",
+        "value": "2026-12-29T16:00:18.945900+00:00",
+        "utc": "2026-12-29T16:00:18.945900+00:00",
+        "date": null,
+        "source": "news_item.collected_at",
+        "evidence": null,
+        "ref": null,
+        "reason": null,
+        "timezone_policy": "source_offset_normalized_to_UTC"
+      },
+      "revision_available_at": {
+        "role": "revision_available_at",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "news_item",
+        "evidence": null,
+        "ref": null,
+        "reason": "news_revision_available_at_not_persisted",
+        "timezone_policy": "not_applicable"
+      },
+      "decision_at": {
+        "role": "decision_at",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "news_item",
+        "evidence": null,
+        "ref": null,
+        "reason": "news_decision_at_not_persisted",
+        "timezone_policy": "not_applicable"
+      },
+      "generated_at": {
+        "role": "generated_at",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "news_item",
+        "evidence": null,
+        "ref": null,
+        "reason": "news_generated_at_not_persisted",
+        "timezone_policy": "not_applicable"
+      },
+      "earliest_execution_at": {
+        "role": "earliest_execution_at",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "news_item",
+        "evidence": null,
+        "ref": null,
+        "reason": "news_earliest_execution_at_not_applicable",
+        "timezone_policy": "not_applicable"
+      },
+      "earliest_execution_date": {
+        "role": "earliest_execution_date",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "news_item",
+        "evidence": null,
+        "ref": null,
+        "reason": "news_earliest_execution_date_not_applicable",
+        "timezone_policy": "not_applicable"
+      }
+    },
+    "response_generated_at": "2026-12-30T08:26:29.277658+00:00",
+    "legacy": {
+      "published_at": "2026-12-29T15:36:00+00:00",
+      "event_at": null,
+      "event_date": null,
+      "display_time": "2026-12-29T15:36:00",
+      "time_basis": "published",
+      "time_precision": "datetime",
+      "time_consistency": "verified",
+      "collected_at": "2026-12-29T16:00:18.945900+00:00"
+    },
+    "limitations": [
+      "This is a read-time product projection; it does not assert source availability truth.",
+      "News display_time and date-only event_date remain legacy-compatible values and are not promoted to an instant.",
+      "A collection timestamp does not prove when the source first became available.",
+      "Historical decision and generation times are not persisted by the NewsItem projection."
+    ]
+  },
+  "response_generated_at": "2026-12-30T08:26:29.277658+00:00",
+  "collected_at": "2026-12-29T16:00:18.945900+00:00",
+  "symbols": [
+    "TWSE:7765",
+    "TWSE:7823"
+  ],
+  "instruments": [
+    {
+      "exchange": "TWSE",
+      "symbol": "7765",
+      "name": "中華資安"
+    },
+    {
+      "exchange": "TWSE",
+      "symbol": "7823",
+      "name": "奧義賽博-KY創"
+    }
+  ],
+  "themes": [],
+  "theme_ids": [],
+  "impact": {
+    "scope": "instrument",
+    "direction": "unknown",
+    "rationale": null,
+    "method": "rule:exact-name-code/v3",
+    "confidence": "unknown"
+  },
+  "impact_scope": "instrument",
+  "impact_direction": "unknown",
+  "confidence": "unknown",
+  "status": "active",
+  "content_hash": "e37c6f8b029aea6b7d26933220c87af509a44e2c2f3aa62ca5c8bff17b869265",
+  "detail_url": "/news/55717",
+  "ai": {
+    "inference": true,
+    "status": "done",
+    "summary": "證交所、櫃買中心29日公布新一波處置名單，共7檔個股，包括中華資安、奧義賽博-KY創。",
+    "symbol_candidates": [
+      {
+        "exchange": "TWSE",
+        "symbol": "7765",
+        "name": "中華資安",
+        "listing": "listed",
+        "exchange_corrected": true,
+        "reason": "原文點名中華資安（7765）列入處置名單。",
+        "confidence": "high",
+        "verified": false,
+        "source_check": "mentioned"
+      }
+    ],
+    "hidden_symbol_candidates": [],
+    "candidate_check_version": "ai-candidate-source/v2",
+    "theme_candidates": [],
+    "impact_direction": "negative",
+    "impact_scope": "instrument",
+    "impact_rationale": "個股被列入處置名單，交易面可能受限。",
+    "unsupported": false,
+    "model": "claude-sonnet-5-6",
+    "prompt_version": "news_v4",
+    "input_hash": "7614b63fe51b6191a0b73cdde88811d141787dc6265e744e11bbab2f327341cf",
+    "generated_at": "2026-12-29T16:01:18.873092+00:00"
+  },
+  "provenance": {
+    "event_id": null,
+    "raw_payload_id": 26759,
+    "endpoint": "https://tw.stock.yahoo.com/rss?category=tw-market",
+    "data_as_of": "2026-12-29T16:00:18.945900"
+  }
+}

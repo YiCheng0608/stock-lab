@@ -1,0 +1,31 @@
+## 題材 networking-equipment（#1967）
+    SELECT * FROM theme_groups WHERE id LIKE '%networking-equipment%' OR name LIKE '%網通設備%' 
+    ('candidate-networking-equipment', '網通設備', 'theme_candidate', 'theme_discovery_v1', '{"cluster_no":3,"cluster_run_id":23,"cluster_version":"theme_cluster_v1","ingestion_run_id":8209,"keywords":["網通","無線網路","有線網路","無線區域網路","網路通訊","閘道器","交換器","路由器"],"kind":"theme_discovery","model":"claude-sonnet-5-6","prompt_version":"theme_discovery_v1","trading_date":"2026-12-24"}', 0, '網通設備', '生產有線與無線網路通訊設備及模組的廠商，涵蓋閘道器、交換器、路由器等產品', '候選題材', 'llm:theme_discovery_v1', 'pending_verification')
+    ('theme-networking-equipment', '網通設備', 'theme', 'themes_v1:2026.12.29', 'theme_table:backend/data/themes/themes_v1.json', 1, '網通設備', '無線與有線網路設備、閘道器、交換器與路由器的廠商。', '題材', 'theme_table:backend/data/themes/themes_v1.json', 'verified')
+## 它的成員
+    SELECT i.exchange, i.symbol, i.name, m.role, m.valid_from, m.valid_to FROM group_memberships m JOIN instruments i ON i.id=m.instrument_id JOIN theme_groups g ON g.id=m.group_id WHERE g.name LIKE '%網通設備%' 
+    ('TWSE', '5388', '中磊', 'candidate', '2026-12-24', None)
+    ('TWSE', '3596', '智易', 'candidate', '2026-12-24', None)
+    ('TPEx', '6263', '普萊德', 'candidate', '2026-12-24', None)
+    ('TWSE', '3694', '海華', 'candidate', '2026-12-24', None)
+    ('TWSE', '5388', '中磊', 'member', '2026-12-29', None)
+    ('TWSE', '3596', '智易', 'member', '2026-12-29', None)
+    ('TPEx', '6263', '普萊德', 'member', '2026-12-29', None)
+    ('TWSE', '3694', '海華', 'member', '2026-12-29', None)
+    ('TWSE', '3062', '建漢', 'member', '2026-12-29', None)
+    ('TWSE', '4906', '正文', 'member', '2026-12-29', None)
+    ('TWSE', '6285', '啟碁', 'member', '2026-12-29', None)
+## 它的分數
+    SELECT s.trading_date, s.rank, s.eligible_members, s.score FROM group_daily_scores s JOIN theme_groups g ON g.id=s.group_id WHERE g.name LIKE '%網通設備%' ORDER BY 1 
+    ('2026-12-29', 2, 7, 85.24)
+## 美股指數被退的列（#1889），data_quality 有 rejected_rows 的
+    非空的筆數 0
+## 除權息預告原檔（#1945）
+    SELECT source, endpoint, count(*), max(collected_at) FROM raw_payloads WHERE endpoint LIKE '%exright%' OR endpoint LIKE '%TWT48U%' GROUP BY 1,2 
+    ('tpex', 'https://www.tpex.org.tw/openapi/v1/tpex_exright_daily', 121, '2026-12-29 13:30:51.187493')
+    ('tpex', 'https://www.tpex.org.tw/openapi/v1/tpex_exright_prepost', 2, '2026-12-29 13:30:52.424303')
+    ('twse', 'https://openapi.twse.com.tw/v1/exchangeReport/TWT48U_ALL', 121, '2026-12-29 13:30:26.331213')
+## 12/29 以後的除權息
+    SELECT a.action_date, a.action_type, i.exchange, i.symbol FROM corporate_actions a JOIN instruments i ON i.id=a.instrument_id WHERE a.action_date>='2026-12-29' ORDER BY 1 
+    ('2026-12-29', 'corporate_action', 'TPEx', '4556')
+    ('2026-12-29', 'ex_dividend', 'TPEx', '6488')

@@ -1,0 +1,261 @@
+{
+  "id": "55720",
+  "canonical_key": "news:yahoo_tw:221c664379e5487ecb08e63e9881df9bc83962e7f16101f2a417376b351e6fbb",
+  "dedupe_cluster_id": "news-title:1a959c65ad08f687c68ca5088dde84d3",
+  "category": "domestic",
+  "source_kind": "media",
+  "source_name": "Yahoo奇摩股市",
+  "source": {
+    "name": "Yahoo奇摩股市",
+    "url": "https://tw.stock.yahoo.com/news/%E5%8F%B0%E6%8C%87%E6%9C%9F%E5%A4%9C%E7%9B%A4%E5%B4%A9%E8%B7%8C%E8%BF%91300%E9%BB%9E-%E7%BE%8E%E8%82%A14%E5%A4%A7%E6%8C%87%E6%95%B8%E9%96%8B%E4%BD%8E%E7%8B%B9%E5%B9%85%E9%9C%87%E7%9B%AA-%E8%B2%BB%E5%8D%8A%E8%B7%8C1-%E5%8F%B0%E7%A9%8D%E9%9B%BBadr%E4%B8%8B%E6%BB%910-46-145000790.html",
+    "url_kind": "item"
+  },
+  "source_item_id": null,
+  "title": "台指期夜盤崩跌近300點！美股4大指數開低狹幅震盪　費半跌1%、台積電ADR下滑0.46%",
+  "summary": "[FTNN新聞網]記者薛明峻／台北報導隨著美國對古巴發動精確打擊，地緣政治局勢再度升溫，加上美國公債殖利率走升，美股四大指數周二全面開低，其中費半表現最...",
+  "description": "[FTNN新聞網]記者薛明峻／台北報導隨著美國對古巴發動精確打擊，地緣政治局勢再度升溫，加上美國公債殖利率走升，美股四大指數周二全面開低，其中費半表現最...",
+  "summary_preview": "[FTNN新聞網]記者薛明峻／台北報導隨著美國對古巴發動精確打擊，地緣政治局勢再度升溫，加上美國公債殖利率走升，美股四大指數周二全面開低，其中費半表現最...",
+  "language": "zh-Hant",
+  "published_at": "2026-12-29T14:50:00+00:00",
+  "event_at": null,
+  "event_date": null,
+  "display_time": "2026-12-29T14:50:00+00:00",
+  "time_basis": "published",
+  "time_precision": "datetime",
+  "time_consistency": "verified",
+  "product_time": {
+    "version": "product-time/v1",
+    "scope": "news_item",
+    "availability_truth": "not_asserted",
+    "timezone_policy": {
+      "display_timezone": "Asia/Taipei",
+      "known_instant": "UTC_normalized_then_displayed_in_Asia_Taipei",
+      "date_only": "calendar_date_without_timezone_conversion",
+      "naive_or_missing": "unknown_with_reason"
+    },
+    "roles": {
+      "market_date": {
+        "role": "market_date",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "news_item",
+        "evidence": null,
+        "ref": null,
+        "reason": "news_market_date_not_persisted",
+        "timezone_policy": "not_applicable"
+      },
+      "event_date": {
+        "role": "event_date",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "event.event_date",
+        "evidence": null,
+        "ref": null,
+        "reason": "news_event_date_not_persisted",
+        "timezone_policy": "not_applicable"
+      },
+      "event_at": {
+        "role": "event_at",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "news_item.event_at",
+        "evidence": null,
+        "ref": null,
+        "reason": "news_event_at_not_display_basis",
+        "timezone_policy": "not_applicable"
+      },
+      "published_at": {
+        "role": "published_at",
+        "status": "known",
+        "precision": "instant",
+        "value": "2026-12-29T14:50:00+00:00",
+        "utc": "2026-12-29T14:50:00+00:00",
+        "date": null,
+        "source": "news_item.published_at",
+        "evidence": null,
+        "ref": null,
+        "reason": null,
+        "timezone_policy": "source_offset_normalized_to_UTC"
+      },
+      "first_available_at": {
+        "role": "first_available_at",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "news_item",
+        "evidence": null,
+        "ref": null,
+        "reason": "news_first_available_at_not_persisted",
+        "timezone_policy": "not_applicable"
+      },
+      "collected_at": {
+        "role": "collected_at",
+        "status": "known",
+        "precision": "instant",
+        "value": "2026-12-29T16:00:18.945900+00:00",
+        "utc": "2026-12-29T16:00:18.945900+00:00",
+        "date": null,
+        "source": "news_item.collected_at",
+        "evidence": null,
+        "ref": null,
+        "reason": null,
+        "timezone_policy": "source_offset_normalized_to_UTC"
+      },
+      "revision_available_at": {
+        "role": "revision_available_at",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "news_item",
+        "evidence": null,
+        "ref": null,
+        "reason": "news_revision_available_at_not_persisted",
+        "timezone_policy": "not_applicable"
+      },
+      "decision_at": {
+        "role": "decision_at",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "news_item",
+        "evidence": null,
+        "ref": null,
+        "reason": "news_decision_at_not_persisted",
+        "timezone_policy": "not_applicable"
+      },
+      "generated_at": {
+        "role": "generated_at",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "news_item",
+        "evidence": null,
+        "ref": null,
+        "reason": "news_generated_at_not_persisted",
+        "timezone_policy": "not_applicable"
+      },
+      "earliest_execution_at": {
+        "role": "earliest_execution_at",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "news_item",
+        "evidence": null,
+        "ref": null,
+        "reason": "news_earliest_execution_at_not_applicable",
+        "timezone_policy": "not_applicable"
+      },
+      "earliest_execution_date": {
+        "role": "earliest_execution_date",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "news_item",
+        "evidence": null,
+        "ref": null,
+        "reason": "news_earliest_execution_date_not_applicable",
+        "timezone_policy": "not_applicable"
+      }
+    },
+    "response_generated_at": "2026-12-30T08:26:29.528595+00:00",
+    "legacy": {
+      "published_at": "2026-12-29T14:50:00+00:00",
+      "event_at": null,
+      "event_date": null,
+      "display_time": "2026-12-29T14:50:00",
+      "time_basis": "published",
+      "time_precision": "datetime",
+      "time_consistency": "verified",
+      "collected_at": "2026-12-29T16:00:18.945900+00:00"
+    },
+    "limitations": [
+      "This is a read-time product projection; it does not assert source availability truth.",
+      "News display_time and date-only event_date remain legacy-compatible values and are not promoted to an instant.",
+      "A collection timestamp does not prove when the source first became available.",
+      "Historical decision and generation times are not persisted by the NewsItem projection."
+    ]
+  },
+  "response_generated_at": "2026-12-30T08:26:29.528595+00:00",
+  "collected_at": "2026-12-29T16:00:18.945900+00:00",
+  "symbols": [
+    "TWSE:2330"
+  ],
+  "instruments": [
+    {
+      "exchange": "TWSE",
+      "symbol": "2330",
+      "name": "台積電"
+    }
+  ],
+  "themes": [],
+  "theme_ids": [],
+  "impact": {
+    "scope": "instrument",
+    "direction": "unknown",
+    "rationale": null,
+    "method": "rule:exact-name-code/v3",
+    "confidence": "unknown"
+  },
+  "impact_scope": "instrument",
+  "impact_direction": "unknown",
+  "confidence": "unknown",
+  "status": "active",
+  "content_hash": "a4b65d37da0a8a3b1c8ce61c583de8194c0985bf6f5d4cae9e2f01881250b173",
+  "detail_url": "/news/55720",
+  "ai": {
+    "inference": true,
+    "status": "done",
+    "summary": "台指期夜盤重挫近300點；美股四大指數開低，費半跌1%、台積電ADR下滑0.46%。",
+    "symbol_candidates": [
+      {
+        "exchange": "TWSE",
+        "symbol": "2330",
+        "name": "台積電",
+        "listing": "listed",
+        "exchange_corrected": false,
+        "reason": "原文點名台積電ADR下滑0.46%。",
+        "confidence": "high",
+        "verified": false,
+        "source_check": "mentioned"
+      }
+    ],
+    "hidden_symbol_candidates": [],
+    "candidate_check_version": "ai-candidate-source/v2",
+    "theme_candidates": [],
+    "impact_direction": "negative",
+    "impact_scope": "market",
+    "impact_rationale": "原文指地緣政治升溫、美債殖利率走升，美股開低且台指期夜盤下跌。",
+    "unsupported": false,
+    "model": "claude-sonnet-5-6",
+    "prompt_version": "news_v4",
+    "input_hash": "3004e13cf74bcb74f3f4ac6d33cc52fb2663812f1567f358d918eb1df5dd2934",
+    "generated_at": "2026-12-29T16:01:18.873092+00:00"
+  },
+  "provenance": {
+    "event_id": null,
+    "raw_payload_id": 26759,
+    "endpoint": "https://tw.stock.yahoo.com/rss?category=tw-market",
+    "data_as_of": "2026-12-29T16:00:18.945900"
+  }
+}

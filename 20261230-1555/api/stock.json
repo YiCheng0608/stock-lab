@@ -1,0 +1,3601 @@
+{
+  "instrument": {
+    "id": 1466,
+    "market": "TW",
+    "exchange": "TPEx",
+    "symbol": "3081",
+    "name": "聯亞",
+    "industry": "27",
+    "instrument_type": "stock",
+    "etf_category": null,
+    "listing_date": "2015-07-22",
+    "is_watchlisted": false,
+    "status": "active"
+  },
+  "bars": [
+    {
+      "date": "2026-11-17",
+      "open": 1710.0,
+      "high": 1795.0,
+      "low": 1710.0,
+      "close": 1710.0,
+      "adj_close": 1710.0,
+      "volume": 3867381,
+      "volume_exact": "3867381",
+      "turnover": 6674448455.0,
+      "turnover_status": "available",
+      "turnover_reason": null,
+      "source": "tpex",
+      "data_as_of": "2026-11-17T00:00:00",
+      "collected_at": "2026-11-17T13:31:23.350541+00:00",
+      "is_suspended": false
+    },
+    {
+      "date": "2026-11-18",
+      "open": 1775.0,
+      "high": 1790.0,
+      "low": 1550.0,
+      "close": 1680.0,
+      "adj_close": 1680.0,
+      "volume": 6160223,
+      "volume_exact": "6160223",
+      "turnover": 10353464080.0,
+      "turnover_status": "available",
+      "turnover_reason": null,
+      "source": "tpex",
+      "data_as_of": "2026-11-18T00:00:00",
+      "collected_at": "2026-11-18T14:11:28.465360+00:00",
+      "is_suspended": false
+    },
+    {
+      "date": "2026-11-19",
+      "open": 1685.0,
+      "high": 1685.0,
+      "low": 1515.0,
+      "close": 1515.0,
+      "adj_close": 1515.0,
+      "volume": 1755762,
+      "volume_exact": "1755762",
+      "turnover": 2731945500.0,
+      "turnover_status": "available",
+      "turnover_reason": null,
+      "source": "tpex",
+      "data_as_of": "2026-11-19T00:00:00",
+      "collected_at": "2026-11-19T14:21:54.491536+00:00",
+      "is_suspended": false
+    },
+    {
+      "date": "2026-11-20",
+      "open": 1365.0,
+      "high": 1365.0,
+      "low": 1365.0,
+      "close": 1365.0,
+      "adj_close": 1365.0,
+      "volume": 499823,
+      "volume_exact": "499823",
+      "turnover": 682258395.0,
+      "turnover_status": "available",
+      "turnover_reason": null,
+      "source": "tpex",
+      "data_as_of": "2026-11-20T00:00:00",
+      "collected_at": "2026-11-20T13:30:43.711055+00:00",
+      "is_suspended": false
+    },
+    {
+      "date": "2026-11-23",
+      "open": 1260.0,
+      "high": 1415.0,
+      "low": 1230.0,
+      "close": 1390.0,
+      "adj_close": 1390.0,
+      "volume": 6665277,
+      "volume_exact": "6665277",
+      "turnover": 8763253645.0,
+      "turnover_status": "available",
+      "turnover_reason": null,
+      "source": "tpex",
+      "data_as_of": "2026-11-23T00:00:00",
+      "collected_at": "2026-11-23T13:31:35.018763+00:00",
+      "is_suspended": false
+    },
+    {
+      "date": "2026-11-24",
+      "open": 1525.0,
+      "high": 1525.0,
+      "low": 1525.0,
+      "close": 1525.0,
+      "adj_close": 1525.0,
+      "volume": 215031,
+      "volume_exact": "215031",
+      "turnover": 327922275.0,
+      "turnover_status": "available",
+      "turnover_reason": null,
+      "source": "tpex",
+      "data_as_of": "2026-11-24T00:00:00",
+      "collected_at": "2026-11-24T13:32:56.591155+00:00",
+      "is_suspended": false
+    },
+    {
+      "date": "2026-11-25",
+      "open": 1470.0,
+      "high": 1525.0,
+      "low": 1375.0,
+      "close": 1420.0,
+      "adj_close": 1420.0,
+      "volume": 1091937,
+      "volume_exact": "1091937",
+      "turnover": 1570227995.0,
+      "turnover_status": "available",
+      "turnover_reason": null,
+      "source": "tpex",
+      "data_as_of": "2026-11-25T00:00:00",
+      "collected_at": "2026-11-25T13:33:35.280429+00:00",
+      "is_suspended": false
+    },
+    {
+      "date": "2026-11-26",
+      "open": 1430.0,
+      "high": 1545.0,
+      "low": 1430.0,
+      "close": 1545.0,
+      "adj_close": 1545.0,
+      "volume": 1446922,
+      "volume_exact": "1446922",
+      "turnover": 2154239645.0,
+      "turnover_status": "available",
+      "turnover_reason": null,
+      "source": "tpex",
+      "data_as_of": "2026-11-26T00:00:00",
+      "collected_at": "2026-11-26T13:31:34.577705+00:00",
+      "is_suspended": false
+    },
+    {
+      "date": "2026-11-27",
+      "open": 1530.0,
+      "high": 1530.0,
+      "low": 1395.0,
+      "close": 1395.0,
+      "adj_close": 1395.0,
+      "volume": 984424,
+      "volume_exact": "984424",
+      "turnover": 1406807995.0,
+      "turnover_status": "available",
+      "turnover_reason": null,
+      "source": "tpex",
+      "data_as_of": "2026-11-27T00:00:00",
+      "collected_at": "2026-11-27T13:32:00.915737+00:00",
+      "is_suspended": false
+    },
+    {
+      "date": "2026-11-30",
+      "open": 1450.0,
+      "high": 1530.0,
+      "low": 1450.0,
+      "close": 1530.0,
+      "adj_close": 1530.0,
+      "volume": 1135744,
+      "volume_exact": "1135744",
+      "turnover": 1721122980.0,
+      "turnover_status": "available",
+      "turnover_reason": null,
+      "source": "tpex",
+      "data_as_of": "2026-11-30T00:00:00",
+      "collected_at": "2026-11-30T13:33:21.674295+00:00",
+      "is_suspended": false
+    },
+    {
+      "date": "2026-12-01",
+      "open": 1680.0,
+      "high": 1680.0,
+      "low": 1630.0,
+      "close": 1680.0,
+      "adj_close": 1680.0,
+      "volume": 1421289,
+      "volume_exact": "1421289",
+      "turnover": 2386520520.0,
+      "turnover_status": "available",
+      "turnover_reason": null,
+      "source": "tpex",
+      "data_as_of": "2026-12-01T00:00:00",
+      "collected_at": "2026-12-01T13:32:54.925505+00:00",
+      "is_suspended": false
+    },
+    {
+      "date": "2026-12-02",
+      "open": 1825.0,
+      "high": 1845.0,
+      "low": 1625.0,
+      "close": 1665.0,
+      "adj_close": 1665.0,
+      "volume": 5667019,
+      "volume_exact": "5667019",
+      "turnover": 9935342225.0,
+      "turnover_status": "available",
+      "turnover_reason": null,
+      "source": "tpex",
+      "data_as_of": "2026-12-02T00:00:00",
+      "collected_at": "2026-12-02T13:31:31.401552+00:00",
+      "is_suspended": false
+    },
+    {
+      "date": "2026-12-03",
+      "open": 1665.0,
+      "high": 1830.0,
+      "low": 1660.0,
+      "close": 1830.0,
+      "adj_close": 1830.0,
+      "volume": 4477614,
+      "volume_exact": "4477614",
+      "turnover": 8016450515.0,
+      "turnover_status": "available",
+      "turnover_reason": null,
+      "source": "tpex",
+      "data_as_of": "2026-12-03T00:00:00",
+      "collected_at": "2026-12-03T13:32:57.891516+00:00",
+      "is_suspended": false
+    },
+    {
+      "date": "2026-12-04",
+      "open": 1880.0,
+      "high": 1920.0,
+      "low": 1660.0,
+      "close": 1670.0,
+      "adj_close": 1670.0,
+      "volume": 6382550,
+      "volume_exact": "6382550",
+      "turnover": 11348596815.0,
+      "turnover_status": "available",
+      "turnover_reason": null,
+      "source": "tpex",
+      "data_as_of": "2026-12-04T00:00:00",
+      "collected_at": "2026-12-04T13:31:27.040222+00:00",
+      "is_suspended": false
+    },
+    {
+      "date": "2026-12-07",
+      "open": 1610.0,
+      "high": 1615.0,
+      "low": 1505.0,
+      "close": 1505.0,
+      "adj_close": 1505.0,
+      "volume": 2433046,
+      "volume_exact": "2433046",
+      "turnover": 3696754145.0,
+      "turnover_status": "available",
+      "turnover_reason": null,
+      "source": "tpex",
+      "data_as_of": "2026-12-07T00:00:00",
+      "collected_at": "2026-12-07T13:31:56.218579+00:00",
+      "is_suspended": false
+    },
+    {
+      "date": "2026-12-08",
+      "open": 1445.0,
+      "high": 1655.0,
+      "low": 1415.0,
+      "close": 1655.0,
+      "adj_close": 1655.0,
+      "volume": 4700397,
+      "volume_exact": "4700397",
+      "turnover": 7370125530.0,
+      "turnover_status": "available",
+      "turnover_reason": null,
+      "source": "tpex",
+      "data_as_of": "2026-12-08T00:00:00",
+      "collected_at": "2026-12-08T13:30:58.871813+00:00",
+      "is_suspended": false
+    },
+    {
+      "date": "2026-12-09",
+      "open": 1625.0,
+      "high": 1700.0,
+      "low": 1580.0,
+      "close": 1695.0,
+      "adj_close": 1695.0,
+      "volume": 4807871,
+      "volume_exact": "4807871",
+      "turnover": 7978433880.0,
+      "turnover_status": "available",
+      "turnover_reason": null,
+      "source": "tpex",
+      "data_as_of": "2026-12-09T00:00:00",
+      "collected_at": "2026-12-09T13:31:51.600607+00:00",
+      "is_suspended": false
+    },
+    {
+      "date": "2026-12-10",
+      "open": 1800.0,
+      "high": 1820.0,
+      "low": 1690.0,
+      "close": 1690.0,
+      "adj_close": 1690.0,
+      "volume": 4258112,
+      "volume_exact": "4258112",
+      "turnover": 7434844465.0,
+      "turnover_status": "available",
+      "turnover_reason": null,
+      "source": "tpex",
+      "data_as_of": "2026-12-10T00:00:00",
+      "collected_at": "2026-12-10T13:31:15.485320+00:00",
+      "is_suspended": false
+    },
+    {
+      "date": "2026-12-11",
+      "open": 1525.0,
+      "high": 1525.0,
+      "low": 1525.0,
+      "close": 1525.0,
+      "adj_close": 1525.0,
+      "volume": 422436,
+      "volume_exact": "422436",
+      "turnover": 644278765.0,
+      "turnover_status": "available",
+      "turnover_reason": null,
+      "source": "tpex",
+      "data_as_of": "2026-12-11T00:00:00",
+      "collected_at": "2026-12-11T13:31:14.909205+00:00",
+      "is_suspended": false
+    },
+    {
+      "date": "2026-12-14",
+      "open": 1510.0,
+      "high": 1535.0,
+      "low": 1400.0,
+      "close": 1420.0,
+      "adj_close": 1420.0,
+      "volume": 3930422,
+      "volume_exact": "3930422",
+      "turnover": 5754783350.0,
+      "turnover_status": "available",
+      "turnover_reason": null,
+      "source": "tpex",
+      "data_as_of": "2026-12-14T00:00:00",
+      "collected_at": "2026-12-14T13:31:25.423096+00:00",
+      "is_suspended": false
+    },
+    {
+      "date": "2026-12-15",
+      "open": 1395.0,
+      "high": 1440.0,
+      "low": 1280.0,
+      "close": 1365.0,
+      "adj_close": 1365.0,
+      "volume": 4256090,
+      "volume_exact": "4256090",
+      "turnover": 5752641550.0,
+      "turnover_status": "available",
+      "turnover_reason": null,
+      "source": "tpex",
+      "data_as_of": "2026-12-15T00:00:00",
+      "collected_at": "2026-12-15T13:31:47.620091+00:00",
+      "is_suspended": false
+    },
+    {
+      "date": "2026-12-16",
+      "open": 1330.0,
+      "high": 1430.0,
+      "low": 1230.0,
+      "close": 1420.0,
+      "adj_close": 1420.0,
+      "volume": 7367226,
+      "volume_exact": "7367226",
+      "turnover": 9708175645.0,
+      "turnover_status": "available",
+      "turnover_reason": null,
+      "source": "tpex",
+      "data_as_of": "2026-12-16T00:00:00",
+      "collected_at": "2026-12-16T13:30:52.834599+00:00",
+      "is_suspended": false
+    },
+    {
+      "date": "2026-12-17",
+      "open": 1500.0,
+      "high": 1560.0,
+      "low": 1490.0,
+      "close": 1560.0,
+      "adj_close": 1560.0,
+      "volume": 3019458,
+      "volume_exact": "3019458",
+      "turnover": 4658615940.0,
+      "turnover_status": "available",
+      "turnover_reason": null,
+      "source": "tpex",
+      "data_as_of": "2026-12-17T00:00:00",
+      "collected_at": "2026-12-17T13:31:10.680507+00:00",
+      "is_suspended": false
+    },
+    {
+      "date": "2026-12-18",
+      "open": 1640.0,
+      "high": 1655.0,
+      "low": 1410.0,
+      "close": 1495.0,
+      "adj_close": 1495.0,
+      "volume": 6841012,
+      "volume_exact": "6841012",
+      "turnover": 10391409430.0,
+      "turnover_status": "available",
+      "turnover_reason": null,
+      "source": "tpex",
+      "data_as_of": "2026-12-18T00:00:00",
+      "collected_at": "2026-12-18T13:31:00.177245+00:00",
+      "is_suspended": false
+    },
+    {
+      "date": "2026-12-21",
+      "open": 1505.0,
+      "high": 1600.0,
+      "low": 1470.0,
+      "close": 1580.0,
+      "adj_close": 1580.0,
+      "volume": 4942742,
+      "volume_exact": "4942742",
+      "turnover": 7685177595.0,
+      "turnover_status": "available",
+      "turnover_reason": null,
+      "source": "tpex",
+      "data_as_of": "2026-12-21T00:00:00",
+      "collected_at": "2026-12-21T13:31:24.613463+00:00",
+      "is_suspended": false
+    },
+    {
+      "date": "2026-12-22",
+      "open": 1560.0,
+      "high": 1620.0,
+      "low": 1460.0,
+      "close": 1490.0,
+      "adj_close": 1490.0,
+      "volume": 4854134,
+      "volume_exact": "4854134",
+      "turnover": 7467149325.0,
+      "turnover_status": "available",
+      "turnover_reason": null,
+      "source": "tpex",
+      "data_as_of": "2026-12-22T00:00:00",
+      "collected_at": "2026-12-22T13:32:21.761185+00:00",
+      "is_suspended": false
+    },
+    {
+      "date": "2026-12-23",
+      "open": 1460.0,
+      "high": 1505.0,
+      "low": 1345.0,
+      "close": 1345.0,
+      "adj_close": 1345.0,
+      "volume": 3151559,
+      "volume_exact": "3151559",
+      "turnover": 4397540890.0,
+      "turnover_status": "available",
+      "turnover_reason": null,
+      "source": "tpex",
+      "data_as_of": "2026-12-23T00:00:00",
+      "collected_at": "2026-12-23T13:31:36.330446+00:00",
+      "is_suspended": false
+    },
+    {
+      "date": "2026-12-24",
+      "open": 1355.0,
+      "high": 1355.0,
+      "low": 1255.0,
+      "close": 1285.0,
+      "adj_close": 1285.0,
+      "volume": 5180591,
+      "volume_exact": "5180591",
+      "turnover": 6695236610.0,
+      "turnover_status": "available",
+      "turnover_reason": null,
+      "source": "tpex",
+      "data_as_of": "2026-12-24T00:00:00",
+      "collected_at": "2026-12-24T13:31:17.445196+00:00",
+      "is_suspended": false
+    },
+    {
+      "date": "2026-12-28",
+      "open": 1220.0,
+      "high": 1325.0,
+      "low": 1210.0,
+      "close": 1320.0,
+      "adj_close": 1320.0,
+      "volume": 3668316,
+      "volume_exact": "3668316",
+      "turnover": 4681381170.0,
+      "turnover_status": "available",
+      "turnover_reason": null,
+      "source": "tpex",
+      "data_as_of": "2026-12-28T00:00:00",
+      "collected_at": "2026-12-28T13:30:52.354487+00:00",
+      "is_suspended": false
+    },
+    {
+      "date": "2026-12-29",
+      "open": 1335.0,
+      "high": 1390.0,
+      "low": 1305.0,
+      "close": 1390.0,
+      "adj_close": 1390.0,
+      "volume": 5657441,
+      "volume_exact": "5657441",
+      "turnover": 7635041775.0,
+      "turnover_status": "available",
+      "turnover_reason": null,
+      "source": "tpex",
+      "data_as_of": "2026-12-29T00:00:00",
+      "collected_at": "2026-12-29T13:31:07.400203+00:00",
+      "is_suspended": false
+    }
+  ],
+  "groups": [
+    {
+      "id": "theme-silicon-photonics",
+      "name": "矽光子／光通訊",
+      "display_name": "矽光子／光通訊",
+      "verified": true,
+      "valid_from": "2026-01-01",
+      "valid_to": null
+    },
+    {
+      "id": "official-industry-657bfca32dacb091",
+      "name": "Industry · Communications",
+      "display_name": "通信網路",
+      "verified": true,
+      "valid_from": "2026-09-08",
+      "valid_to": null
+    }
+  ],
+  "chips": [
+    {
+      "date": "2026-11-17",
+      "foreign_buy": 744577.0,
+      "trust_buy": -322571.0,
+      "dealer_buy": 66230.0,
+      "margin_balance": 4713.0,
+      "margin_change": -372.0,
+      "short_balance": 132.0,
+      "borrowed_sell": null,
+      "day_trade_ratio": null,
+      "source": "tpex_3insti+tpex_margin",
+      "data_as_of": "2026-11-17T00:00:00",
+      "collected_at": "2026-11-17T13:31:25.429418+00:00",
+      "institutional": {
+        "source": "tpex_3insti",
+        "data_as_of": "2026-11-17T00:00:00",
+        "collected_at": "2026-11-17T13:31:25.429418+00:00"
+      },
+      "margin": {
+        "source": "tpex_margin",
+        "data_as_of": "2026-11-17T00:00:00",
+        "collected_at": "2026-11-17T13:31:25.429412+00:00"
+      }
+    },
+    {
+      "date": "2026-11-18",
+      "foreign_buy": 848546.0,
+      "trust_buy": -205698.0,
+      "dealer_buy": -17077.0,
+      "margin_balance": 4536.0,
+      "margin_change": -177.0,
+      "short_balance": 158.0,
+      "borrowed_sell": null,
+      "day_trade_ratio": null,
+      "source": "tpex_3insti+tpex_margin",
+      "data_as_of": "2026-11-18T00:00:00",
+      "collected_at": "2026-11-18T14:11:29.884121+00:00",
+      "institutional": {
+        "source": "tpex_3insti",
+        "data_as_of": "2026-11-18T00:00:00",
+        "collected_at": "2026-11-18T14:11:29.884121+00:00"
+      },
+      "margin": {
+        "source": "tpex_margin",
+        "data_as_of": "2026-11-18T00:00:00",
+        "collected_at": "2026-11-18T14:11:29.884115+00:00"
+      }
+    },
+    {
+      "date": "2026-11-19",
+      "foreign_buy": 22940.0,
+      "trust_buy": -79664.0,
+      "dealer_buy": 1135.0,
+      "margin_balance": 4518.0,
+      "margin_change": -18.0,
+      "short_balance": 202.0,
+      "borrowed_sell": null,
+      "day_trade_ratio": null,
+      "source": "tpex_3insti+tpex_margin",
+      "data_as_of": "2026-11-19T00:00:00",
+      "collected_at": "2026-11-19T14:21:55.928985+00:00",
+      "institutional": {
+        "source": "tpex_3insti",
+        "data_as_of": "2026-11-19T00:00:00",
+        "collected_at": "2026-11-19T14:21:55.928985+00:00"
+      },
+      "margin": {
+        "source": "tpex_margin",
+        "data_as_of": "2026-11-19T00:00:00",
+        "collected_at": "2026-11-19T14:21:55.928979+00:00"
+      }
+    },
+    {
+      "date": "2026-11-20",
+      "foreign_buy": 65497.0,
+      "trust_buy": -26507.0,
+      "dealer_buy": -5300.0,
+      "margin_balance": 4289.0,
+      "margin_change": -229.0,
+      "short_balance": 186.0,
+      "borrowed_sell": null,
+      "day_trade_ratio": null,
+      "source": "tpex_3insti+tpex_margin",
+      "data_as_of": "2026-11-20T00:00:00",
+      "collected_at": "2026-11-20T13:30:45.233777+00:00",
+      "institutional": {
+        "source": "tpex_3insti",
+        "data_as_of": "2026-11-20T00:00:00",
+        "collected_at": "2026-11-20T13:30:45.233777+00:00"
+      },
+      "margin": {
+        "source": "tpex_margin",
+        "data_as_of": "2026-11-20T00:00:00",
+        "collected_at": "2026-11-20T13:30:45.233772+00:00"
+      }
+    },
+    {
+      "date": "2026-11-23",
+      "foreign_buy": 1655660.0,
+      "trust_buy": -777400.0,
+      "dealer_buy": -80865.0,
+      "margin_balance": 4140.0,
+      "margin_change": -149.0,
+      "short_balance": 193.0,
+      "borrowed_sell": null,
+      "day_trade_ratio": null,
+      "source": "tpex_3insti+tpex_margin",
+      "data_as_of": "2026-11-23T00:00:00",
+      "collected_at": "2026-11-23T13:31:38.409739+00:00",
+      "institutional": {
+        "source": "tpex_3insti",
+        "data_as_of": "2026-11-23T00:00:00",
+        "collected_at": "2026-11-23T13:31:38.409739+00:00"
+      },
+      "margin": {
+        "source": "tpex_margin",
+        "data_as_of": "2026-11-23T00:00:00",
+        "collected_at": "2026-11-23T13:31:38.409722+00:00"
+      }
+    },
+    {
+      "date": "2026-11-24",
+      "foreign_buy": -111926.0,
+      "trust_buy": -13794.0,
+      "dealer_buy": 7000.0,
+      "margin_balance": 4242.0,
+      "margin_change": 102.0,
+      "short_balance": 190.0,
+      "borrowed_sell": null,
+      "day_trade_ratio": null,
+      "source": "tpex_3insti+tpex_margin",
+      "data_as_of": "2026-11-24T00:00:00",
+      "collected_at": "2026-11-24T13:33:00.217080+00:00",
+      "institutional": {
+        "source": "tpex_3insti",
+        "data_as_of": "2026-11-24T00:00:00",
+        "collected_at": "2026-11-24T13:33:00.217080+00:00"
+      },
+      "margin": {
+        "source": "tpex_margin",
+        "data_as_of": "2026-11-24T00:00:00",
+        "collected_at": "2026-11-24T13:33:00.217072+00:00"
+      }
+    },
+    {
+      "date": "2026-11-25",
+      "foreign_buy": -93406.0,
+      "trust_buy": -17039.0,
+      "dealer_buy": -23813.0,
+      "margin_balance": 4181.0,
+      "margin_change": -61.0,
+      "short_balance": 104.0,
+      "borrowed_sell": null,
+      "day_trade_ratio": null,
+      "source": "tpex_3insti+tpex_margin",
+      "data_as_of": "2026-11-25T00:00:00",
+      "collected_at": "2026-11-25T13:33:38.780571+00:00",
+      "institutional": {
+        "source": "tpex_3insti",
+        "data_as_of": "2026-11-25T00:00:00",
+        "collected_at": "2026-11-25T13:33:38.780571+00:00"
+      },
+      "margin": {
+        "source": "tpex_margin",
+        "data_as_of": "2026-11-25T00:00:00",
+        "collected_at": "2026-11-25T13:33:38.780552+00:00"
+      }
+    },
+    {
+      "date": "2026-11-26",
+      "foreign_buy": 56843.0,
+      "trust_buy": -144660.0,
+      "dealer_buy": -181.0,
+      "margin_balance": 4371.0,
+      "margin_change": 190.0,
+      "short_balance": 178.0,
+      "borrowed_sell": null,
+      "day_trade_ratio": null,
+      "source": "tpex_3insti+tpex_margin",
+      "data_as_of": "2026-11-26T00:00:00",
+      "collected_at": "2026-11-26T13:31:37.908643+00:00",
+      "institutional": {
+        "source": "tpex_3insti",
+        "data_as_of": "2026-11-26T00:00:00",
+        "collected_at": "2026-11-26T13:31:37.908643+00:00"
+      },
+      "margin": {
+        "source": "tpex_margin",
+        "data_as_of": "2026-11-26T00:00:00",
+        "collected_at": "2026-11-26T13:31:37.908623+00:00"
+      }
+    },
+    {
+      "date": "2026-11-27",
+      "foreign_buy": 43613.0,
+      "trust_buy": -142100.0,
+      "dealer_buy": -50050.0,
+      "margin_balance": 4420.0,
+      "margin_change": 49.0,
+      "short_balance": 139.0,
+      "borrowed_sell": null,
+      "day_trade_ratio": null,
+      "source": "tpex_3insti+tpex_margin",
+      "data_as_of": "2026-11-27T00:00:00",
+      "collected_at": "2026-11-27T13:32:03.347036+00:00",
+      "institutional": {
+        "source": "tpex_3insti",
+        "data_as_of": "2026-11-27T00:00:00",
+        "collected_at": "2026-11-27T13:32:03.347036+00:00"
+      },
+      "margin": {
+        "source": "tpex_margin",
+        "data_as_of": "2026-11-27T00:00:00",
+        "collected_at": "2026-11-27T13:32:03.347025+00:00"
+      }
+    },
+    {
+      "date": "2026-11-30",
+      "foreign_buy": 159742.0,
+      "trust_buy": -25863.0,
+      "dealer_buy": -8952.0,
+      "margin_balance": 4329.0,
+      "margin_change": -91.0,
+      "short_balance": 167.0,
+      "borrowed_sell": null,
+      "day_trade_ratio": null,
+      "source": "tpex_3insti+tpex_margin",
+      "data_as_of": "2026-11-30T00:00:00",
+      "collected_at": "2026-11-30T13:33:24.290045+00:00",
+      "institutional": {
+        "source": "tpex_3insti",
+        "data_as_of": "2026-11-30T00:00:00",
+        "collected_at": "2026-11-30T13:33:24.290045+00:00"
+      },
+      "margin": {
+        "source": "tpex_margin",
+        "data_as_of": "2026-11-30T00:00:00",
+        "collected_at": "2026-11-30T13:33:24.290024+00:00"
+      }
+    },
+    {
+      "date": "2026-12-01",
+      "foreign_buy": 426717.0,
+      "trust_buy": -272035.0,
+      "dealer_buy": -33000.0,
+      "margin_balance": 4280.0,
+      "margin_change": -49.0,
+      "short_balance": 153.0,
+      "borrowed_sell": null,
+      "day_trade_ratio": null,
+      "source": "tpex_3insti+tpex_margin",
+      "data_as_of": "2026-12-01T00:00:00",
+      "collected_at": "2026-12-01T13:32:58.217075+00:00",
+      "institutional": {
+        "source": "tpex_3insti",
+        "data_as_of": "2026-12-01T00:00:00",
+        "collected_at": "2026-12-01T13:32:58.217075+00:00"
+      },
+      "margin": {
+        "source": "tpex_margin",
+        "data_as_of": "2026-12-01T00:00:00",
+        "collected_at": "2026-12-01T13:32:58.217048+00:00"
+      }
+    },
+    {
+      "date": "2026-12-02",
+      "foreign_buy": -264436.0,
+      "trust_buy": 195965.0,
+      "dealer_buy": -68002.0,
+      "margin_balance": 4463.0,
+      "margin_change": 183.0,
+      "short_balance": 164.0,
+      "borrowed_sell": null,
+      "day_trade_ratio": null,
+      "source": "tpex_3insti+tpex_margin",
+      "data_as_of": "2026-12-02T00:00:00",
+      "collected_at": "2026-12-02T13:31:34.593656+00:00",
+      "institutional": {
+        "source": "tpex_3insti",
+        "data_as_of": "2026-12-02T00:00:00",
+        "collected_at": "2026-12-02T13:31:34.593656+00:00"
+      },
+      "margin": {
+        "source": "tpex_margin",
+        "data_as_of": "2026-12-02T00:00:00",
+        "collected_at": "2026-12-02T13:31:34.593637+00:00"
+      }
+    },
+    {
+      "date": "2026-12-03",
+      "foreign_buy": 122993.0,
+      "trust_buy": 80400.0,
+      "dealer_buy": 15735.0,
+      "margin_balance": 4687.0,
+      "margin_change": 224.0,
+      "short_balance": 239.0,
+      "borrowed_sell": null,
+      "day_trade_ratio": null,
+      "source": "tpex_3insti+tpex_margin",
+      "data_as_of": "2026-12-03T00:00:00",
+      "collected_at": "2026-12-03T13:33:00.603967+00:00",
+      "institutional": {
+        "source": "tpex_3insti",
+        "data_as_of": "2026-12-03T00:00:00",
+        "collected_at": "2026-12-03T13:33:00.603967+00:00"
+      },
+      "margin": {
+        "source": "tpex_margin",
+        "data_as_of": "2026-12-03T00:00:00",
+        "collected_at": "2026-12-03T13:33:00.603959+00:00"
+      }
+    },
+    {
+      "date": "2026-12-04",
+      "foreign_buy": 185819.0,
+      "trust_buy": -371335.0,
+      "dealer_buy": -4000.0,
+      "margin_balance": 4549.0,
+      "margin_change": -138.0,
+      "short_balance": 172.0,
+      "borrowed_sell": null,
+      "day_trade_ratio": null,
+      "source": "tpex_3insti+tpex_margin",
+      "data_as_of": "2026-12-04T00:00:00",
+      "collected_at": "2026-12-04T13:31:30.267779+00:00",
+      "institutional": {
+        "source": "tpex_3insti",
+        "data_as_of": "2026-12-04T00:00:00",
+        "collected_at": "2026-12-04T13:31:30.267779+00:00"
+      },
+      "margin": {
+        "source": "tpex_margin",
+        "data_as_of": "2026-12-04T00:00:00",
+        "collected_at": "2026-12-04T13:31:30.267759+00:00"
+      }
+    },
+    {
+      "date": "2026-12-07",
+      "foreign_buy": -340743.0,
+      "trust_buy": -91500.0,
+      "dealer_buy": -3744.0,
+      "margin_balance": 4522.0,
+      "margin_change": -27.0,
+      "short_balance": 157.0,
+      "borrowed_sell": null,
+      "day_trade_ratio": null,
+      "source": "tpex_3insti+tpex_margin",
+      "data_as_of": "2026-12-07T00:00:00",
+      "collected_at": "2026-12-07T13:31:58.712820+00:00",
+      "institutional": {
+        "source": "tpex_3insti",
+        "data_as_of": "2026-12-07T00:00:00",
+        "collected_at": "2026-12-07T13:31:58.712820+00:00"
+      },
+      "margin": {
+        "source": "tpex_margin",
+        "data_as_of": "2026-12-07T00:00:00",
+        "collected_at": "2026-12-07T13:31:58.712810+00:00"
+      }
+    },
+    {
+      "date": "2026-12-08",
+      "foreign_buy": 245994.0,
+      "trust_buy": -2000.0,
+      "dealer_buy": 3909.0,
+      "margin_balance": 4346.0,
+      "margin_change": -176.0,
+      "short_balance": 205.0,
+      "borrowed_sell": null,
+      "day_trade_ratio": null,
+      "source": "tpex_3insti+tpex_margin",
+      "data_as_of": "2026-12-08T00:00:00",
+      "collected_at": "2026-12-08T13:31:01.909251+00:00",
+      "institutional": {
+        "source": "tpex_3insti",
+        "data_as_of": "2026-12-08T00:00:00",
+        "collected_at": "2026-12-08T13:31:01.909251+00:00"
+      },
+      "margin": {
+        "source": "tpex_margin",
+        "data_as_of": "2026-12-08T00:00:00",
+        "collected_at": "2026-12-08T13:31:01.909241+00:00"
+      }
+    },
+    {
+      "date": "2026-12-09",
+      "foreign_buy": -401880.0,
+      "trust_buy": 224000.0,
+      "dealer_buy": -19980.0,
+      "margin_balance": 4651.0,
+      "margin_change": 305.0,
+      "short_balance": 204.0,
+      "borrowed_sell": null,
+      "day_trade_ratio": null,
+      "source": "tpex_3insti+tpex_margin",
+      "data_as_of": "2026-12-09T00:00:00",
+      "collected_at": "2026-12-09T13:31:54.126173+00:00",
+      "institutional": {
+        "source": "tpex_3insti",
+        "data_as_of": "2026-12-09T00:00:00",
+        "collected_at": "2026-12-09T13:31:54.126173+00:00"
+      },
+      "margin": {
+        "source": "tpex_margin",
+        "data_as_of": "2026-12-09T00:00:00",
+        "collected_at": "2026-12-09T13:31:54.126163+00:00"
+      }
+    },
+    {
+      "date": "2026-12-10",
+      "foreign_buy": 36135.0,
+      "trust_buy": -148250.0,
+      "dealer_buy": -17967.0,
+      "margin_balance": 4550.0,
+      "margin_change": -101.0,
+      "short_balance": 179.0,
+      "borrowed_sell": null,
+      "day_trade_ratio": null,
+      "source": "tpex_3insti+tpex_margin",
+      "data_as_of": "2026-12-10T00:00:00",
+      "collected_at": "2026-12-10T13:31:18.068355+00:00",
+      "institutional": {
+        "source": "tpex_3insti",
+        "data_as_of": "2026-12-10T00:00:00",
+        "collected_at": "2026-12-10T13:31:18.068355+00:00"
+      },
+      "margin": {
+        "source": "tpex_margin",
+        "data_as_of": "2026-12-10T00:00:00",
+        "collected_at": "2026-12-10T13:31:18.068344+00:00"
+      }
+    },
+    {
+      "date": "2026-12-11",
+      "foreign_buy": -16061.0,
+      "trust_buy": 34000.0,
+      "dealer_buy": -1442.0,
+      "margin_balance": 4444.0,
+      "margin_change": -106.0,
+      "short_balance": 166.0,
+      "borrowed_sell": null,
+      "day_trade_ratio": null,
+      "source": "tpex_3insti+tpex_margin",
+      "data_as_of": "2026-12-11T00:00:00",
+      "collected_at": "2026-12-11T13:31:18.243733+00:00",
+      "institutional": {
+        "source": "tpex_3insti",
+        "data_as_of": "2026-12-11T00:00:00",
+        "collected_at": "2026-12-11T13:31:18.243733+00:00"
+      },
+      "margin": {
+        "source": "tpex_margin",
+        "data_as_of": "2026-12-11T00:00:00",
+        "collected_at": "2026-12-11T13:31:18.243719+00:00"
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "foreign_buy": 263676.0,
+      "trust_buy": -77000.0,
+      "dealer_buy": -21900.0,
+      "margin_balance": 4329.0,
+      "margin_change": -115.0,
+      "short_balance": 100.0,
+      "borrowed_sell": null,
+      "day_trade_ratio": null,
+      "source": "tpex_3insti+tpex_margin",
+      "data_as_of": "2026-12-14T00:00:00",
+      "collected_at": "2026-12-14T13:31:29.419733+00:00",
+      "institutional": {
+        "source": "tpex_3insti",
+        "data_as_of": "2026-12-14T00:00:00",
+        "collected_at": "2026-12-14T13:31:29.419733+00:00"
+      },
+      "margin": {
+        "source": "tpex_margin",
+        "data_as_of": "2026-12-14T00:00:00",
+        "collected_at": "2026-12-14T13:31:29.419710+00:00"
+      }
+    },
+    {
+      "date": "2026-12-15",
+      "foreign_buy": 921684.0,
+      "trust_buy": -613000.0,
+      "dealer_buy": 10458.0,
+      "margin_balance": 4090.0,
+      "margin_change": -239.0,
+      "short_balance": 95.0,
+      "borrowed_sell": null,
+      "day_trade_ratio": null,
+      "source": "tpex_3insti+tpex_margin",
+      "data_as_of": "2026-12-15T00:00:00",
+      "collected_at": "2026-12-15T13:31:50.739316+00:00",
+      "institutional": {
+        "source": "tpex_3insti",
+        "data_as_of": "2026-12-15T00:00:00",
+        "collected_at": "2026-12-15T13:31:50.739316+00:00"
+      },
+      "margin": {
+        "source": "tpex_margin",
+        "data_as_of": "2026-12-15T00:00:00",
+        "collected_at": "2026-12-15T13:31:50.739306+00:00"
+      }
+    },
+    {
+      "date": "2026-12-16",
+      "foreign_buy": 593188.0,
+      "trust_buy": -1206043.0,
+      "dealer_buy": -37109.0,
+      "margin_balance": 4314.0,
+      "margin_change": 224.0,
+      "short_balance": 108.0,
+      "borrowed_sell": null,
+      "day_trade_ratio": null,
+      "source": "tpex_3insti+tpex_margin",
+      "data_as_of": "2026-12-16T00:00:00",
+      "collected_at": "2026-12-16T13:30:56.375625+00:00",
+      "institutional": {
+        "source": "tpex_3insti",
+        "data_as_of": "2026-12-16T00:00:00",
+        "collected_at": "2026-12-16T13:30:56.375625+00:00"
+      },
+      "margin": {
+        "source": "tpex_margin",
+        "data_as_of": "2026-12-16T00:00:00",
+        "collected_at": "2026-12-16T13:30:56.375611+00:00"
+      }
+    },
+    {
+      "date": "2026-12-17",
+      "foreign_buy": -458714.0,
+      "trust_buy": -49400.0,
+      "dealer_buy": 26900.0,
+      "margin_balance": 4489.0,
+      "margin_change": 175.0,
+      "short_balance": 120.0,
+      "borrowed_sell": null,
+      "day_trade_ratio": null,
+      "source": "tpex_3insti+tpex_margin",
+      "data_as_of": "2026-12-17T00:00:00",
+      "collected_at": "2026-12-17T13:31:14.339737+00:00",
+      "institutional": {
+        "source": "tpex_3insti",
+        "data_as_of": "2026-12-17T00:00:00",
+        "collected_at": "2026-12-17T13:31:14.339737+00:00"
+      },
+      "margin": {
+        "source": "tpex_margin",
+        "data_as_of": "2026-12-17T00:00:00",
+        "collected_at": "2026-12-17T13:31:14.339719+00:00"
+      }
+    },
+    {
+      "date": "2026-12-18",
+      "foreign_buy": -793083.0,
+      "trust_buy": -43000.0,
+      "dealer_buy": 18155.0,
+      "margin_balance": 4433.0,
+      "margin_change": -56.0,
+      "short_balance": 77.0,
+      "borrowed_sell": null,
+      "day_trade_ratio": null,
+      "source": "tpex_3insti+tpex_margin",
+      "data_as_of": "2026-12-18T00:00:00",
+      "collected_at": "2026-12-18T13:31:03.562516+00:00",
+      "institutional": {
+        "source": "tpex_3insti",
+        "data_as_of": "2026-12-18T00:00:00",
+        "collected_at": "2026-12-18T13:31:03.562516+00:00"
+      },
+      "margin": {
+        "source": "tpex_margin",
+        "data_as_of": "2026-12-18T00:00:00",
+        "collected_at": "2026-12-18T13:31:03.562498+00:00"
+      }
+    },
+    {
+      "date": "2026-12-21",
+      "foreign_buy": 21459.0,
+      "trust_buy": 27000.0,
+      "dealer_buy": 10190.0,
+      "margin_balance": 4364.0,
+      "margin_change": -69.0,
+      "short_balance": 121.0,
+      "borrowed_sell": null,
+      "day_trade_ratio": null,
+      "source": "tpex_3insti+tpex_margin",
+      "data_as_of": "2026-12-21T00:00:00",
+      "collected_at": "2026-12-21T13:31:28.290176+00:00",
+      "institutional": {
+        "source": "tpex_3insti",
+        "data_as_of": "2026-12-21T00:00:00",
+        "collected_at": "2026-12-21T13:31:28.290176+00:00"
+      },
+      "margin": {
+        "source": "tpex_margin",
+        "data_as_of": "2026-12-21T00:00:00",
+        "collected_at": "2026-12-21T13:31:28.290156+00:00"
+      }
+    },
+    {
+      "date": "2026-12-22",
+      "foreign_buy": -470421.0,
+      "trust_buy": -60000.0,
+      "dealer_buy": -14755.0,
+      "margin_balance": 4450.0,
+      "margin_change": 86.0,
+      "short_balance": 93.0,
+      "borrowed_sell": null,
+      "day_trade_ratio": null,
+      "source": "tpex_3insti+tpex_margin",
+      "data_as_of": "2026-12-22T00:00:00",
+      "collected_at": "2026-12-22T13:32:25.498895+00:00",
+      "institutional": {
+        "source": "tpex_3insti",
+        "data_as_of": "2026-12-22T00:00:00",
+        "collected_at": "2026-12-22T13:32:25.498895+00:00"
+      },
+      "margin": {
+        "source": "tpex_margin",
+        "data_as_of": "2026-12-22T00:00:00",
+        "collected_at": "2026-12-22T13:32:25.498879+00:00"
+      }
+    },
+    {
+      "date": "2026-12-23",
+      "foreign_buy": -456769.0,
+      "trust_buy": -130000.0,
+      "dealer_buy": -5635.0,
+      "margin_balance": 4403.0,
+      "margin_change": -47.0,
+      "short_balance": 64.0,
+      "borrowed_sell": null,
+      "day_trade_ratio": null,
+      "source": "tpex_3insti+tpex_margin",
+      "data_as_of": "2026-12-23T00:00:00",
+      "collected_at": "2026-12-23T13:31:40.023517+00:00",
+      "institutional": {
+        "source": "tpex_3insti",
+        "data_as_of": "2026-12-23T00:00:00",
+        "collected_at": "2026-12-23T13:31:40.023517+00:00"
+      },
+      "margin": {
+        "source": "tpex_margin",
+        "data_as_of": "2026-12-23T00:00:00",
+        "collected_at": "2026-12-23T13:31:40.023495+00:00"
+      }
+    },
+    {
+      "date": "2026-12-24",
+      "foreign_buy": 292543.0,
+      "trust_buy": -888338.0,
+      "dealer_buy": -20162.0,
+      "margin_balance": 4565.0,
+      "margin_change": 162.0,
+      "short_balance": 54.0,
+      "borrowed_sell": null,
+      "day_trade_ratio": null,
+      "source": "tpex_3insti+tpex_margin",
+      "data_as_of": "2026-12-24T00:00:00",
+      "collected_at": "2026-12-24T13:31:20.903976+00:00",
+      "institutional": {
+        "source": "tpex_3insti",
+        "data_as_of": "2026-12-24T00:00:00",
+        "collected_at": "2026-12-24T13:31:20.903976+00:00"
+      },
+      "margin": {
+        "source": "tpex_margin",
+        "data_as_of": "2026-12-24T00:00:00",
+        "collected_at": "2026-12-24T13:31:20.903957+00:00"
+      }
+    },
+    {
+      "date": "2026-12-28",
+      "foreign_buy": 542354.0,
+      "trust_buy": -126150.0,
+      "dealer_buy": 28730.0,
+      "margin_balance": 4422.0,
+      "margin_change": -143.0,
+      "short_balance": 79.0,
+      "borrowed_sell": null,
+      "day_trade_ratio": null,
+      "source": "tpex_3insti+tpex_margin",
+      "data_as_of": "2026-12-28T00:00:00",
+      "collected_at": "2026-12-28T13:30:56.097498+00:00",
+      "institutional": {
+        "source": "tpex_3insti",
+        "data_as_of": "2026-12-28T00:00:00",
+        "collected_at": "2026-12-28T13:30:56.097498+00:00"
+      },
+      "margin": {
+        "source": "tpex_margin",
+        "data_as_of": "2026-12-28T00:00:00",
+        "collected_at": "2026-12-28T13:30:56.097477+00:00"
+      }
+    },
+    {
+      "date": "2026-12-29",
+      "foreign_buy": 210539.0,
+      "trust_buy": -665638.0,
+      "dealer_buy": 60948.0,
+      "margin_balance": 4652.0,
+      "margin_change": 230.0,
+      "short_balance": 81.0,
+      "borrowed_sell": null,
+      "day_trade_ratio": null,
+      "source": "tpex_3insti+tpex_margin",
+      "data_as_of": "2026-12-29T00:00:00",
+      "collected_at": "2026-12-29T13:31:11.046277+00:00",
+      "institutional": {
+        "source": "tpex_3insti",
+        "data_as_of": "2026-12-29T00:00:00",
+        "collected_at": "2026-12-29T13:31:11.046277+00:00"
+      },
+      "margin": {
+        "source": "tpex_margin",
+        "data_as_of": "2026-12-29T00:00:00",
+        "collected_at": "2026-12-29T13:31:11.046267+00:00"
+      }
+    }
+  ],
+  "fundamentals": [
+    {
+      "period_end": "2026-09-30",
+      "fiscal_period": "Q3",
+      "announcement_date": "2026-11-05",
+      "revenue": 3687740.0,
+      "eps": 13.88,
+      "roe": null,
+      "source": "mops_fundamental",
+      "data_as_of": "2026-09-30"
+    },
+    {
+      "period_end": "2026-06-30",
+      "fiscal_period": "Q2",
+      "announcement_date": "2026-08-14",
+      "revenue": 2125567.0,
+      "eps": 7.75,
+      "roe": null,
+      "source": "mops_fundamental",
+      "data_as_of": "2026-06-30"
+    },
+    {
+      "period_end": "2026-03-31",
+      "fiscal_period": "Q1",
+      "announcement_date": "2026-05-15",
+      "revenue": 904389.0,
+      "eps": 3.44,
+      "roe": null,
+      "source": "mops_t163sb04",
+      "data_as_of": "2026-03-31"
+    },
+    {
+      "period_end": "2025-12-31",
+      "fiscal_period": "Q4",
+      "announcement_date": "2026-03-31",
+      "revenue": 2202822.0,
+      "eps": 4.66,
+      "roe": null,
+      "source": "mops_t163sb04",
+      "data_as_of": "2025-12-31"
+    },
+    {
+      "period_end": "2025-09-30",
+      "fiscal_period": "Q3",
+      "announcement_date": "2025-11-14",
+      "revenue": 1560400.0,
+      "eps": 2.59,
+      "roe": null,
+      "source": "mops_t163sb04",
+      "data_as_of": "2025-09-30"
+    },
+    {
+      "period_end": "2025-06-30",
+      "fiscal_period": "Q2",
+      "announcement_date": "2025-08-14",
+      "revenue": 1007596.0,
+      "eps": 1.51,
+      "roe": null,
+      "source": "mops_t163sb04",
+      "data_as_of": "2025-06-30"
+    },
+    {
+      "period_end": "2025-03-31",
+      "fiscal_period": "Q1",
+      "announcement_date": "2025-05-15",
+      "revenue": 454502.0,
+      "eps": 0.46,
+      "roe": null,
+      "source": "mops_t163sb04",
+      "data_as_of": "2025-03-31"
+    },
+    {
+      "period_end": "2024-12-31",
+      "fiscal_period": "Q4",
+      "announcement_date": "2025-03-31",
+      "revenue": 1208422.0,
+      "eps": -0.59,
+      "roe": null,
+      "source": "mops_t163sb04",
+      "data_as_of": "2024-12-31"
+    },
+    {
+      "period_end": "2024-09-30",
+      "fiscal_period": "Q3",
+      "announcement_date": "2024-11-14",
+      "revenue": 919611.0,
+      "eps": -0.68,
+      "roe": null,
+      "source": "mops_t163sb04",
+      "data_as_of": "2024-09-30"
+    },
+    {
+      "period_end": "2024-06-30",
+      "fiscal_period": "Q2",
+      "announcement_date": "2024-08-14",
+      "revenue": 596567.0,
+      "eps": -0.77,
+      "roe": null,
+      "source": "mops_t163sb04",
+      "data_as_of": "2024-06-30"
+    },
+    {
+      "period_end": "2024-03-31",
+      "fiscal_period": "Q1",
+      "announcement_date": "2024-05-15",
+      "revenue": 323979.0,
+      "eps": -0.44,
+      "roe": null,
+      "source": "mops_t163sb04",
+      "data_as_of": "2024-03-31"
+    },
+    {
+      "period_end": "2023-12-31",
+      "fiscal_period": "Q4",
+      "announcement_date": "2024-04-01",
+      "revenue": 1056038.0,
+      "eps": -2.31,
+      "roe": null,
+      "source": "mops_t163sb04",
+      "data_as_of": "2023-12-31"
+    },
+    {
+      "period_end": "2023-09-30",
+      "fiscal_period": "Q3",
+      "announcement_date": "2023-11-14",
+      "revenue": 759290.0,
+      "eps": -1.98,
+      "roe": null,
+      "source": "mops_t163sb04",
+      "data_as_of": "2023-09-30"
+    },
+    {
+      "period_end": "2023-06-30",
+      "fiscal_period": "Q2",
+      "announcement_date": "2023-08-14",
+      "revenue": 580241.0,
+      "eps": -0.78,
+      "roe": null,
+      "source": "mops_t163sb04",
+      "data_as_of": "2023-06-30"
+    },
+    {
+      "period_end": "2023-03-31",
+      "fiscal_period": "Q1",
+      "announcement_date": "2023-05-15",
+      "revenue": 327423.0,
+      "eps": -0.33,
+      "roe": null,
+      "source": "mops_t163sb04",
+      "data_as_of": "2023-03-31"
+    }
+  ],
+  "monthly_revenues": [
+    {
+      "revenue_month": "2026-11",
+      "revenue": 635968.0,
+      "prior_year_revenue": 210280.0,
+      "yoy": 202.4386532242724,
+      "cumulative_revenue": 4893822.0,
+      "announcement_date": "2026-12-04",
+      "announcement_basis": "first_seen",
+      "source": "mops_t187ap05",
+      "data_as_of": "2026-11-30",
+      "corrected": false,
+      "superseded_snapshot": null
+    },
+    {
+      "revenue_month": "2026-10",
+      "revenue": 570114.0,
+      "prior_year_revenue": 201479.0,
+      "yoy": 182.96447768750093,
+      "cumulative_revenue": 4257854.0,
+      "announcement_date": "2026-11-06",
+      "announcement_basis": "first_seen",
+      "source": "mops_t187ap05",
+      "data_as_of": "2026-10-31",
+      "corrected": false,
+      "superseded_snapshot": null
+    },
+    {
+      "revenue_month": "2026-09",
+      "revenue": 540492.0,
+      "prior_year_revenue": 186272.0,
+      "yoy": 190.16277271946402,
+      "cumulative_revenue": 3687740.0,
+      "announcement_date": "2026-10-12",
+      "announcement_basis": "statutory_deadline",
+      "source": "mops_t187ap05",
+      "data_as_of": "2026-09-30",
+      "corrected": false,
+      "superseded_snapshot": null
+    },
+    {
+      "revenue_month": "2026-08",
+      "revenue": 520469.0,
+      "prior_year_revenue": 185285.0,
+      "yoy": 180.9,
+      "cumulative_revenue": 3147247.0,
+      "announcement_date": "2026-09-10",
+      "announcement_basis": "statutory_deadline",
+      "source": "mops_t21sc03",
+      "data_as_of": "2026-08-31",
+      "corrected": false,
+      "superseded_snapshot": null
+    },
+    {
+      "revenue_month": "2026-07",
+      "revenue": 501210.0,
+      "prior_year_revenue": 181246.0,
+      "yoy": 176.53,
+      "cumulative_revenue": 2626778.0,
+      "announcement_date": "2026-08-10",
+      "announcement_basis": "statutory_deadline",
+      "source": "mops_t21sc03",
+      "data_as_of": "2026-07-31",
+      "corrected": false,
+      "superseded_snapshot": null
+    },
+    {
+      "revenue_month": "2026-06",
+      "revenue": 420507.0,
+      "prior_year_revenue": 184322.0,
+      "yoy": 128.13,
+      "cumulative_revenue": 2125567.0,
+      "announcement_date": "2026-07-10",
+      "announcement_basis": "statutory_deadline",
+      "source": "mops_t21sc03",
+      "data_as_of": "2026-06-30",
+      "corrected": false,
+      "superseded_snapshot": null
+    },
+    {
+      "revenue_month": "2026-05",
+      "revenue": 405322.0,
+      "prior_year_revenue": 185217.0,
+      "yoy": 118.83,
+      "cumulative_revenue": 1705061.0,
+      "announcement_date": "2026-06-10",
+      "announcement_basis": "statutory_deadline",
+      "source": "mops_t21sc03",
+      "data_as_of": "2026-05-31",
+      "corrected": false,
+      "superseded_snapshot": null
+    },
+    {
+      "revenue_month": "2026-04",
+      "revenue": 395349.0,
+      "prior_year_revenue": 183555.0,
+      "yoy": 115.38,
+      "cumulative_revenue": 1299739.0,
+      "announcement_date": "2026-05-11",
+      "announcement_basis": "statutory_deadline",
+      "source": "mops_t21sc03",
+      "data_as_of": "2026-04-30",
+      "corrected": false,
+      "superseded_snapshot": null
+    },
+    {
+      "revenue_month": "2026-03",
+      "revenue": 343319.0,
+      "prior_year_revenue": 181318.0,
+      "yoy": 89.34,
+      "cumulative_revenue": 904389.0,
+      "announcement_date": "2026-04-10",
+      "announcement_basis": "statutory_deadline",
+      "source": "mops_t21sc03",
+      "data_as_of": "2026-03-31",
+      "corrected": false,
+      "superseded_snapshot": null
+    },
+    {
+      "revenue_month": "2026-02",
+      "revenue": 290300.0,
+      "prior_year_revenue": 151644.0,
+      "yoy": 91.43,
+      "cumulative_revenue": 561070.0,
+      "announcement_date": "2026-03-10",
+      "announcement_basis": "statutory_deadline",
+      "source": "mops_t21sc03",
+      "data_as_of": "2026-02-28",
+      "corrected": false,
+      "superseded_snapshot": null
+    },
+    {
+      "revenue_month": "2026-01",
+      "revenue": 270770.0,
+      "prior_year_revenue": 121540.0,
+      "yoy": 122.78,
+      "cumulative_revenue": 270770.0,
+      "announcement_date": "2026-02-10",
+      "announcement_basis": "statutory_deadline",
+      "source": "mops_t21sc03",
+      "data_as_of": "2026-01-31",
+      "corrected": false,
+      "superseded_snapshot": null
+    },
+    {
+      "revenue_month": "2025-12",
+      "revenue": 230664.0,
+      "prior_year_revenue": 89084.0,
+      "yoy": 158.92,
+      "cumulative_revenue": 2202822.0,
+      "announcement_date": "2026-01-12",
+      "announcement_basis": "statutory_deadline",
+      "source": "mops_t21sc03",
+      "data_as_of": "2025-12-31",
+      "corrected": false,
+      "superseded_snapshot": null
+    }
+  ],
+  "events": [
+    {
+      "date": "2026-12-21",
+      "type": "material_information",
+      "title": "本公司有價證券近期多次達公布注意交易資訊標準，故公告\r\n相關訊息，以利投資人區別暸解",
+      "description": "1.事實發生日:115/12/21\n2.發生緣由:依財團法人中華民國證券櫃檯買賣中心通知辦理。\n3.公司每股面額(元):10元\n4.財務業務資訊（倘公司股票每股面額非10元，每股盈餘、每股淨值\n及每股股利等，與其他每股面額10元之公司可能無法直接比較，建議\n投資人參考公開資訊觀測站公佈之財務比率分析資料，包含股價淨值比\n、股東權益報酬率、股利殖利率及本益比等，以保障自身權益）:\n(1)單月\n                          最近一月單月       去年同月      與去年同期增減%\n                             (115/11)          (114/11)\n--------------------------------------------------------------------------\n營業收入(百萬元)               636             210            203%\n稅前淨利(百萬元)               294              70            320%\n本期淨利(百萬元)               235              56            320%\n每股盈餘(元)(除權後追溯調整)  2.31            0.60            284%\n==========================================================================\n(2)單季\n                          最近一季單季       去年同期      與去年同期增減%\n                           (115第3季)       (114第3季)\n--------------------------------------------------------------------------\n營業收入(百萬元)             1,562             553            182%\n稅前淨利(百萬元)               777             124            527%\n本期淨利(百萬元)               621              99            527%\n每股盈餘(元)(除權後追溯調整)  6.12            0.98            525%\n==========================================================================\n(3)最近四季累計\n                          114年第4季至115年第3季\n--------------------------------------------------------------------------\n營業收入(百萬元)                  4,330\n稅前淨利(百萬元)                  1,987\n本期淨利(百萬元)                  1,598\n每股盈餘(元)(除權後追溯調整)      15.76\n\n5.有無「財團法人中華民國證券櫃檯買賣中心對有價證券上櫃公司\n重大訊息之查證暨公開處理程序 」第4條所列重大訊息之情事（如\n「有」，請說明）:無\n6.有無「財團法人中華民國證券櫃檯買賣中心對有價證券上櫃公司\n重大訊息之查證暨公開處理程序」第11條所列重大訊息說明記者會\n之情事:無\n7.其他應敘明事項:\n(1)以上115年11月及去年同期比較數之財務資料係本公司採IFRS會計準則編製之\n   數字，未經會計師查核(閱)，僅供投資人參考。\n(2)最近一季115年第3季係指單季數字，非為最近財務報告中之累計數字，且係\n   本公司採IFRS下編製之數字，業經會計師查核(閱)，僅供投資人參考。\n(3)最近四季累計係本公司114年第4季至115年第3季採IFRS編製之數字，業經\n   會計師查核(閱)，僅供投資人參考。",
+      "source": "mops_material_information",
+      "data_as_of": "2026-12-21"
+    },
+    {
+      "date": "2026-12-02",
+      "type": "material_information",
+      "title": "本公司受邀參加高盛證券Asia Tech Tour會議",
+      "description": "符合條款第四條第XX款：12\r\n事實發生日：115/12/07\r\n1.召開法人說明會之日期：115/12/07\r\n2.召開法人說明會之時間：14 時 00 分 \r\n3.召開法人說明會之地點：高盛證券台北辦公室\r\n4.法人說明會擇要訊息：本公司受邀參加高盛證券Asia Tech Tour會議，說明本公司之營運概況。\r\n5.其他應敘明事項：無\r\n完整財務業務資訊請至公開資訊觀測站之法人說明會一覽表或法說會項目下查閱。",
+      "source": "mops_material_information",
+      "data_as_of": "2026-12-02"
+    },
+    {
+      "date": "2026-11-20",
+      "type": "material_information",
+      "title": "本公司有價證券近期多次達公布注意交易資訊標準，故公告\r\n相關訊息，以利投資人區別暸解",
+      "description": null,
+      "source": "mops_material_information",
+      "data_as_of": "2026-11-20"
+    },
+    {
+      "date": "2026-11-06",
+      "type": "material_information",
+      "title": "本公司受邀參加櫃買中心與凱基證券聯合舉辦之「2026 TPEx & KGI HK Corporate Day 」",
+      "description": null,
+      "source": "mops_material_information",
+      "data_as_of": "2026-11-06"
+    },
+    {
+      "date": "2026-10-28",
+      "type": "material_information",
+      "title": "公告本公司董事會通過115年第三季財務報告",
+      "description": "1.提報董事會或經董事會決議日期:115/10/28\n2.審計委員會通過日期:115/10/28\n3.財務報告或年度自結財務資訊報導期間\n起訖日期(XXX/XX/XX~XXX/XX/XX):115/01/01~115/09/30\n4.1月1日累計至本期止營業收入(仟元):3,687,740\n5.1月1日累計至本期止營業毛利(毛損) (仟元):2,111,612\n6.1月1日累計至本期止營業利益(損失) (仟元):1,717,268\n7.1月1日累計至本期止稅前淨利(淨損) (仟元): 1,759,240\n8.1月1日累計至本期止本期淨利(淨損) (仟元):1,407,401\n9.1月1日累計至本期止歸屬於母公司業主淨利(損) (仟元):1,407,401\n10.1月1日累計至本期止基本每股盈餘(損失) (元):13.88\n11.期末總資產(仟元):10,311,792\n12.期末總負債(仟元):4,411,721\n13.期末歸屬於母公司業主之權益(仟元):5,900,071\n14.其他應敘明事項:無。",
+      "source": "mops_material_information",
+      "data_as_of": "2026-10-28"
+    },
+    {
+      "date": "2026-10-20",
+      "type": "material_information",
+      "title": "本公司受邀參加元大證券所舉辦之線上法人說明會",
+      "description": "符合條款第四條第XX款：12\r\n事實發生日：115/10/28\r\n1.召開法人說明會之日期：115/10/28\r\n2.召開法人說明會之時間：14 時 00 分 \r\n3.召開法人說明會之地點：線上會議\r\n4.法人說明會擇要訊息：本公司受邀參加元大證券所舉辦之線上法人說明會，說明本公司2026年第3季營運概況。\r\n法說會網址: https://yuanta-cbd.webex.com/yuanta-cbd/j.php?MTID=m6d159a3783dc3527d0b05d3199b649bc，會議號： 2512 021 2535，密碼： 3081，本會議將以中文進行。\r\n5.其他應敘明事項：無\r\n完整財務業務資訊請至公開資訊觀測站之法人說明會一覽表或法說會項目下查閱。",
+      "source": "mops_material_information",
+      "data_as_of": "2026-10-20"
+    },
+    {
+      "date": "2026-09-15",
+      "type": "material_information",
+      "title": "公告本公司取得機器設備",
+      "description": null,
+      "source": "mops_material_information",
+      "data_as_of": "2026-09-15"
+    },
+    {
+      "date": "2026-08-28",
+      "type": "material_information",
+      "title": "本公司受邀參加Citi 2026 Semicon Tour",
+      "description": null,
+      "source": "mops_material_information",
+      "data_as_of": "2026-08-28"
+    },
+    {
+      "date": "2026-08-27",
+      "type": "material_information",
+      "title": "公告本公司限制員工權利新股增資基準日",
+      "description": null,
+      "source": "mops_material_information",
+      "data_as_of": "2026-08-27"
+    },
+    {
+      "date": "2026-08-26",
+      "type": "material_information",
+      "title": "公告本公司取得機器設備",
+      "description": null,
+      "source": "mops_material_information",
+      "data_as_of": "2026-08-26"
+    },
+    {
+      "date": "2026-08-26",
+      "type": "material_information",
+      "title": "公告本公司董事會通過購置機器設備投資案",
+      "description": null,
+      "source": "mops_material_information",
+      "data_as_of": "2026-08-26"
+    },
+    {
+      "date": "2026-08-26",
+      "type": "material_information",
+      "title": "公告本公司董事會決議簽訂磷化銦基板採購合約",
+      "description": null,
+      "source": "mops_material_information",
+      "data_as_of": "2026-08-26"
+    },
+    {
+      "date": "2026-08-26",
+      "type": "material_information",
+      "title": "公告本公司董事會決議簽訂磷化銦基板長期採購合約",
+      "description": null,
+      "source": "mops_material_information",
+      "data_as_of": "2026-08-26"
+    },
+    {
+      "date": "2026-08-26",
+      "type": "material_information",
+      "title": "公告本公司董事會決議通過與客戶簽訂長期供貨合約",
+      "description": null,
+      "source": "mops_material_information",
+      "data_as_of": "2026-08-26"
+    },
+    {
+      "date": "2026-08-21",
+      "type": "material_information",
+      "title": "本公司可轉換公司債聯亞二(代號：30812)達公布注\r\n意交易資訊標準，故公告相關訊息，以利投資人區別瞭解。",
+      "description": null,
+      "source": "mops_material_information",
+      "data_as_of": "2026-08-21"
+    },
+    {
+      "date": "2026-08-20",
+      "type": "material_information",
+      "title": "本公司取得廠務工程公告",
+      "description": null,
+      "source": "mops_material_information",
+      "data_as_of": "2026-08-20"
+    },
+    {
+      "date": "2026-08-20",
+      "type": "material_information",
+      "title": "本公司可轉換公司債聯亞一(代號：30811)達公布注\r\n意交易資訊標準，故公告相關訊息，以利投資人區別瞭解。",
+      "description": null,
+      "source": "mops_material_information",
+      "data_as_of": "2026-08-20"
+    },
+    {
+      "date": "2026-08-19",
+      "type": "material_information",
+      "title": "本公司有價證券近期多次達公布注意交易資訊標準，故公告\r\n相關訊息，以利投資人區別暸解",
+      "description": null,
+      "source": "mops_material_information",
+      "data_as_of": "2026-08-19"
+    },
+    {
+      "date": "2026-08-13",
+      "type": "material_information",
+      "title": "本公司取得廠務工程公告",
+      "description": null,
+      "source": "mops_material_information",
+      "data_as_of": "2026-08-13"
+    },
+    {
+      "date": "2026-08-12",
+      "type": "material_information",
+      "title": "公告本公司國內第二次無擔保轉換公司債收足價款",
+      "description": null,
+      "source": "mops_material_information",
+      "data_as_of": "2026-08-12"
+    },
+    {
+      "date": "2026-08-12",
+      "type": "material_information",
+      "title": "公告本公司董事會通過115年第二季財務報告",
+      "description": null,
+      "source": "mops_material_information",
+      "data_as_of": "2026-08-12"
+    },
+    {
+      "date": "2026-08-11",
+      "type": "material_information",
+      "title": "公告本公司國內第一次有擔保轉換公司債收足價款",
+      "description": null,
+      "source": "mops_material_information",
+      "data_as_of": "2026-08-11"
+    }
+  ],
+  "data_quality": [
+    {
+      "entity_type": "instrument",
+      "entity_key": "TPEx:3081",
+      "as_of_date": "2026-12-28",
+      "status": "complete",
+      "missing_fields": [],
+      "checks": {
+        "source": "TPEx",
+        "backfill_start": "2026-12-28"
+      },
+      "source": "tpex",
+      "checked_at": "2026-12-28T13:31:39.387817+00:00"
+    },
+    {
+      "entity_type": "instrument",
+      "entity_key": "TPEx:3081",
+      "as_of_date": "2026-12-25",
+      "status": "missing",
+      "missing_fields": [
+        "ohlcv"
+      ],
+      "checks": {
+        "source": "TPEx",
+        "backfill_start": "2026-12-25"
+      },
+      "source": "tpex",
+      "checked_at": "2026-12-25T15:01:15.354921+00:00"
+    },
+    {
+      "entity_type": "instrument",
+      "entity_key": "TPEx:3081",
+      "as_of_date": "2026-12-10",
+      "status": "complete",
+      "missing_fields": [],
+      "checks": {
+        "source": "TPEx",
+        "backfill_start": "2026-12-10"
+      },
+      "source": "tpex",
+      "checked_at": "2026-12-10T13:31:59.101240+00:00"
+    },
+    {
+      "entity_type": "instrument",
+      "entity_key": "TPEx:3081",
+      "as_of_date": "2026-12-09",
+      "status": "complete",
+      "missing_fields": [],
+      "checks": {
+        "source": "TPEx",
+        "backfill_start": "2026-12-09"
+      },
+      "source": "tpex",
+      "checked_at": "2026-12-09T13:33:08.172553+00:00"
+    },
+    {
+      "entity_type": "instrument",
+      "entity_key": "TPEx:3081",
+      "as_of_date": "2026-12-08",
+      "status": "complete",
+      "missing_fields": [],
+      "checks": {
+        "source": "TPEx",
+        "backfill_start": "2026-12-08"
+      },
+      "source": "tpex",
+      "checked_at": "2026-12-08T13:31:52.421422+00:00"
+    },
+    {
+      "entity_type": "instrument",
+      "entity_key": "TPEx:3081",
+      "as_of_date": "2026-12-07",
+      "status": "complete",
+      "missing_fields": [],
+      "checks": {
+        "source": "TPEx",
+        "backfill_start": "2026-12-07"
+      },
+      "source": "tpex",
+      "checked_at": "2026-12-07T13:32:47.570683+00:00"
+    },
+    {
+      "entity_type": "instrument",
+      "entity_key": "TPEx:3081",
+      "as_of_date": "2026-12-04",
+      "status": "complete",
+      "missing_fields": [],
+      "checks": {
+        "source": "TPEx",
+        "backfill_start": "2026-12-04"
+      },
+      "source": "tpex",
+      "checked_at": "2026-12-04T13:32:00.143532+00:00"
+    },
+    {
+      "entity_type": "instrument",
+      "entity_key": "TPEx:3081",
+      "as_of_date": "2026-12-03",
+      "status": "complete",
+      "missing_fields": [],
+      "checks": {
+        "source": "TPEx",
+        "backfill_start": "2026-12-03"
+      },
+      "source": "tpex",
+      "checked_at": "2026-12-03T13:33:29.910828+00:00"
+    },
+    {
+      "entity_type": "instrument",
+      "entity_key": "TPEx:3081",
+      "as_of_date": "2026-12-02",
+      "status": "complete",
+      "missing_fields": [],
+      "checks": {
+        "source": "TPEx",
+        "backfill_start": "2026-12-02"
+      },
+      "source": "tpex",
+      "checked_at": "2026-12-02T13:32:04.212860+00:00"
+    },
+    {
+      "entity_type": "instrument",
+      "entity_key": "TPEx:3081",
+      "as_of_date": "2026-12-01",
+      "status": "complete",
+      "missing_fields": [],
+      "checks": {
+        "source": "TPEx",
+        "backfill_start": "2026-12-01"
+      },
+      "source": "tpex",
+      "checked_at": "2026-12-01T13:33:26.334176+00:00"
+    }
+  ],
+  "product_time": {
+    "version": "product-time/v1",
+    "scope": "action_summary",
+    "availability_truth": "not_asserted",
+    "timezone_policy": {
+      "display_timezone": "Asia/Taipei",
+      "known_instant": "UTC_normalized_then_displayed_in_Asia_Taipei",
+      "date_only": "calendar_date_without_timezone_conversion",
+      "naive_or_missing": "unknown_with_reason"
+    },
+    "roles": {
+      "market_date": {
+        "role": "market_date",
+        "status": "known",
+        "precision": "date",
+        "value": "2026-12-29",
+        "utc": null,
+        "date": "2026-12-29",
+        "source": "market_bar.trading_date",
+        "evidence": null,
+        "ref": null,
+        "reason": null,
+        "timezone_policy": "calendar_date_no_timezone_conversion"
+      },
+      "event_date": {
+        "role": "event_date",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "decision.events",
+        "evidence": null,
+        "ref": null,
+        "reason": "action_event_date_not_unique",
+        "timezone_policy": "not_applicable"
+      },
+      "event_at": {
+        "role": "event_at",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "decision",
+        "evidence": null,
+        "ref": null,
+        "reason": "action_event_at_not_persisted",
+        "timezone_policy": "not_applicable"
+      },
+      "published_at": {
+        "role": "published_at",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "decision",
+        "evidence": null,
+        "ref": null,
+        "reason": "action_published_at_not_persisted",
+        "timezone_policy": "not_applicable"
+      },
+      "first_available_at": {
+        "role": "first_available_at",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "decision",
+        "evidence": null,
+        "ref": null,
+        "reason": "action_first_available_at_not_persisted",
+        "timezone_policy": "not_applicable"
+      },
+      "collected_at": {
+        "role": "collected_at",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "decision",
+        "evidence": null,
+        "ref": null,
+        "reason": "action_collected_at_not_persisted",
+        "timezone_policy": "not_applicable"
+      },
+      "revision_available_at": {
+        "role": "revision_available_at",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "decision",
+        "evidence": null,
+        "ref": null,
+        "reason": "action_revision_available_at_not_persisted",
+        "timezone_policy": "not_applicable"
+      },
+      "decision_at": {
+        "role": "decision_at",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "decision",
+        "evidence": null,
+        "ref": null,
+        "reason": "legacy_decision_at_not_persisted",
+        "timezone_policy": "not_applicable"
+      },
+      "generated_at": {
+        "role": "generated_at",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "decision",
+        "evidence": null,
+        "ref": null,
+        "reason": "legacy_generated_at_not_persisted_with_timezone",
+        "timezone_policy": "not_applicable"
+      },
+      "earliest_execution_at": {
+        "role": "earliest_execution_at",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "signal.earliest_execution_date",
+        "evidence": null,
+        "ref": null,
+        "reason": "action_earliest_execution_at_not_persisted",
+        "timezone_policy": "not_applicable"
+      },
+      "earliest_execution_date": {
+        "role": "earliest_execution_date",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "signal.earliest_execution_date",
+        "evidence": null,
+        "ref": null,
+        "reason": "action_earliest_execution_date_not_persisted",
+        "timezone_policy": "not_applicable"
+      }
+    },
+    "response_generated_at": "2026-12-30T08:26:23.895452+00:00",
+    "legacy": {
+      "as_of": "2026-12-29",
+      "data_cutoff": "2026-12-29",
+      "price_as_of": "2026-12-29",
+      "earliest_execution_date": null,
+      "generated_at": "2026-12-30T08:26:23.895452+00:00",
+      "generated_at_role": "legacy_response_assembly_time",
+      "run_finished_at": "2026-12-29T13:31:53.796718"
+    },
+    "limitations": [
+      "This is a read-time product projection; it does not assert source availability truth.",
+      "Decision data_cutoff/as_of and earliest_execution_date are calendar dates; they do not establish an instant.",
+      "earliest_execution_at remains unknown until an actual timezone-aware execution instant is persisted.",
+      "A unique related event is required before an action can expose an event date; multiple events fail closed.",
+      "An ingestion run finished_at is retained as a legacy run timestamp and is not promoted to collected_at for an action.",
+      "Historical decision and generation times are not persisted by the legacy action projection.",
+      "The legacy generated_at field is retained as a response-assembly compatibility value; response_generated_at is not historical generated_at."
+    ]
+  },
+  "response_generated_at": "2026-12-30T08:26:23.895452+00:00",
+  "quality_summary": {
+    "market": {
+      "status": "complete",
+      "label": "當日行情來源完整",
+      "as_of": "2026-12-29",
+      "missing_fields": [],
+      "source": "official"
+    },
+    "research": {
+      "status": "complete",
+      "label": "策略判斷資料完整",
+      "as_of": "2026-12-29",
+      "missing_fields": [],
+      "action_state": "no_condition"
+    },
+    "instrument": "TPEx:3081"
+  },
+  "decision_summary": {
+    "instrument": {
+      "id": 1466,
+      "exchange": "TPEx",
+      "symbol": "3081",
+      "name": "聯亞",
+      "instrument_type": "stock",
+      "etf_category": null
+    },
+    "as_of": "2026-12-29",
+    "generated_at": "2026-12-30T08:26:23.895452+00:00",
+    "product_time": {
+      "version": "product-time/v1",
+      "scope": "action_summary",
+      "availability_truth": "not_asserted",
+      "timezone_policy": {
+        "display_timezone": "Asia/Taipei",
+        "known_instant": "UTC_normalized_then_displayed_in_Asia_Taipei",
+        "date_only": "calendar_date_without_timezone_conversion",
+        "naive_or_missing": "unknown_with_reason"
+      },
+      "roles": {
+        "market_date": {
+          "role": "market_date",
+          "status": "known",
+          "precision": "date",
+          "value": "2026-12-29",
+          "utc": null,
+          "date": "2026-12-29",
+          "source": "market_bar.trading_date",
+          "evidence": null,
+          "ref": null,
+          "reason": null,
+          "timezone_policy": "calendar_date_no_timezone_conversion"
+        },
+        "event_date": {
+          "role": "event_date",
+          "status": "unknown",
+          "precision": "none",
+          "value": null,
+          "utc": null,
+          "date": null,
+          "source": "decision.events",
+          "evidence": null,
+          "ref": null,
+          "reason": "action_event_date_not_unique",
+          "timezone_policy": "not_applicable"
+        },
+        "event_at": {
+          "role": "event_at",
+          "status": "unknown",
+          "precision": "none",
+          "value": null,
+          "utc": null,
+          "date": null,
+          "source": "decision",
+          "evidence": null,
+          "ref": null,
+          "reason": "action_event_at_not_persisted",
+          "timezone_policy": "not_applicable"
+        },
+        "published_at": {
+          "role": "published_at",
+          "status": "unknown",
+          "precision": "none",
+          "value": null,
+          "utc": null,
+          "date": null,
+          "source": "decision",
+          "evidence": null,
+          "ref": null,
+          "reason": "action_published_at_not_persisted",
+          "timezone_policy": "not_applicable"
+        },
+        "first_available_at": {
+          "role": "first_available_at",
+          "status": "unknown",
+          "precision": "none",
+          "value": null,
+          "utc": null,
+          "date": null,
+          "source": "decision",
+          "evidence": null,
+          "ref": null,
+          "reason": "action_first_available_at_not_persisted",
+          "timezone_policy": "not_applicable"
+        },
+        "collected_at": {
+          "role": "collected_at",
+          "status": "unknown",
+          "precision": "none",
+          "value": null,
+          "utc": null,
+          "date": null,
+          "source": "decision",
+          "evidence": null,
+          "ref": null,
+          "reason": "action_collected_at_not_persisted",
+          "timezone_policy": "not_applicable"
+        },
+        "revision_available_at": {
+          "role": "revision_available_at",
+          "status": "unknown",
+          "precision": "none",
+          "value": null,
+          "utc": null,
+          "date": null,
+          "source": "decision",
+          "evidence": null,
+          "ref": null,
+          "reason": "action_revision_available_at_not_persisted",
+          "timezone_policy": "not_applicable"
+        },
+        "decision_at": {
+          "role": "decision_at",
+          "status": "unknown",
+          "precision": "none",
+          "value": null,
+          "utc": null,
+          "date": null,
+          "source": "decision",
+          "evidence": null,
+          "ref": null,
+          "reason": "legacy_decision_at_not_persisted",
+          "timezone_policy": "not_applicable"
+        },
+        "generated_at": {
+          "role": "generated_at",
+          "status": "unknown",
+          "precision": "none",
+          "value": null,
+          "utc": null,
+          "date": null,
+          "source": "decision",
+          "evidence": null,
+          "ref": null,
+          "reason": "legacy_generated_at_not_persisted_with_timezone",
+          "timezone_policy": "not_applicable"
+        },
+        "earliest_execution_at": {
+          "role": "earliest_execution_at",
+          "status": "unknown",
+          "precision": "none",
+          "value": null,
+          "utc": null,
+          "date": null,
+          "source": "signal.earliest_execution_date",
+          "evidence": null,
+          "ref": null,
+          "reason": "action_earliest_execution_at_not_persisted",
+          "timezone_policy": "not_applicable"
+        },
+        "earliest_execution_date": {
+          "role": "earliest_execution_date",
+          "status": "unknown",
+          "precision": "none",
+          "value": null,
+          "utc": null,
+          "date": null,
+          "source": "signal.earliest_execution_date",
+          "evidence": null,
+          "ref": null,
+          "reason": "action_earliest_execution_date_not_persisted",
+          "timezone_policy": "not_applicable"
+        }
+      },
+      "response_generated_at": "2026-12-30T08:26:23.895452+00:00",
+      "legacy": {
+        "as_of": "2026-12-29",
+        "data_cutoff": "2026-12-29",
+        "price_as_of": "2026-12-29",
+        "earliest_execution_date": null,
+        "generated_at": "2026-12-30T08:26:23.895452+00:00",
+        "generated_at_role": "legacy_response_assembly_time",
+        "run_finished_at": "2026-12-29T13:31:53.796718"
+      },
+      "limitations": [
+        "This is a read-time product projection; it does not assert source availability truth.",
+        "Decision data_cutoff/as_of and earliest_execution_date are calendar dates; they do not establish an instant.",
+        "earliest_execution_at remains unknown until an actual timezone-aware execution instant is persisted.",
+        "A unique related event is required before an action can expose an event date; multiple events fail closed.",
+        "An ingestion run finished_at is retained as a legacy run timestamp and is not promoted to collected_at for an action.",
+        "Historical decision and generation times are not persisted by the legacy action projection.",
+        "The legacy generated_at field is retained as a response-assembly compatibility value; response_generated_at is not historical generated_at."
+      ]
+    },
+    "response_generated_at": "2026-12-30T08:26:23.895452+00:00",
+    "level_semantics": {
+      "version": "signal-level-semantics/v1",
+      "kind": "unknown",
+      "reason": "strategy_or_version_not_allowlisted",
+      "strategy": {
+        "name": null,
+        "version": null
+      },
+      "formula": {
+        "version": null,
+        "source": null,
+        "reason": "strategy_or_version_not_allowlisted"
+      },
+      "fields": {
+        "trigger_price": {
+          "role": "unknown",
+          "label_zh": "價位（語意未確認）",
+          "source_field": "trigger_price",
+          "reason": "strategy_or_version_not_allowlisted"
+        },
+        "entry_low": {
+          "role": "unknown",
+          "label_zh": "價位（語意未確認）",
+          "source_field": "pullback_low",
+          "reason": "strategy_or_version_not_allowlisted"
+        },
+        "entry_high": {
+          "role": "unknown",
+          "label_zh": "價位（語意未確認）",
+          "source_field": "pullback_high",
+          "reason": "strategy_or_version_not_allowlisted"
+        },
+        "invalid_price": {
+          "role": "unknown",
+          "label_zh": "價位（語意未確認）",
+          "source_field": "invalid_price",
+          "reason": "strategy_or_version_not_allowlisted"
+        },
+        "target_1": {
+          "role": "unknown",
+          "label_zh": "價位（語意未確認）",
+          "source_field": "target_1",
+          "reason": "strategy_or_version_not_allowlisted"
+        },
+        "target_2": {
+          "role": "unknown",
+          "label_zh": "價位（語意未確認）",
+          "source_field": "target_2",
+          "reason": "strategy_or_version_not_allowlisted"
+        }
+      },
+      "price_basis": {
+        "value": null,
+        "reason": "strategy_or_version_not_allowlisted"
+      },
+      "cost_included": {
+        "value": null,
+        "reason": "strategy_or_version_not_allowlisted"
+      },
+      "decision_at": {
+        "value": null,
+        "reason": "strategy_or_version_not_allowlisted"
+      },
+      "generated_at": {
+        "value": null,
+        "reason": "strategy_or_version_not_allowlisted"
+      },
+      "response_generated_at": "2026-12-30T08:26:23.895452+00:00"
+    },
+    "action_state": "no_condition",
+    "action_label_zh": "暫無條件",
+    "action_instruction": "現在：先觀察，尚無成立條件。",
+    "display_action": "暫無研究條件",
+    "display_instruction": "資料足夠，但目前尚未符合研究條件；持續觀察。",
+    "display_reasons": [
+      "至少一個有效族群具備 TAIEX 相對強弱與成員門檻"
+    ],
+    "primary_reason": {
+      "label": "突破條件差 4 項：價格、族群、法人、融資",
+      "scope": "breakout"
+    },
+    "primary_levels": {},
+    "data_status": {
+      "source": "official_snapshot",
+      "market": "complete",
+      "strategy": "complete"
+    },
+    "context_badges": [
+      "族群觀察"
+    ],
+    "detail_url": "/stocks/TPEx/3081",
+    "data_gap": null,
+    "gap_reasons": [],
+    "priority": 5,
+    "held": false,
+    "position_quantity_status": "absent",
+    "watchlisted": false,
+    "current_price": 1390.0,
+    "market_read": {
+      "status": "known",
+      "invalid_fields": []
+    },
+    "price_as_of": "2026-12-29",
+    "previous_close": 1320.0,
+    "price_change": 70.0,
+    "price_change_pct": 0.05303030303030303,
+    "price_change_status": "known",
+    "trigger_kind": null,
+    "trigger_price": null,
+    "entry_low": null,
+    "entry_high": null,
+    "invalid_price": null,
+    "stop_price": null,
+    "target_1": null,
+    "target_2": null,
+    "risk_reward": null,
+    "earliest_execution_date": null,
+    "primary_strategy": null,
+    "alternative_strategies": [
+      "breakout_v3",
+      "pullback_v4"
+    ],
+    "strategies": [
+      {
+        "strategy": "breakout_v3",
+        "signal_id": 235765,
+        "signal_key": "analysis-TPEx-3081-2026-12-29-breakout_v3-3.0.0",
+        "signal_date": "2026-12-29",
+        "status": "observation",
+        "data_quality": "complete",
+        "rationale": "breakout=rejected:close_not_above_prior_20_day_high,group_relative_strength_not_positive,institutional_flow_materially_adverse,margin_financing_increase_abnormal; pullback=rejected:ma20_not_above_ma60,close_below_ma60,close_outside_ma20_support_zone,pullback_volume_ratio_outside_range,group_relative_strength_not_positive,institutional_flow_materially_adverse,margin_financing_increase_abnormal; group=official-industry-657bfca32dacb091; required inputs complete",
+        "levels": {
+          "trigger_price": null,
+          "entry_low": null,
+          "entry_high": null,
+          "invalid_price": null,
+          "target_1": null,
+          "target_2": null
+        },
+        "risk_reward": null,
+        "confidence_semantics": {
+          "version": "signal-confidence/v2",
+          "kind": "not_calibrated",
+          "is_calibrated": false,
+          "is_probability": false,
+          "display_label_zh": "未校準；非預測勝率"
+        },
+        "level_semantics": {
+          "version": "signal-level-semantics/v1",
+          "kind": "rule_reference",
+          "reason": "canonical_v1_allowlist",
+          "strategy": {
+            "name": "breakout_v3",
+            "version": "3.0.0"
+          },
+          "formula": {
+            "version": "legacy-risk-levels/v1",
+            "source": "backend.app.strategies.base.risk_levels",
+            "reason": null,
+            "expression": "risk=max(atr if truthy else entry*0.02, entry*0.01); invalid=max(0.01, entry-risk); target_1=entry+1.6*risk; target_2=entry+3*risk",
+            "rounding": "round each returned level to 2 decimal places"
+          },
+          "fields": {
+            "trigger_price": {
+              "role": "rule_trigger",
+              "label_zh": "規則觸發價",
+              "source_field": "breakout_price"
+            },
+            "invalid_price": {
+              "role": "rule_invalidation_reference",
+              "label_zh": "規則失效參考價",
+              "source_field": "invalid_price"
+            },
+            "target_1": {
+              "role": "rule_reference_target",
+              "label_zh": "規則參考目標一",
+              "source_field": "target_1"
+            },
+            "target_2": {
+              "role": "rule_reference_target",
+              "label_zh": "規則參考目標二",
+              "source_field": "target_2"
+            }
+          },
+          "price_basis": {
+            "value": null,
+            "reason": "legacy_price_basis_not_persisted"
+          },
+          "cost_included": {
+            "value": false,
+            "reason": "legacy_level_formula_excludes_costs"
+          },
+          "decision_at": {
+            "value": null,
+            "reason": "legacy_decision_at_not_persisted"
+          },
+          "generated_at": {
+            "value": null,
+            "reason": "legacy_generated_at_not_persisted_with_timezone"
+          },
+          "response_generated_at": "2026-12-30T08:26:23.895452+00:00"
+        },
+        "product_time": {
+          "version": "product-time/v1",
+          "scope": "signal",
+          "availability_truth": "not_asserted",
+          "timezone_policy": {
+            "display_timezone": "Asia/Taipei",
+            "known_instant": "UTC_normalized_then_displayed_in_Asia_Taipei",
+            "date_only": "calendar_date_without_timezone_conversion",
+            "naive_or_missing": "unknown_with_reason"
+          },
+          "roles": {
+            "market_date": {
+              "role": "market_date",
+              "status": "known",
+              "precision": "date",
+              "value": "2026-12-29",
+              "utc": null,
+              "date": "2026-12-29",
+              "source": "signal.signal_date",
+              "evidence": null,
+              "ref": null,
+              "reason": null,
+              "timezone_policy": "calendar_date_no_timezone_conversion"
+            },
+            "event_date": {
+              "role": "event_date",
+              "status": "unknown",
+              "precision": "none",
+              "value": null,
+              "utc": null,
+              "date": null,
+              "source": "signal",
+              "evidence": null,
+              "ref": null,
+              "reason": "signal_event_date_not_persisted",
+              "timezone_policy": "not_applicable"
+            },
+            "event_at": {
+              "role": "event_at",
+              "status": "unknown",
+              "precision": "none",
+              "value": null,
+              "utc": null,
+              "date": null,
+              "source": "signal",
+              "evidence": null,
+              "ref": null,
+              "reason": "signal_event_at_not_persisted",
+              "timezone_policy": "not_applicable"
+            },
+            "published_at": {
+              "role": "published_at",
+              "status": "unknown",
+              "precision": "none",
+              "value": null,
+              "utc": null,
+              "date": null,
+              "source": "signal",
+              "evidence": null,
+              "ref": null,
+              "reason": "signal_published_at_not_persisted",
+              "timezone_policy": "not_applicable"
+            },
+            "first_available_at": {
+              "role": "first_available_at",
+              "status": "unknown",
+              "precision": "none",
+              "value": null,
+              "utc": null,
+              "date": null,
+              "source": "signal",
+              "evidence": null,
+              "ref": null,
+              "reason": "signal_first_available_at_not_persisted",
+              "timezone_policy": "not_applicable"
+            },
+            "collected_at": {
+              "role": "collected_at",
+              "status": "unknown",
+              "precision": "none",
+              "value": null,
+              "utc": null,
+              "date": null,
+              "source": "signal",
+              "evidence": null,
+              "ref": null,
+              "reason": "signal_collected_at_not_persisted",
+              "timezone_policy": "not_applicable"
+            },
+            "revision_available_at": {
+              "role": "revision_available_at",
+              "status": "unknown",
+              "precision": "none",
+              "value": null,
+              "utc": null,
+              "date": null,
+              "source": "signal",
+              "evidence": null,
+              "ref": null,
+              "reason": "signal_revision_available_at_not_persisted",
+              "timezone_policy": "not_applicable"
+            },
+            "decision_at": {
+              "role": "decision_at",
+              "status": "unknown",
+              "precision": "none",
+              "value": null,
+              "utc": null,
+              "date": null,
+              "source": "signal",
+              "evidence": null,
+              "ref": null,
+              "reason": "legacy_decision_at_not_persisted",
+              "timezone_policy": "not_applicable"
+            },
+            "generated_at": {
+              "role": "generated_at",
+              "status": "unknown",
+              "precision": "none",
+              "value": null,
+              "utc": null,
+              "date": null,
+              "source": "signal",
+              "evidence": null,
+              "ref": null,
+              "reason": "legacy_generated_at_not_persisted_with_timezone",
+              "timezone_policy": "not_applicable"
+            },
+            "earliest_execution_at": {
+              "role": "earliest_execution_at",
+              "status": "unknown",
+              "precision": "none",
+              "value": null,
+              "utc": null,
+              "date": null,
+              "source": "signal.earliest_execution_date",
+              "evidence": null,
+              "ref": null,
+              "reason": "legacy_earliest_execution_date_is_date_only",
+              "timezone_policy": "not_applicable"
+            },
+            "earliest_execution_date": {
+              "role": "earliest_execution_date",
+              "status": "known",
+              "precision": "date",
+              "value": "2026-12-30",
+              "utc": null,
+              "date": "2026-12-30",
+              "source": "signal.earliest_execution_date",
+              "evidence": null,
+              "ref": null,
+              "reason": null,
+              "timezone_policy": "calendar_date_no_timezone_conversion"
+            }
+          },
+          "response_generated_at": "2026-12-30T08:26:23.895452+00:00",
+          "legacy": {
+            "signal_date": "2026-12-29",
+            "data_cutoff": "2026-12-29 13:30 Asia/Taipei",
+            "earliest_execution_date": "2026-12-30",
+            "execution_date": null,
+            "created_at": "2026-12-29T13:41:16.285367"
+          },
+          "limitations": [
+            "This is a read-time product projection; it does not assert source availability truth.",
+            "signal_date and earliest_execution_date are calendar dates only; neither is an instant.",
+            "earliest_execution_at remains unknown until an actual timezone-aware execution instant is persisted.",
+            "Legacy data_cutoff and naive created_at are preserved but cannot establish historical decision or generation time.",
+            "Arbitrary rule_evidence markers are not accepted as time evidence."
+          ]
+        },
+        "response_generated_at": "2026-12-30T08:26:23.895452+00:00",
+        "earliest_execution_date": "2026-12-30",
+        "missing": [],
+        "wait_missing": [
+          "trigger_price",
+          "invalid_price",
+          "target_1",
+          "risk_reward"
+        ],
+        "evidence": {
+          "strategy": "breakout_v3",
+          "strategy_version": "3.0.0",
+          "group_member_return_lookup": {
+            "version": "group-member-return-lookup/v1",
+            "member_return_identity_version": "instrument-id-v1",
+            "group_id": "official-industry-657bfca32dacb091",
+            "group_score_date": "2026-12-29",
+            "requested": {
+              "instrument_id": 1466,
+              "exchange": "TPEx",
+              "symbol": "3081"
+            },
+            "matched": {
+              "instrument_id": 1466,
+              "exchange": "TPEx",
+              "symbol": "3081"
+            },
+            "mode": "instrument_id",
+            "reason": "matched"
+          },
+          "confidence_semantics": {
+            "version": "signal-confidence/v2",
+            "kind": "not_calibrated",
+            "is_calibrated": false,
+            "is_probability": false,
+            "display_label_zh": "未校準；非預測勝率"
+          },
+          "actionable": false,
+          "breakout": {
+            "state": "rejected",
+            "reasons": [
+              "close_not_above_prior_20_day_high",
+              "group_relative_strength_not_positive",
+              "institutional_flow_materially_adverse",
+              "margin_financing_increase_abnormal"
+            ]
+          },
+          "pullback": {
+            "state": "rejected",
+            "reasons": [
+              "ma20_not_above_ma60",
+              "close_below_ma60",
+              "close_outside_ma20_support_zone",
+              "pullback_volume_ratio_outside_range",
+              "group_relative_strength_not_positive",
+              "institutional_flow_materially_adverse",
+              "margin_financing_increase_abnormal"
+            ]
+          },
+          "inputs": {
+            "prior_20_highs": [
+              1530.0,
+              1680.0,
+              1845.0,
+              1830.0,
+              1920.0,
+              1615.0,
+              1655.0,
+              1700.0,
+              1820.0,
+              1525.0,
+              1535.0,
+              1440.0,
+              1430.0,
+              1560.0,
+              1655.0,
+              1600.0,
+              1620.0,
+              1505.0,
+              1355.0,
+              1325.0
+            ],
+            "prior_20_volumes": [
+              1135744,
+              1421289,
+              5667019,
+              4477614,
+              6382550,
+              2433046,
+              4700397,
+              4807871,
+              4258112,
+              422436,
+              3930422,
+              4256090,
+              7367226,
+              3019458,
+              6841012,
+              4942742,
+              4854134,
+              3151559,
+              5180591,
+              3668316
+            ],
+            "group_excess_return_20d": -0.034471758630976734,
+            "institutional_flow_to_turnover_ratio_5d": -0.3894709845941743,
+            "strategy_institutional_flow_to_average_volume_ratio_5d": -0.3894709845941743,
+            "institutional_flow_ratio_denominator": "average_daily_volume_20d",
+            "institutional_flow_formula_version": "institutional-flow/v2-shares-per-share-volume",
+            "margin_balance_change_ratio_5d": 0.06599450045829514,
+            "margin_eligibility": "applicable",
+            "margin_zero_base": null,
+            "bar_count_60d": 545,
+            "ma20": 1529.25,
+            "ma60": 1997.666667
+          },
+          "risk_validation": {
+            "valid": false,
+            "errors": [
+              "entry_price_must_be_finite_and_positive",
+              "invalid_price_must_be_finite_and_positive",
+              "target_1_must_be_finite_and_positive"
+            ]
+          },
+          "execution": {
+            "signal_time": "T_close",
+            "earliest": "2026-12-30",
+            "calendar": {
+              "source": "twse_holiday_schedule",
+              "raw_payload_ids": [
+                9123
+              ],
+              "missing_reason": null
+            },
+            "fill_policy": "next_session_open_or_better_plus_adverse_slippage",
+            "execution_slippage_bps": 5.0,
+            "round_trip_transaction_cost_bps": 30.0,
+            "return_measure": "adjusted_close_divided_by_filled_entry_minus_one_minus_round_trip_cost"
+          }
+        },
+        "open_plan_id": null
+      },
+      {
+        "strategy": "pullback_v4",
+        "signal_id": 235766,
+        "signal_key": "analysis-TPEx-3081-2026-12-29-pullback_v4-4.0.0",
+        "signal_date": "2026-12-29",
+        "status": "observation",
+        "data_quality": "complete",
+        "rationale": "breakout=rejected:close_not_above_prior_20_day_high,group_relative_strength_not_positive,institutional_flow_materially_adverse,margin_financing_increase_abnormal; pullback=rejected:ma20_not_above_ma60,close_below_ma60,close_outside_ma20_support_zone,pullback_volume_ratio_outside_range,group_relative_strength_not_positive,institutional_flow_materially_adverse,margin_financing_increase_abnormal; group=official-industry-657bfca32dacb091; required inputs complete",
+        "levels": {
+          "trigger_price": null,
+          "entry_low": null,
+          "entry_high": null,
+          "invalid_price": null,
+          "target_1": null,
+          "target_2": null
+        },
+        "risk_reward": null,
+        "confidence_semantics": {
+          "version": "signal-confidence/v2",
+          "kind": "not_calibrated",
+          "is_calibrated": false,
+          "is_probability": false,
+          "display_label_zh": "未校準；非預測勝率"
+        },
+        "level_semantics": {
+          "version": "signal-level-semantics/v1",
+          "kind": "rule_reference",
+          "reason": "canonical_v1_allowlist",
+          "strategy": {
+            "name": "pullback_v4",
+            "version": "4.0.0"
+          },
+          "formula": {
+            "version": "pullback-zone-midpoint/v1",
+            "source": "backend.app.strategies.base.risk_levels+zone_midpoint",
+            "reason": null,
+            "expression": "risk=max(atr if truthy else close*0.02, close*0.01); invalid=max(0.01, close-risk); target_1=close+1.6*risk; target_2=close+3*risk; reference_entry=round((pullback_low+pullback_high)/2, 2)",
+            "rounding": "round each returned level to 2 decimal places"
+          },
+          "fields": {
+            "trigger_price": {
+              "role": "rule_calculation_reference",
+              "label_zh": "規則計算參考價",
+              "source_field": "reference_entry"
+            },
+            "entry_low": {
+              "role": "rule_observation_zone",
+              "label_zh": "規則回踩觀察區下緣",
+              "source_field": "pullback_low"
+            },
+            "entry_high": {
+              "role": "rule_observation_zone",
+              "label_zh": "規則回踩觀察區上緣",
+              "source_field": "pullback_high"
+            },
+            "invalid_price": {
+              "role": "rule_invalidation_reference",
+              "label_zh": "規則失效參考價",
+              "source_field": "invalid_price"
+            },
+            "target_1": {
+              "role": "rule_reference_target",
+              "label_zh": "規則參考目標一",
+              "source_field": "target_1"
+            },
+            "target_2": {
+              "role": "rule_reference_target",
+              "label_zh": "規則參考目標二",
+              "source_field": "target_2"
+            }
+          },
+          "price_basis": {
+            "value": null,
+            "reason": "legacy_price_basis_not_persisted"
+          },
+          "cost_included": {
+            "value": false,
+            "reason": "legacy_level_formula_excludes_costs"
+          },
+          "decision_at": {
+            "value": null,
+            "reason": "legacy_decision_at_not_persisted"
+          },
+          "generated_at": {
+            "value": null,
+            "reason": "legacy_generated_at_not_persisted_with_timezone"
+          },
+          "response_generated_at": "2026-12-30T08:26:23.895452+00:00"
+        },
+        "product_time": {
+          "version": "product-time/v1",
+          "scope": "signal",
+          "availability_truth": "not_asserted",
+          "timezone_policy": {
+            "display_timezone": "Asia/Taipei",
+            "known_instant": "UTC_normalized_then_displayed_in_Asia_Taipei",
+            "date_only": "calendar_date_without_timezone_conversion",
+            "naive_or_missing": "unknown_with_reason"
+          },
+          "roles": {
+            "market_date": {
+              "role": "market_date",
+              "status": "known",
+              "precision": "date",
+              "value": "2026-12-29",
+              "utc": null,
+              "date": "2026-12-29",
+              "source": "signal.signal_date",
+              "evidence": null,
+              "ref": null,
+              "reason": null,
+              "timezone_policy": "calendar_date_no_timezone_conversion"
+            },
+            "event_date": {
+              "role": "event_date",
+              "status": "unknown",
+              "precision": "none",
+              "value": null,
+              "utc": null,
+              "date": null,
+              "source": "signal",
+              "evidence": null,
+              "ref": null,
+              "reason": "signal_event_date_not_persisted",
+              "timezone_policy": "not_applicable"
+            },
+            "event_at": {
+              "role": "event_at",
+              "status": "unknown",
+              "precision": "none",
+              "value": null,
+              "utc": null,
+              "date": null,
+              "source": "signal",
+              "evidence": null,
+              "ref": null,
+              "reason": "signal_event_at_not_persisted",
+              "timezone_policy": "not_applicable"
+            },
+            "published_at": {
+              "role": "published_at",
+              "status": "unknown",
+              "precision": "none",
+              "value": null,
+              "utc": null,
+              "date": null,
+              "source": "signal",
+              "evidence": null,
+              "ref": null,
+              "reason": "signal_published_at_not_persisted",
+              "timezone_policy": "not_applicable"
+            },
+            "first_available_at": {
+              "role": "first_available_at",
+              "status": "unknown",
+              "precision": "none",
+              "value": null,
+              "utc": null,
+              "date": null,
+              "source": "signal",
+              "evidence": null,
+              "ref": null,
+              "reason": "signal_first_available_at_not_persisted",
+              "timezone_policy": "not_applicable"
+            },
+            "collected_at": {
+              "role": "collected_at",
+              "status": "unknown",
+              "precision": "none",
+              "value": null,
+              "utc": null,
+              "date": null,
+              "source": "signal",
+              "evidence": null,
+              "ref": null,
+              "reason": "signal_collected_at_not_persisted",
+              "timezone_policy": "not_applicable"
+            },
+            "revision_available_at": {
+              "role": "revision_available_at",
+              "status": "unknown",
+              "precision": "none",
+              "value": null,
+              "utc": null,
+              "date": null,
+              "source": "signal",
+              "evidence": null,
+              "ref": null,
+              "reason": "signal_revision_available_at_not_persisted",
+              "timezone_policy": "not_applicable"
+            },
+            "decision_at": {
+              "role": "decision_at",
+              "status": "unknown",
+              "precision": "none",
+              "value": null,
+              "utc": null,
+              "date": null,
+              "source": "signal",
+              "evidence": null,
+              "ref": null,
+              "reason": "legacy_decision_at_not_persisted",
+              "timezone_policy": "not_applicable"
+            },
+            "generated_at": {
+              "role": "generated_at",
+              "status": "unknown",
+              "precision": "none",
+              "value": null,
+              "utc": null,
+              "date": null,
+              "source": "signal",
+              "evidence": null,
+              "ref": null,
+              "reason": "legacy_generated_at_not_persisted_with_timezone",
+              "timezone_policy": "not_applicable"
+            },
+            "earliest_execution_at": {
+              "role": "earliest_execution_at",
+              "status": "unknown",
+              "precision": "none",
+              "value": null,
+              "utc": null,
+              "date": null,
+              "source": "signal.earliest_execution_date",
+              "evidence": null,
+              "ref": null,
+              "reason": "legacy_earliest_execution_date_is_date_only",
+              "timezone_policy": "not_applicable"
+            },
+            "earliest_execution_date": {
+              "role": "earliest_execution_date",
+              "status": "known",
+              "precision": "date",
+              "value": "2026-12-30",
+              "utc": null,
+              "date": "2026-12-30",
+              "source": "signal.earliest_execution_date",
+              "evidence": null,
+              "ref": null,
+              "reason": null,
+              "timezone_policy": "calendar_date_no_timezone_conversion"
+            }
+          },
+          "response_generated_at": "2026-12-30T08:26:23.895452+00:00",
+          "legacy": {
+            "signal_date": "2026-12-29",
+            "data_cutoff": "2026-12-29 13:30 Asia/Taipei",
+            "earliest_execution_date": "2026-12-30",
+            "execution_date": null,
+            "created_at": "2026-12-29T13:41:16.285369"
+          },
+          "limitations": [
+            "This is a read-time product projection; it does not assert source availability truth.",
+            "signal_date and earliest_execution_date are calendar dates only; neither is an instant.",
+            "earliest_execution_at remains unknown until an actual timezone-aware execution instant is persisted.",
+            "Legacy data_cutoff and naive created_at are preserved but cannot establish historical decision or generation time.",
+            "Arbitrary rule_evidence markers are not accepted as time evidence."
+          ]
+        },
+        "response_generated_at": "2026-12-30T08:26:23.895452+00:00",
+        "earliest_execution_date": "2026-12-30",
+        "missing": [],
+        "wait_missing": [
+          "entry_low",
+          "entry_high",
+          "invalid_price",
+          "target_1",
+          "risk_reward"
+        ],
+        "evidence": {
+          "strategy": "pullback_v4",
+          "strategy_version": "4.0.0",
+          "group_member_return_lookup": {
+            "version": "group-member-return-lookup/v1",
+            "member_return_identity_version": "instrument-id-v1",
+            "group_id": "official-industry-657bfca32dacb091",
+            "group_score_date": "2026-12-29",
+            "requested": {
+              "instrument_id": 1466,
+              "exchange": "TPEx",
+              "symbol": "3081"
+            },
+            "matched": {
+              "instrument_id": 1466,
+              "exchange": "TPEx",
+              "symbol": "3081"
+            },
+            "mode": "instrument_id",
+            "reason": "matched"
+          },
+          "confidence_semantics": {
+            "version": "signal-confidence/v2",
+            "kind": "not_calibrated",
+            "is_calibrated": false,
+            "is_probability": false,
+            "display_label_zh": "未校準；非預測勝率"
+          },
+          "actionable": false,
+          "breakout": {
+            "state": "rejected",
+            "reasons": [
+              "close_not_above_prior_20_day_high",
+              "group_relative_strength_not_positive",
+              "institutional_flow_materially_adverse",
+              "margin_financing_increase_abnormal"
+            ]
+          },
+          "pullback": {
+            "state": "rejected",
+            "reasons": [
+              "ma20_not_above_ma60",
+              "close_below_ma60",
+              "close_outside_ma20_support_zone",
+              "pullback_volume_ratio_outside_range",
+              "group_relative_strength_not_positive",
+              "institutional_flow_materially_adverse",
+              "margin_financing_increase_abnormal"
+            ]
+          },
+          "inputs": {
+            "prior_20_highs": [
+              1530.0,
+              1680.0,
+              1845.0,
+              1830.0,
+              1920.0,
+              1615.0,
+              1655.0,
+              1700.0,
+              1820.0,
+              1525.0,
+              1535.0,
+              1440.0,
+              1430.0,
+              1560.0,
+              1655.0,
+              1600.0,
+              1620.0,
+              1505.0,
+              1355.0,
+              1325.0
+            ],
+            "prior_20_volumes": [
+              1135744,
+              1421289,
+              5667019,
+              4477614,
+              6382550,
+              2433046,
+              4700397,
+              4807871,
+              4258112,
+              422436,
+              3930422,
+              4256090,
+              7367226,
+              3019458,
+              6841012,
+              4942742,
+              4854134,
+              3151559,
+              5180591,
+              3668316
+            ],
+            "group_excess_return_20d": -0.034471758630976734,
+            "institutional_flow_to_turnover_ratio_5d": -0.3894709845941743,
+            "strategy_institutional_flow_to_average_volume_ratio_5d": -0.3894709845941743,
+            "institutional_flow_ratio_denominator": "average_daily_volume_20d",
+            "institutional_flow_formula_version": "institutional-flow/v2-shares-per-share-volume",
+            "margin_balance_change_ratio_5d": 0.06599450045829514,
+            "margin_eligibility": "applicable",
+            "margin_zero_base": null,
+            "bar_count_60d": 545,
+            "ma20": 1529.25,
+            "ma60": 1997.666667
+          },
+          "risk_validation": {
+            "valid": false,
+            "errors": [
+              "entry_price_must_be_finite_and_positive",
+              "invalid_price_must_be_finite_and_positive",
+              "target_1_must_be_finite_and_positive"
+            ]
+          },
+          "execution": {
+            "signal_time": "T_close",
+            "earliest": "2026-12-30",
+            "calendar": {
+              "source": "twse_holiday_schedule",
+              "raw_payload_ids": [
+                9123
+              ],
+              "missing_reason": null
+            },
+            "fill_policy": "next_session_open_or_better_plus_adverse_slippage",
+            "execution_slippage_bps": 5.0,
+            "round_trip_transaction_cost_bps": 30.0,
+            "return_measure": "adjusted_close_divided_by_filled_entry_minus_one_minus_round_trip_cost"
+          }
+        },
+        "open_plan_id": null
+      }
+    ],
+    "reasons": [
+      "至少一個有效族群具備 TAIEX 相對強弱與成員門檻"
+    ],
+    "conflicts": [],
+    "evidence_refs": [
+      "ingestion_run:8767",
+      "market_bar:1216264",
+      "raw_payload:26687",
+      "raw_payload:25252",
+      "raw_payload:25506",
+      "raw_payload:25741",
+      "raw_payload:26439",
+      "raw_payload:26688",
+      "signal:235765",
+      "signal:235766",
+      "theme:theme-silicon-photonics",
+      "theme:official-industry-657bfca32dacb091"
+    ],
+    "data_quality": "complete",
+    "blocking_reasons": [],
+    "missing_data_priority": [],
+    "theme_ids": [
+      "theme-silicon-photonics",
+      "official-industry-657bfca32dacb091"
+    ],
+    "event_ids": [
+      25198,
+      22634,
+      21259,
+      16647,
+      421
+    ],
+    "data_cutoff": "2026-12-29",
+    "coverage": {
+      "coverage_status": "verified",
+      "verified_taiex_sessions": 120,
+      "eligible_sessions": 120,
+      "effective_bar_sessions": 120,
+      "effective_chip_sessions": 120,
+      "missing_bars_to_20": 0,
+      "missing_bars_to_60": 0,
+      "missing_chips_to_20": 0,
+      "missing_chips_to_60": 0,
+      "missing_bar_dates_to_20": [],
+      "missing_bar_dates_to_60": [],
+      "missing_chip_dates_to_20": [],
+      "missing_chip_dates_to_60": [],
+      "no_trade_dates_to_20": [],
+      "no_trade_dates_to_60": [],
+      "suspended_dates_to_60": [],
+      "quote_not_listed_dates_to_60": [],
+      "invalid_bar_dates_to_60": [],
+      "halted_dates_to_60": [],
+      "halt_periods_to_60": [],
+      "coverage_reasons": [],
+      "ipo_stage": null
+    },
+    "stop_price_semantics": {
+      "kind": "unknown",
+      "label": "價位（語意未確認）",
+      "origin": null,
+      "source_field": null,
+      "is_rule_reference": false,
+      "reason": "no_rule_or_position_stop"
+    }
+  },
+  "coverage": {
+    "coverage_status": "verified",
+    "verified_taiex_sessions": 120,
+    "eligible_sessions": 120,
+    "effective_bar_sessions": 120,
+    "effective_chip_sessions": 120,
+    "missing_bars_to_20": 0,
+    "missing_bars_to_60": 0,
+    "missing_chips_to_20": 0,
+    "missing_chips_to_60": 0,
+    "missing_bar_dates_to_20": [],
+    "missing_bar_dates_to_60": [],
+    "missing_chip_dates_to_20": [],
+    "missing_chip_dates_to_60": [],
+    "no_trade_dates_to_20": [],
+    "no_trade_dates_to_60": [],
+    "suspended_dates_to_60": [],
+    "quote_not_listed_dates_to_60": [],
+    "invalid_bar_dates_to_60": [],
+    "halted_dates_to_60": [],
+    "halt_periods_to_60": [],
+    "coverage_reasons": [],
+    "ipo_stage": null
+  },
+  "trading_halt": null,
+  "news_cutoff": {
+    "as_of": "2026-12-29",
+    "filter": "verified_publication_or_event",
+    "limit": 20
+  },
+  "candidate": null,
+  "strategy_board": {
+    "as_of": "2026-12-29",
+    "levels_version": "strategy_levels_v3",
+    "candidate": null,
+    "liquidity": {
+      "average_volume_lots_20d": 4371.966,
+      "state": "ok",
+      "unit": "lots",
+      "data_as_of": "2026-12-29",
+      "minimum_lots": 1000,
+      "below_minimum": false,
+      "candidate_exclusion": null,
+      "score_version": "candidate_score_v7"
+    },
+    "strategies": [
+      {
+        "strategy": "breakout_v3",
+        "label": "突破條件",
+        "version": "3.0.0",
+        "entry_type": "breakout",
+        "status": "observation",
+        "signal_id": 235765,
+        "signal_date": "2026-12-29",
+        "earliest_execution_date": "2026-12-30",
+        "levels": {
+          "kind": "observation",
+          "display_label": "條件未成立・觀察價位",
+          "availability": "levels",
+          "next_session_date": "2026-12-30",
+          "trigger_price": 1925.0,
+          "zone_low": null,
+          "zone_high": null,
+          "min_volume": 5246360,
+          "max_volume": null,
+          "reference_entry": 1925.0,
+          "entry_low": null,
+          "entry_high": null,
+          "invalid_price": 1795.71,
+          "target_1": 2131.86,
+          "target_2": 2312.86,
+          "risk_reward": 1.6,
+          "reachable_next_session": false,
+          "price_basis": "score_date_raw_basis",
+          "missing_inputs": [],
+          "missing_labels": []
+        },
+        "levels_missing": false,
+        "risk_reward_shortfall": null,
+        "unmet": [
+          "breakout_price",
+          "group_relative_strength",
+          "institutional_flow",
+          "margin_financing"
+        ],
+        "missing": [],
+        "missing_labels": [],
+        "conditions": [
+          {
+            "code": "eligibility",
+            "kind": "eligibility",
+            "satisfied": true,
+            "actual": null,
+            "threshold": null,
+            "threshold_high": null,
+            "operator": null,
+            "reasons": [],
+            "next_session": null
+          },
+          {
+            "code": "required_inputs",
+            "kind": "data",
+            "satisfied": true,
+            "actual": null,
+            "threshold": null,
+            "threshold_high": null,
+            "operator": null,
+            "reasons": [],
+            "next_session": null
+          },
+          {
+            "code": "breakout_price",
+            "kind": "price",
+            "satisfied": false,
+            "actual": 1390.0,
+            "threshold": 1920.0,
+            "threshold_high": null,
+            "operator": "gt",
+            "reasons": [],
+            "next_session": {
+              "min_close": 1925.0,
+              "gap": 0.384892
+            }
+          },
+          {
+            "code": "breakout_volume",
+            "kind": "volume",
+            "satisfied": true,
+            "actual": 1.364593,
+            "threshold": 1.2,
+            "threshold_high": null,
+            "operator": "gte",
+            "reasons": [],
+            "next_session": {
+              "min_volume": 5246360
+            }
+          },
+          {
+            "code": "group_relative_strength",
+            "kind": "confirmation",
+            "satisfied": false,
+            "actual": -0.034471758630976734,
+            "threshold": 0.0,
+            "threshold_high": null,
+            "operator": "gt",
+            "reasons": [],
+            "next_session": null
+          },
+          {
+            "code": "institutional_flow",
+            "kind": "confirmation",
+            "satisfied": false,
+            "actual": -0.3894709845941743,
+            "threshold": -0.003,
+            "threshold_high": null,
+            "operator": "gte",
+            "reasons": [],
+            "next_session": null
+          },
+          {
+            "code": "margin_financing",
+            "kind": "confirmation",
+            "satisfied": false,
+            "actual": 0.06599450045829514,
+            "threshold": 0.05,
+            "threshold_high": null,
+            "operator": "lte",
+            "reasons": [],
+            "next_session": null
+          }
+        ]
+      },
+      {
+        "strategy": "pullback_v4",
+        "label": "回踩條件",
+        "version": "4.0.0",
+        "entry_type": "pullback",
+        "status": "observation",
+        "signal_id": 235766,
+        "signal_date": "2026-12-29",
+        "earliest_execution_date": "2026-12-30",
+        "levels": {
+          "kind": "observation",
+          "display_label": "條件未成立・觀察價位",
+          "availability": "trend_unreachable",
+          "next_session_date": "2026-12-30",
+          "trigger_price": null,
+          "zone_low": null,
+          "zone_high": null,
+          "min_volume": null,
+          "max_volume": null,
+          "reference_entry": null,
+          "entry_low": null,
+          "entry_high": null,
+          "invalid_price": null,
+          "target_1": null,
+          "target_2": null,
+          "risk_reward": null,
+          "reachable_next_session": null,
+          "price_basis": "score_date_raw_basis",
+          "missing_inputs": [
+            "trend_cannot_pass_within_support_zone"
+          ],
+          "missing_labels": [
+            "下一交易日收盤無法同時讓 20 日均線站上 60 日均線並落在支撐區"
+          ]
+        },
+        "levels_missing": false,
+        "risk_reward_shortfall": null,
+        "unmet": [
+          "pullback_trend",
+          "pullback_above_ma60",
+          "pullback_support_zone",
+          "pullback_volume",
+          "group_relative_strength",
+          "institutional_flow",
+          "margin_financing"
+        ],
+        "missing": [],
+        "missing_labels": [],
+        "conditions": [
+          {
+            "code": "eligibility",
+            "kind": "eligibility",
+            "satisfied": true,
+            "actual": null,
+            "threshold": null,
+            "threshold_high": null,
+            "operator": null,
+            "reasons": [],
+            "next_session": null
+          },
+          {
+            "code": "required_inputs",
+            "kind": "data",
+            "satisfied": true,
+            "actual": null,
+            "threshold": null,
+            "threshold_high": null,
+            "operator": null,
+            "reasons": [],
+            "next_session": null
+          },
+          {
+            "code": "pullback_history",
+            "kind": "data",
+            "satisfied": true,
+            "actual": 545,
+            "threshold": 60,
+            "threshold_high": null,
+            "operator": "gte",
+            "reasons": [],
+            "next_session": {
+              "bar_count": 546
+            }
+          },
+          {
+            "code": "pullback_trend",
+            "kind": "trend",
+            "satisfied": false,
+            "actual": 1529.25,
+            "threshold": 1997.666667,
+            "threshold_high": null,
+            "operator": "gt",
+            "reasons": [],
+            "next_session": {
+              "min_close": 15245.0
+            }
+          },
+          {
+            "code": "pullback_above_ma60",
+            "kind": "trend",
+            "satisfied": false,
+            "actual": 1390.0,
+            "threshold": 1997.666667,
+            "threshold_high": null,
+            "operator": "gte",
+            "reasons": [],
+            "next_session": {
+              "min_close": 1990.0
+            }
+          },
+          {
+            "code": "pullback_support_zone",
+            "kind": "price",
+            "satisfied": false,
+            "actual": 1390.0,
+            "threshold": 1483.3725,
+            "threshold_high": 1559.835,
+            "operator": "between",
+            "reasons": [],
+            "next_session": {
+              "min_close": 1475.0,
+              "max_close": 1550.0
+            }
+          },
+          {
+            "code": "pullback_volume",
+            "kind": "volume",
+            "satisfied": false,
+            "actual": 1.364593,
+            "threshold": 0.6,
+            "threshold_high": 1.2,
+            "operator": "between",
+            "reasons": [],
+            "next_session": {
+              "min_volume": 2623180,
+              "max_volume": 5246359
+            }
+          },
+          {
+            "code": "group_relative_strength",
+            "kind": "confirmation",
+            "satisfied": false,
+            "actual": -0.034471758630976734,
+            "threshold": 0.0,
+            "threshold_high": null,
+            "operator": "gt",
+            "reasons": [],
+            "next_session": null
+          },
+          {
+            "code": "institutional_flow",
+            "kind": "confirmation",
+            "satisfied": false,
+            "actual": -0.3894709845941743,
+            "threshold": -0.003,
+            "threshold_high": null,
+            "operator": "gte",
+            "reasons": [],
+            "next_session": null
+          },
+          {
+            "code": "margin_financing",
+            "kind": "confirmation",
+            "satisfied": false,
+            "actual": 0.06599450045829514,
+            "threshold": 0.05,
+            "threshold_high": null,
+            "operator": "lte",
+            "reasons": [],
+            "next_session": null
+          }
+        ]
+      }
+    ]
+  }
+}

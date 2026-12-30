@@ -1,0 +1,240 @@
+{
+  "rule": "/news?category=domestic&limit=100（依 next_cursor 往後翻到 D 之前為止，最多 40 頁）中台北發布日 = D（2026-12-29）且有 AI 判讀的前 5 則，API 順序",
+  "items": [
+    {
+      "id": "55717",
+      "title": "台股新增7檔處置股關到明年！3檔熱門資安股入列、「這網通廠」也中鏢",
+      "source": {
+        "name": "Yahoo奇摩股市",
+        "url": "https://tw.stock.yahoo.com/news/%E5%8F%B0%E8%82%A1%E6%96%B0%E5%A2%9E7%E6%AA%94%E8%99%95%E7%BD%AE%E8%82%A1%E9%97%9C%E5%88%B0%E6%98%8E%E5%B9%B4-3%E6%AA%94%E7%86%B1%E9%96%80%E8%B3%87%E5%AE%89%E8%82%A1%E5%85%A5%E5%88%97-%E9%80%99%E7%B6%B2%E9%80%9A%E5%BB%A0-%E4%B9%9F%E4%B8%AD%E9%8F%A2-153600539.html",
+        "url_kind": "item"
+      },
+      "published_at": "2026-12-29T15:36:00+00:00",
+      "summary": "[FTNN新聞網]記者王凱暄／綜合報導證交所、櫃買中心於今（29）日公布新一波處置名單，共有7檔個股位列名單上，包括資安股中華資安（7765）、奧義賽博-KY創（7...",
+      "description": "[FTNN新聞網]記者王凱暄／綜合報導證交所、櫃買中心於今（29）日公布新一波處置名單，共有7檔個股位列名單上，包括資安股中華資安（7765）、奧義賽博-KY創（7...",
+      "instruments": [
+        {
+          "exchange": "TWSE",
+          "symbol": "7765",
+          "name": "中華資安"
+        },
+        {
+          "exchange": "TWSE",
+          "symbol": "7823",
+          "name": "奧義賽博-KY創"
+        }
+      ],
+      "themes": [],
+      "ai": {
+        "inference": true,
+        "status": "done",
+        "summary": "證交所、櫃買中心29日公布新一波處置名單，共7檔個股，包括中華資安、奧義賽博-KY創。",
+        "symbol_candidates": [
+          {
+            "exchange": "TWSE",
+            "symbol": "7765",
+            "name": "中華資安",
+            "listing": "listed",
+            "exchange_corrected": true,
+            "reason": "原文點名中華資安（7765）列入處置名單。",
+            "confidence": "high",
+            "verified": false,
+            "source_check": "mentioned"
+          }
+        ],
+        "hidden_symbol_candidates": [],
+        "candidate_check_version": "ai-candidate-source/v2",
+        "theme_candidates": [],
+        "impact_direction": "negative",
+        "impact_scope": "instrument",
+        "impact_rationale": "個股被列入處置名單，交易面可能受限。",
+        "unsupported": false,
+        "model": "claude-sonnet-5-6",
+        "prompt_version": "news_v4",
+        "input_hash": "7614b63fe51b6191a0b73cdde88811d141787dc6265e744e11bbab2f327341cf",
+        "generated_at": "2026-12-29T16:01:18.873092+00:00"
+      }
+    },
+    {
+      "id": "55718",
+      "title": "台股封關倒數！半導體先狂吸41萬人　這2檔3年報酬逾150％",
+      "source": {
+        "name": "Yahoo奇摩股市",
+        "url": "https://tw.news.yahoo.com/%E5%8F%B0%E8%82%A1%E5%B0%81%E9%97%9C%E5%80%92%E6%95%B8-%E5%8D%8A%E5%B0%8E%E9%AB%94%E5%85%88%E7%8B%82%E5%90%B841%E8%90%AC%E4%BA%BA-%E9%80%992%E6%AA%943%E5%B9%B4%E5%A0%B1%E9%85%AC%E9%80%BE150-153500592.html",
+        "url_kind": "item"
+      },
+      "published_at": "2026-12-29T15:35:00+00:00",
+      "summary": "台股2026年封關倒數4萬點大關成為多空攻防焦點，受地緣政治與美國晶片管制政策疑慮影響，法人預估本周台股恐維持震盪盤，但在基本面強勁、配息表現吸金的台股ETF市場，不少今年績效佳、受益人數正成長、全年",
+      "description": "台股2026年封關倒數4萬點大關成為多空攻防焦點，受地緣政治與美國晶片管制政策疑慮影響，法人預估本周台股恐維持震盪盤，但在基本面強勁、配息表現吸金的台股ETF市場，不少今年績效佳、受益人數正成長、全年",
+      "instruments": [],
+      "themes": [],
+      "ai": {
+        "inference": true,
+        "status": "done",
+        "summary": "台股2026年封關倒數，法人預估本週受地緣政治與美國晶片管制政策疑慮影響，恐維持震盪盤。",
+        "symbol_candidates": [],
+        "hidden_symbol_candidates": [],
+        "candidate_check_version": "ai-candidate-source/v2",
+        "theme_candidates": [],
+        "impact_direction": "mixed",
+        "impact_scope": "market",
+        "impact_rationale": "原文提及地緣政治與晶片管制疑慮，同時指基本面強勁、配息表現吸金。",
+        "unsupported": false,
+        "model": "claude-sonnet-5-6",
+        "prompt_version": "news_v4",
+        "input_hash": "df87ed92030162c2164067724097f68b30c67f64a4db14e9e6da3631bbaf6715",
+        "generated_at": "2026-12-29T16:01:18.873092+00:00"
+      }
+    },
+    {
+      "id": "55711",
+      "title": "川普涉台言論惹議！美學者：恐是給習近平的甜頭 盼中國放輕晶片反制",
+      "source": {
+        "name": "鉅亨網",
+        "url": "https://news.cnyes.com/news/id/6708335",
+        "url_kind": "item"
+      },
+      "published_at": "2026-12-29T15:12:55+00:00",
+      "summary": "川普近一個月兩度發表爭議涉台言論，外交部重申「台灣就是台灣」。 美學者研判，川普可能藉此向習近平示好，盼減輕中國對晶片管制的反制。 美國尚未正式改變對台政策，但川普言論恐引發國會反彈。",
+      "description": "川普近一個月兩度發表爭議涉台言論，外交部重申「台灣就是台灣」。 美學者研判，川普可能藉此向習近平示好，盼減輕中國對晶片管制的反制。 美國尚未正式改變對台政策，但川普言論恐引發國會反彈。",
+      "instruments": [],
+      "themes": [],
+      "ai": {
+        "inference": true,
+        "status": "done",
+        "summary": "美學者研判，川普涉台言論可能是藉此向習近平示好，盼減輕中國對晶片管制的反制。",
+        "symbol_candidates": [],
+        "hidden_symbol_candidates": [],
+        "candidate_check_version": "ai-candidate-source/v2",
+        "theme_candidates": [],
+        "impact_direction": "mixed",
+        "impact_scope": "market",
+        "impact_rationale": "原文指美國尚未正式改變對台政策，但川普言論恐引發國會反彈。",
+        "unsupported": false,
+        "model": "claude-sonnet-5-6",
+        "prompt_version": "news_v4",
+        "input_hash": "f0660a87525d533fd6ac7d42fc3f70d3bb93c772d9d6e7c3f002423f31dac0a5",
+        "generated_at": "2026-12-29T16:01:18.873092+00:00"
+      }
+    },
+    {
+      "id": "55719",
+      "title": "皇翔投資失利連環爆！狂賣聯發科再賠近億　專家：年度最大韭菜獎？",
+      "source": {
+        "name": "Yahoo奇摩股市",
+        "url": "https://tw.news.yahoo.com/%E7%9A%87%E7%BF%94%E6%8A%95%E8%B3%87%E5%A4%B1%E5%88%A9%E9%80%A3%E7%92%B0%E7%88%86-%E7%8B%82%E8%B3%A3%E8%81%AF%E7%99%BC%E7%A7%91%E5%86%8D%E8%B3%A0%E8%BF%91%E5%84%84-%E5%B0%88%E5%AE%B6-%E5%B9%B4%E5%BA%A6%E6%9C%80%E5%A4%A7%E9%9F%AD%E8%8F%9C%E7%8D%8E-150500884.html",
+        "url_kind": "item"
+      },
+      "published_at": "2026-12-29T15:05:00+00:00",
+      "summary": "皇翔（2545）再賣出250張聯發科（2454），認列處分損失9,792萬元，加上先前處分國巨（2327）虧損約2.71億元，財經專家葉育碩質疑建商跨足股市的投資績效。(記者唐家興)",
+      "description": "皇翔（2545）再賣出250張聯發科（2454），認列處分損失9,792萬元，加上先前處分國巨（2327）虧損約2.71億元，財經專家葉育碩質疑建商跨足股市的投資績效。(記者唐家興)",
+      "instruments": [
+        {
+          "exchange": "TWSE",
+          "symbol": "2327",
+          "name": "國巨*"
+        },
+        {
+          "exchange": "TWSE",
+          "symbol": "2454",
+          "name": "聯發科"
+        },
+        {
+          "exchange": "TWSE",
+          "symbol": "2545",
+          "name": "皇翔"
+        }
+      ],
+      "themes": [],
+      "ai": {
+        "inference": true,
+        "status": "done",
+        "summary": "皇翔再賣出250張聯發科，認列處分損失9,792萬元；先前處分國巨虧損約2.71億元。",
+        "symbol_candidates": [
+          {
+            "exchange": "TWSE",
+            "symbol": "2545",
+            "name": "皇翔",
+            "listing": "listed",
+            "exchange_corrected": false,
+            "reason": "原文指皇翔處分聯發科認列損失。",
+            "confidence": "high",
+            "verified": false,
+            "source_check": "mentioned"
+          },
+          {
+            "exchange": "TWSE",
+            "symbol": "2454",
+            "name": "聯發科",
+            "listing": "listed",
+            "exchange_corrected": false,
+            "reason": "原文指皇翔再賣出250張聯發科股票。",
+            "confidence": "high",
+            "verified": false,
+            "source_check": "mentioned"
+          }
+        ],
+        "hidden_symbol_candidates": [],
+        "candidate_check_version": "ai-candidate-source/v2",
+        "theme_candidates": [],
+        "impact_direction": "negative",
+        "impact_scope": "instrument",
+        "impact_rationale": "皇翔認列處分損失，投資績效受專家質疑。",
+        "unsupported": false,
+        "model": "claude-sonnet-5-6",
+        "prompt_version": "news_v4",
+        "input_hash": "567f8aed8a8b85685a40ccd64a33f28293c1efc340fe4c99d77b9fbec3719b7d",
+        "generated_at": "2026-12-29T16:01:18.873092+00:00"
+      }
+    },
+    {
+      "id": "55720",
+      "title": "台指期夜盤崩跌近300點！美股4大指數開低狹幅震盪　費半跌1%、台積電ADR下滑0.46%",
+      "source": {
+        "name": "Yahoo奇摩股市",
+        "url": "https://tw.stock.yahoo.com/news/%E5%8F%B0%E6%8C%87%E6%9C%9F%E5%A4%9C%E7%9B%A4%E5%B4%A9%E8%B7%8C%E8%BF%91300%E9%BB%9E-%E7%BE%8E%E8%82%A14%E5%A4%A7%E6%8C%87%E6%95%B8%E9%96%8B%E4%BD%8E%E7%8B%B9%E5%B9%85%E9%9C%87%E7%9B%AA-%E8%B2%BB%E5%8D%8A%E8%B7%8C1-%E5%8F%B0%E7%A9%8D%E9%9B%BBadr%E4%B8%8B%E6%BB%910-46-145000790.html",
+        "url_kind": "item"
+      },
+      "published_at": "2026-12-29T14:50:00+00:00",
+      "summary": "[FTNN新聞網]記者薛明峻／台北報導隨著美國對古巴發動精確打擊，地緣政治局勢再度升溫，加上美國公債殖利率走升，美股四大指數周二全面開低，其中費半表現最...",
+      "description": "[FTNN新聞網]記者薛明峻／台北報導隨著美國對古巴發動精確打擊，地緣政治局勢再度升溫，加上美國公債殖利率走升，美股四大指數周二全面開低，其中費半表現最...",
+      "instruments": [
+        {
+          "exchange": "TWSE",
+          "symbol": "2330",
+          "name": "台積電"
+        }
+      ],
+      "themes": [],
+      "ai": {
+        "inference": true,
+        "status": "done",
+        "summary": "台指期夜盤重挫近300點；美股四大指數開低，費半跌1%、台積電ADR下滑0.46%。",
+        "symbol_candidates": [
+          {
+            "exchange": "TWSE",
+            "symbol": "2330",
+            "name": "台積電",
+            "listing": "listed",
+            "exchange_corrected": false,
+            "reason": "原文點名台積電ADR下滑0.46%。",
+            "confidence": "high",
+            "verified": false,
+            "source_check": "mentioned"
+          }
+        ],
+        "hidden_symbol_candidates": [],
+        "candidate_check_version": "ai-candidate-source/v2",
+        "theme_candidates": [],
+        "impact_direction": "negative",
+        "impact_scope": "market",
+        "impact_rationale": "原文指地緣政治升溫、美債殖利率走升，美股開低且台指期夜盤下跌。",
+        "unsupported": false,
+        "model": "claude-sonnet-5-6",
+        "prompt_version": "news_v4",
+        "input_hash": "3004e13cf74bcb74f3f4ac6d33cc52fb2663812f1567f358d918eb1df5dd2934",
+        "generated_at": "2026-12-29T16:01:18.873092+00:00"
+      }
+    }
+  ]
+}
