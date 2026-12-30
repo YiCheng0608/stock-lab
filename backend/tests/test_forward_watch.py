@@ -23,7 +23,7 @@ import os
 import shutil
 import sqlite3
 import sys
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -37,6 +37,7 @@ from app.models import (
     Instrument,
     MarketBar,
     MonthlyRevenue,
+    QuarterlyStatement,
 )
 
 ROOT = Path(__file__).resolve().parents[1].parent
@@ -1354,6 +1355,118 @@ def test_p2_buys_only_event_days_from_the_start(p2_run):
     assert "| 超額（對對照基準，只列出） |" in summary
     assert "下一個法定期限 2027-11-14" in summary  # a Sunday: its event day 11-15
     assert tables["next_deadline"] == "2027-11-14"
+
+
+def p2_production(db: Path, tmp_path: Path, statements: bool) -> Path:
+    """``p2_db`` as the production database has it from 2026Q2 on (#1986): the
+    daily snapshot's rows, the fields in ``quarterly_statements`` (2026Q2 from the
+    companies' pages, no format; then the feeds')."""
+
+    path = tmp_path / f"production{statements:d}" / "stock.db"
+    path.parent.mkdir()
+    shutil.copy(db, path)
+    names = ("營業收入", "營業毛利（毛損）淨額", "營業利益（損失）", "本期淨利（淨損）")
+    engine = create_engine(f"sqlite:///{path}")
+    rows = []
+    with Session(engine) as session:
+        for row in session.query(FundamentalSnapshot).filter(
+            FundamentalSnapshot.period_end >= date(2026, 6, 30)
+        ):
+            data = row.data_json
+            if not data:  # EPS only
+                continue
+            revenue, gross, operating, net = (
+                float(data[name].replace(",", "")) for name in names
+            )
+            bank = data["report_format"] == "bank"
+            pages = row.period_end == date(2026, 6, 30)
+            row.source, row.revenue = "mops_fundamental", revenue
+            row.data_json = {"營業收入": f"{revenue:.2f}"}
+            rows.append(
+                {
+                    "instrument_id": row.instrument_id,
+                    "period_end": row.period_end,
+                    "fiscal_period": row.fiscal_period,
+                    "announcement_date": date(2027, 9, 1),
+                    "gross_profit_ytd": None if bank else gross,
+                    "operating_income_ytd": None if bank else operating,
+                    "net_income_ytd": net,
+                    "net_income_parent_ytd": net,
+                    "source": "mops_t164sb03_04" if pages else "twse_t187ap06_07",
+                    "raw_payload_id": 1,
+                    "data_as_of": row.period_end,
+                    "collected_at": datetime(2027, 9, 1),
+                    "data_json": {"fallbacks": []}
+                    if pages
+                    else {"fallbacks": [], "report_format": "basi" if bank else "ci"},
+                }
+            )
+        if statements:
+            session.execute(insert(QuarterlyStatement), rows)
+        session.commit()
+    engine.dispose()
+    return path
+
+
+def test_p2_reads_the_snapshots_quarters_as_t163sb04s(
+    p2_db, p2_run, tmp_path, monkeypatch
+):
+    """The same names, trades and equity; the report says what was replaced."""
+
+    no_window(monkeypatch)
+    out = tmp_path / "out"
+    assert p2_watch(p2_production(p2_db, tmp_path, True), out) == 0
+    for name in ("picks.csv", "trades.csv", "equity.csv"):
+        assert (out / name).read_bytes() == (p2_run / name).read_bytes(), name
+    tables, judged = read_json(out / "tables.json"), read_json(p2_run / "tables.json")
+    assert "filled" not in judged  # nothing replaced, nothing listed: the golden
+    filled = tables.pop("filled")
+    for key in (*tool.VOLATILE_KEYS, "copy"):
+        tables.pop(key), judged.pop(key)
+    for part in (tables, judged):  # which gross column was read is t163sb04's only
+        for event in part["rebalances"]:
+            event.pop("fallback")
+    assert tables == judged
+    assert list(filled) == ["2026-06-30", "2026-09-30", "2026-12-31", "2027-03-31",
+                            "2027-06-30"]  # fmt: skip
+    # 31 with the fields: the 30 stocks and the delisted one
+    assert (filled["2026-06-30"]["replaced"], filled["2026-06-30"]["previous"]) == (
+        31,
+        31,
+    )
+    summary = (out / "summary.md").read_text(encoding="utf-8")
+    assert "## 季報欄位換來源的列（只列出）" in summary
+    assert "| 2026Q2 | 31 | 31 | 0 | 0 | 0 |" in summary
+
+
+def test_p2_stops_when_the_event_day_lacks_the_fields(
+    p2_db, tmp_path, monkeypatch, capsys
+):
+    no_window(monkeypatch)
+    out = tmp_path / "out"
+    assert p2_watch(p2_production(p2_db, tmp_path, False), out) == 3
+    said = json.loads(capsys.readouterr().out.splitlines()[-1])["stopped"]
+    assert said.startswith("P2 的事件日 2027-03-31（2026Q4）缺欄位 100.0%")
+    assert "等每日大項換到這一季後重跑" in said
+    assert not [path for path in out.rglob("*") if path.suffix in (".csv", ".md")]
+    assert not (out / "tables.json").exists()
+
+
+def test_the_listing_of_an_event_day_is_the_runs(p2_db, p2_run, tmp_path):
+    """``forward_statements``' command chooses as ``plan_p2`` does."""
+
+    result = in_one_process(
+        lambda: tool.fs.inspect(p2_db, P2_FIRST, date(2027, 8, 31), tmp_path)
+    )
+    picks = read_csv(p2_run / "picks.csv")
+    rebalances = read_json(p2_run / "tables.json")["rebalances"]
+    listed = [e for e in result["events"] if e["code"] == "P2"]
+    assert len(listed) == len(rebalances) == 3
+    for event, planned in zip(listed, rebalances):
+        day = event["signal_date"]
+        assert event["names"] == [r["symbol"] for r in picks if r["signal_date"] == day]
+        for key in ("signal_date", "members", "hits", "stale", "format", "fields"):
+            assert event[key] == planned[key]
 
 
 def test_p2_an_event_day_before_the_start_is_not_bought(p2_db, p2_run, tmp_path):
