@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 import math
+import random
 import sys
 from datetime import date, timedelta
 from pathlib import Path
@@ -17,6 +18,7 @@ sys.path.insert(0, str(ROOT / "tools" / "research"))
 import portfolio_research as pr  # noqa: E402
 import strategy_stack as tool  # noqa: E402
 
+DEFINITIONS_SHA256 = "3dfad40e2a7a3ba369ee87bed6e244f7a91df825313f5a858bf0330bd2aa488c"
 DAY = [date(2020, 1, 1) + timedelta(days=n) for n in range(200)]
 
 
@@ -77,6 +79,33 @@ def test_the_stack_is_the_equal_weight_mean_and_starts_with_the_last_first_buy()
     assert combined["benchmark"] == pytest.approx([0.01] * 3)
 
 
+def test_the_main_used_window_stops_before_the_broken_lists():
+    segment, until = tool.WINDOWS["used"]
+    assert (segment, until) == ("used", date(2026, 8, 14))
+    assert until < tool.GAP_FROM <= tool.WINDOWS["used_full"][1]
+    runs = five(X4=run_of([trade("0000", 3)]))
+    dates, combined = tool.stack(runs, DAY[7])
+    assert dates == DAY[3:8] == tool.window_of(runs, DAY[7])
+    assert len(combined["returns"]) == 5
+    # a buy after the last session is out, one before keeps its later sale
+    runs["H2"].trades += [trade("1", 7, 12, 12, net=0.2), trade("2", 8, 12, 12)]
+    found = [b.trade for b in tool.buys_of(runs, dates) if b.key == "H2"]
+    assert [t.symbol for t in found] == ["1"]
+    assert pr.paid_return(found[0]) == pytest.approx(0.2)
+
+
+def test_the_mean_excess_of_the_stack_is_the_fives_mean():
+    runs = {
+        key: run_of([trade("0000", 0)], returns=[0.01 * n, -0.01] * 12)
+        for n, key in enumerate(tool.KEYS)
+    }
+    dates, combined = tool.stack(runs)
+    found = tool.side_by_side(dates, combined, runs)
+    assert found["mean_excess"] == pytest.approx(
+        found["curves"]["C1"]["excess"]["mean"]
+    )
+
+
 def test_a_window_needs_its_20_sessions_and_a_tie_is_not_a_win():
     returns = [0.0] * 19 + [0.10, -0.50]
     assert tool.compounded(returns) == pytest.approx([0.10, 1.1 * 0.5 - 1.0])
@@ -131,10 +160,10 @@ def test_a_needs_both_segments_and_a_drawdown_no_deeper():
         }
 
     good = one(0.05, -0.20)
-    assert tool.conclude_a({"explore": good, "used": good}) == "propose"
+    assert tool.conclude_a(good, good) == "propose"
     for bad in (one(0.049, -0.10), one(0.20, -0.21)):
-        assert tool.conclude_a({"explore": good, "used": bad}) == "keep"
-        assert tool.conclude_a({"explore": bad, "used": good}) == "keep"
+        assert tool.conclude_a(good, bad) == "keep"
+        assert tool.conclude_a(bad, good) == "keep"
 
 
 # --- B: what was known at T's close ------------------------------------------------------
@@ -433,3 +462,95 @@ def test_the_same_bars_are_loaded_once_and_one_panel_is_kept(monkeypatch):
         tool.er.load_context("db", 1)
     assert asked == [("db", 1), ("db", 2), ("db", 1)]
     assert tool.er.load_context is load
+
+
+# --- the whole run on made-up returns --------------------------------------------------
+
+
+def weekdays(first, last):
+    days = (first + timedelta(days=n) for n in range((last - first).days + 1))
+    return [day for day in days if day.weekday() < 5]
+
+
+def made_up(folder, column, days, seed):
+    """A stored run: one buy a day of a few names, sold 20 sessions later,
+    one never sold."""
+
+    rng = random.Random(seed)
+    rows, level, base = [], 1.0, 1.0
+    for day in days:
+        level *= 1.0 + rng.gauss(0.0005, 0.01)
+        base *= 1.0 + rng.gauss(0.0, 0.01)
+        rows.append([day, f"{level:.8f}", f"{base:.8f}", 100.0 + rng.random()])
+    tool.mg.write_rows(
+        folder / "equity.csv", ["date", column, "population", "taiex_close"], rows
+    )
+    picks, trades = [], []
+    for at, day in enumerate(days[:-1]):
+        for name in rng.sample(range(1000, 1400), 4):
+            picks.append([day, 1, "TWSE", name])
+            due = days[at + 21] if at + 21 < len(days) else ""
+            stuck = at == 30 and name == picks[-1][3]
+            sold = "" if stuck or not due else due
+            trades.append(
+                [0, "TWSE", name, days[at + 1], due, sold, "close", "0.1000000000",
+                 f"{0.1 * (1 + rng.gauss(0, 0.1)):.10f}" if sold else ""]
+            )  # fmt: skip
+    tool.mg.write_rows(
+        folder / "picks.csv", ["signal_date", "rank", "exchange", "symbol"], picks
+    )
+    names = ["account", "exchange", "symbol", "bought", "due", "sold", "how", "cost",
+             "proceeds"]  # fmt: skip
+    tool.mg.write_rows(folder / "trades.csv", names, trades)
+
+
+@pytest.fixture
+def made(tmp_path, monkeypatch):
+    source = tmp_path / "source"
+    for n, (issue, folder, column, _) in enumerate(tool.STORED.values()):
+        days = weekdays(date(2019, 1, 2), date(2019, 12, 31))
+        made_up(source / issue / folder, column, days, n)
+    tool.ec.write_json(source / tool.PUBLISHED, [])
+
+    def used(db, out, money, lap, first_check):
+        days = weekdays(date(2025, 8, 1), date(2026, 11, 13))
+        for n, key in enumerate(tool.KEYS):
+            made_up(out / "used" / key, tool.fw.WATCHES[key]["code"], days, 10 + n)
+
+    monkeypatch.setattr(tool, "SHIFTS", 200)
+    monkeypatch.setattr(tool, "run_used", used)
+    monkeypatch.setattr(tool, "last_worth", lambda ctx, trade, end: -0.5)
+    monkeypatch.setattr(tool, "same_as_1316", lambda *a: None)
+    monkeypatch.setattr(tool, "verify_files", lambda s: {})
+    monkeypatch.setattr(tool, "verify_definitions", lambda s: None)
+    monkeypatch.setattr(
+        tool.pr, "copy_facts", lambda db: {"latest": "2026-11-13", "alembic": "x"}
+    )
+    return source
+
+
+def test_the_whole_run_writes_the_report_and_repeats_itself(made, tmp_path):
+    a, b = tmp_path / "a", tmp_path / "b"
+    result = tool.run(tmp_path / "db", made, a, True)
+    tool.run(tmp_path / "db", made, b, True)
+    files = sorted(p.relative_to(a) for p in a.rglob("*") if p.is_file())
+    for name in files:
+        if name.name != "timings.json":
+            assert (a / name).read_bytes() == (b / name).read_bytes(), name
+    assert set(result["conclusions"]) == {"A", "B", "A_full", "B_full"}
+    main, full = (result["side_by_side"][w] for w in ("used", "used_full"))
+    assert main["last"] == date(2026, 8, 14) and full["last"] == date(2026, 11, 13)
+    assert result["resonance"]["used"]["last_buy_day"] == date(2026, 8, 14)
+    text = (a / "summary.md").read_text(encoding="utf-8")
+    for part in ("勝率和平均多賺分開看", "已用段全段（只列）", "21.6%", "共振每筆"):
+        assert part in text
+
+
+def test_the_inventory_run_writes_no_result(made, tmp_path):
+    tool.run(tmp_path / "db", made, tmp_path / "a", False)
+    names = {p.name for p in (tmp_path / "a").iterdir()}
+    assert names == {"used", "inventory.json", "inventory.md", "timings.json"}
+
+
+def test_the_definitions_are_frozen():
+    assert tool.definitions_sha256() == DEFINITIONS_SHA256

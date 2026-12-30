@@ -67,15 +67,33 @@ DESIGN = "1985"
 TOOL = "strategy_stack"
 _ISSUE = "https://github.com/YiCheng0608/stock-lab/issues/"
 APPROVED = _ISSUE + "1314#issuecomment-8231425291"
-PROPOSAL = ""
-DECISION = ""
+PROPOSAL = _ISSUE + "1985#issuecomment-8233010305"
+DECISION = _ISSUE + "1985#issuecomment-8233064571"
 LABEL = "只列不判：兩段都是歷史，不登記、不計入累計，不能當成策略有效的證據"
 
 KEYS = fw.COMBOS["C1"]["components"]
 COMBO = "C1"
 MAIN = ("H2", "X4", "F2")  # the same 60-session holding: B's one number
 SEGMENTS = ("explore", "used")
-SEGMENT_NAMES = {"explore": "探索段", "used": "已用段"}
+# The report's windows: a segment and the last session.  2026Q2's statements in
+# the research DB lack ``report_format``, so P2 holds nothing and A1 a list by
+# the hash from 2026-08-17 on: the conclusions read ``used``, to the day before,
+# and ``used_full`` is only listed (DECISION 第 1、2 點).
+GAP_FROM = date(2026, 8, 17)
+WINDOWS = {
+    "explore": ("explore", date(2019, 12, 31)),
+    "used": ("used", date(2026, 8, 14)),
+    "used_full": ("used", date(2026, 11, 13)),
+}
+SEGMENT_NAMES = {
+    "explore": "探索段",
+    "used": "已用段（主看）",
+    "used_full": "已用段全段（只列）",
+}
+# With no edge in any of the five, how often the used window's gap is still
+# ``MARGIN`` or more: normal, independent days, 424 sessions, 4,000 draws, by
+# the spreads and correlations #1316 published for its two segments
+FLUKE = {"探索段": 0.216, "驗證段": 0.201}
 WINDOW = 20  # sessions of a win-rate window
 HOLD = 60
 MARGIN = 0.05  # A: the win rate above the five's mean
@@ -130,6 +148,7 @@ DEFINITIONS = {
         "used": "2024-09-30..2026-11-13 by each source's run_one, the same start rule",
     },
     "stack": "forward_watch.combine at 1/5 each; the benchmark is the same mean",
+    "windows": {k: [s, d.isoformat()] for k, (s, d) in WINDOWS.items()},
     "win": (
         "each start whose 20 sessions lie in the window; compounded net return "
         "> compounded population return; a tie is not a win"
@@ -418,12 +437,19 @@ def series_of(run: Run) -> dict[str, Any]:
     }
 
 
-def stack(runs: Mapping[str, Run]) -> tuple[list[date], dict[str, Any]]:
-    """The common window and C1 on it."""
+def window_of(runs: Mapping[str, Run], until: date) -> list[date]:
+    """The sessions from the last strategy's first buy to ``until``."""
 
     start = common_start(runs)
-    end = min(run.dates[-1] for run in runs.values())
-    dates = [day for day in runs["H2"].dates if start <= day <= end]
+    return [day for day in runs["H2"].dates if start <= day <= until]
+
+
+def stack(
+    runs: Mapping[str, Run], until: date = date.max
+) -> tuple[list[date], dict[str, Any]]:
+    """The common window to ``until`` and C1 on it."""
+
+    dates = window_of(runs, until)
     parts = {key: series_of(run) for key, run in runs.items()}
     for key, part in parts.items():
         if any(day not in part["returns"] for day in dates):
@@ -540,6 +566,7 @@ def side_by_side(
         "sessions": len(dates),
         "windows": len(gaps),
         "curves": curves,
+        "mean_excess": statistics.fmean(curves[key]["excess"]["mean"] for key in KEYS),
         "mean_win_rate": statistics.fmean(curves[key]["win_rate"] for key in KEYS),
         "best": max(KEYS, key=lambda key: curves[key]["win_rate"]),
         "median_drawdown": statistics.median(
@@ -551,13 +578,13 @@ def side_by_side(
     }
 
 
-def conclude_a(found: Mapping[str, Mapping[str, Any]]) -> str:
+def conclude_a(explore: Mapping[str, Any], used: Mapping[str, Any]) -> str:
     """The approved table: both segments, or nothing is proposed."""
 
     good = all(
         f["gap"]["main"]["mean"] >= MARGIN - TOLERANCE
         and f["curves"][COMBO]["max_drawdown"] >= f["median_drawdown"] - TOLERANCE
-        for f in found.values()
+        for f in (explore, used)
     )
     return "propose" if good else "keep"
 
@@ -834,7 +861,7 @@ def definitions_sha256() -> str:
     sources = [
         inspect.getsource(f)
         for f in (
-            Trade, stack, series_of, compounded, wins, together, names_held,
+            Trade, window_of, stack, series_of, compounded, wins, together, names_held,
             side_by_side, conclude_a, Known, Buy, buys_of, difference, resonance,
             conclude_b, last_worth, loaders, one_panel, run_used,
         )
@@ -874,10 +901,8 @@ def run(
     runs = {"explore": {}, "used": {}}
     for key, (issue, folder, column, _) in STORED.items():
         runs["explore"][key] = read_run(source / issue / folder, column, money)
-    stacks = {}
     if money:
-        stacks["explore"] = stack(runs["explore"])
-        same_as_1316(*stacks["explore"], ec.read_json(source / PUBLISHED))
+        same_as_1316(*stack(runs["explore"]), ec.read_json(source / PUBLISHED))
     lap("explore")
 
     def first_check(folder: Path) -> None:
@@ -890,38 +915,39 @@ def run(
     for key in KEYS:
         code = fw.WATCHES[key]["code"]
         runs["used"][key] = read_run(out / "used" / key, code, money)
-    windows = {}
-    for segment, mine in runs.items():
-        start = common_start(mine)
-        windows[segment] = [day for day in mine["H2"].dates if day >= start]
-    counted = {s: inventory(runs[s], windows[s]) for s in SEGMENTS}
+    counted = {
+        w: inventory(runs[s], window_of(runs[s], until))
+        for w, (s, until) in WINDOWS.items()
+    }
     ec.write_json(out / "inventory.json", {"source": facts, "segments": counted})
     (out / "inventory.md").write_text(
         "\n".join(inventory_lines(counted)) + "\n", encoding="utf-8"
     )
     result: dict[str, Any] = {"source": facts, "inventory": counted}
     if money:
-        stacks["used"] = stack(runs["used"])
         found_a, found_b = {}, {}
-        for segment in SEGMENTS:
-            dates, combined = stacks[segment]
-            if dates != windows[segment]:
-                raise StackError(f"{segment}: the two windows are not the same")
-            found_a[segment] = side_by_side(dates, combined, runs[segment])
-            buys = buys_of(runs[segment], dates)
-            end = runs[segment]["H2"].dates[-1]
+        for window, (segment, until) in WINDOWS.items():
+            mine = runs[segment]
+            dates, combined = stack(mine, until)
+            found_a[window] = side_by_side(dates, combined, mine)
+            buys = buys_of(mine, dates)
+            end = mine["H2"].dates[-1]  # a sale is read to the segment's end
             worth = {
                 b.trade: last_worth(ctx, b.trade, end) for b in buys if b.trade.overdue
             }
-            found_b[segment] = resonance(buys, dates, worth)
-            write_series(out, segment, dates, combined, buys, worth)
-            lap(f"count-{segment}")
+            found_b[window] = resonance(buys, dates, worth)
+            write_series(out, window, dates, combined, buys, worth)
+            lap(f"count-{window}")
         result.update(
             side_by_side=found_a,
             resonance=found_b,
             conclusions={
-                "A": conclude_a(found_a),
-                "B": conclude_b(found_b["explore"]["main"], found_b["used"]["main"]),
+                f"{letter}{tail}": conclude(found["explore"], found[used])
+                for tail, used in (("", "used"), ("_full", "used_full"))
+                for letter, conclude, found in (
+                    ("A", conclude_a, found_a),
+                    ("B", conclude_b, {w: b["main"] for w, b in found_b.items()}),
+                )
             },
         )
         ec.write_json(out / "result.json", result)
@@ -1021,7 +1047,7 @@ def _needed(both: Mapping[str, Mapping[str, Any]]) -> str:
 
 
 def write_report(out: Path, result: Mapping[str, Any]) -> None:
-    source = result["source"]
+    source, ends = result["source"], result["conclusions"]
     lines = [
         f"# 多個策略疊加（{TOOL} 第 {VERSION} 版，#{DESIGN}）",
         "",
@@ -1037,11 +1063,16 @@ def write_report(out: Path, result: Mapping[str, Any]) -> None:
         "",
         "## 結論（條件事先寫死）",
         "",
-        f"- A 並列：{RESULTS_A[result['conclusions']['A']]}",
-        f"- B 共振：{RESULTS_B[result['conclusions']['B']]}",
+        f"- A 並列：{RESULTS_A[ends['A']]}（全段：{RESULTS_A[ends['A_full']]}）",
+        f"- B 共振：{RESULTS_B[ends['B']]}（全段：{RESULTS_B[ends['B_full']]}）",
+        "- A 碰巧過關的機會：探索段事先就知道會過；五個都沒有優勢時，已用段（424 日）的差仍有 "
+        + "、".join(f"{_pct(v, 1)}（{k}的波動與相關）" for k, v in FLUKE.items())
+        + " 的機會 ≥ 5 個百分點，沒有算回撤那一條（模擬，常態、逐日獨立的假設）",
+        f"- {GAP_FROM} 起 P2 沒有名單、A1 的名單等於用雜湊抽：研究 DB 的 2026Q2 季報缺 "
+        "`report_format`。結論只看主看的窗口，全段只列",
         "",
     ]
-    rows, gaps, losers, pairs = [], [], [], []
+    rows, gaps, losers, pairs, both = [], [], [], [], []
     for segment, a in result["side_by_side"].items():
         head = SEGMENT_NAMES[segment]
         for key in (COMBO, *KEYS):
@@ -1053,6 +1084,11 @@ def write_report(out: Path, result: Mapping[str, Any]) -> None:
                  f"{c['excess_taiex']['t']:.2f}", _pct(c["max_drawdown"]),
                  c["underwater_days"], f"{c['names']:.1f}"]
             )  # fmt: skip
+        x = a["curves"][COMBO]
+        both.append(
+            [head, _pct(x["win_rate"], 1), _pct(a["mean_win_rate"], 1),
+             _pct(x["excess"]["mean"], 4), _pct(a["mean_excess"], 4)]
+        )  # fmt: skip
         g = a["gap"]
         gaps.append(
             [head, a["windows"], _pct(a["curves"][COMBO]["win_rate"], 1),
@@ -1072,6 +1108,11 @@ def write_report(out: Path, result: Mapping[str, Any]) -> None:
             [head, f"{p['a']}–{p['b']}", f"{p['correlation']:.2f}"] for p in a["pairs"]
         ]
     lines += [
+        "## A：勝率和平均多賺分開看", "",
+        *hp.table(
+            ["段", "20 日勝率：並列", "20 日勝率：五個的平均", "對母體每日多賺：並列",
+             "對母體每日多賺：五個的平均"], both),
+        "", "每天等權合成，並列的每日多賺在算術上就等於五個的平均；勝率不同，是因為波動不同。", "",
         "## A：20 日勝率，五個並列 − 五個的平均（百分點）", "",
         *hp.table(
             ["段", "窗數", "並列的勝率", "五個的平均", "最好的一個", "差",
