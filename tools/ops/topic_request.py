@@ -48,18 +48,20 @@ Since #1969 also (an older line has none of them and is read as ever; its classe
   result   "searched", "searched_on"          the classes, and the Taipei day they count for
            "data", "gap"                      what this round was about
            "next" {"data", "gap", "owner", "at", "basis"} or "no_next" (the reason)
+Since #1981, claimed accepted/taken records include "event" and "owner".
 Sent as close_notify.py sends (deliver): every send of a request has the same id and text,
 so Orca takes one message; an outcome that is not known is never "sent".
 
 Usage: topic_request.py COMMAND [--logs DIR] [--session-id ID]
   send                  send the request that is due (one gh call: the state as it is now)
   accept [--note TEXT]  the other side said they take the request up (no gh call)
+  claim --event KEY --owner CHAT --note TEXT  reserve once before searching; use result --request-id ID
   taken --note TEXT     somebody is searching already, or the coordinator takes up a
                         request nobody accepted (one gh call)
-  result --none|--proposal --text TEXT
+  result --none|--proposal --text TEXT [--request-id ID] (required for claim)
          --searched CLASS (1 to 3 times) [--searched-on YYYY-MM-DD] | --searched-none
          --next-data D --next-gap G --next-owner WHO --next-at 2026-12-30T13:00+08:00
-         (60 days ahead at most) [--next-basis WHY] | --no-next REASON
+         (or now for the same claimant; 60 days ahead at most) [--next-basis WHY] | --no-next REASON
          [--data D --gap G]
                         the search ended with nothing (one gh call), or with a proposal.
                         --searched-on: the day of a round that went past midnight, default
@@ -245,7 +247,13 @@ def _added(record: dict) -> bool:
     """The fields of #1969: a line may lack them, not have them wrong."""
     searched = record.get("searched", [])
     return (
-        isinstance(searched, list)
+        (
+            "event" not in record
+            or all(
+                isinstance(record.get(k), str) and record[k] for k in ("event", "owner")
+            )
+        )
+        and isinstance(searched, list)
         and all(isinstance(c, str) for c in searched)
         and ("searched" not in record or _day(record.get("searched_on")))
         and all(_batch(record[n]) for n in ("batch", "next") if n in record)
@@ -315,17 +323,19 @@ def read(logs: str) -> tuple[dict[str, dict], list[int]]:
     return requests, bad
 
 
-def write(log: tuple[str, str], kind: str, request_id: str, **fields) -> None:
-    """One line; the caller holds the lock."""
-    logs, session = log
-    record = {
+def _record(log: tuple[str, str], kind: str, request_id: str, **fields) -> dict:
+    return {
         "type": kind,
         "request_id": request_id,
         **fields,
         "at": commitments.iso(close_notify._now()),
-        "session_id": session or None,
+        "session_id": log[1] or None,
     }
-    commitments.append(logs, record, FILE)
+
+
+def write(log: tuple[str, str], kind: str, request_id: str, **fields) -> None:
+    """One line; the caller holds the lock."""
+    commitments.append(log[0], _record(log, kind, request_id, **fields), FILE)
 
 
 def usable(logs: str) -> dict[str, dict]:
@@ -458,7 +468,11 @@ def due(
     if full:
         return "limit", None
     failed = [r for r in every if r["kind"] == "failed" and r["state"] == state]
-    if failed and failed[-1]["body"] == compose(state, requests, now)["body"]:
+    if (
+        failed
+        and failed[-1]["body"]
+        == compose(state, requests, now, failed[-1]["request_id"])["body"]
+    ):
         return "again", failed[-1]
     return "ask", None
 
@@ -496,6 +510,11 @@ def said(
     if kind == "searching":
         at = commitments.taipei(request.get("accepted", request["at"]))[5:]
         how = f"{who} 已接手" if "body" in request else "已記下有人在找"
+        if "event" in request:
+            return (
+                f"找題中：{request['owner']} {request['note']}（{at}），裁決後跑 {COMMAND} result "
+                f"--request-id {request['request_id']}，有餘額和新方向用 --next-at now"
+            )
         return f"找題中：{how}（{at}），還沒記結果；裁決完、決定都留好了再跑 {ENDED}"
     if kind in ("waiting", "late"):
         at = commitments.taipei(request["at"])[5:]
@@ -568,7 +587,8 @@ def wake(logs: str, now: int, held: bool) -> tuple[list[tuple[str, str]], str]:
     cannot be told ("" when it can). The keys: next:<request_id of the round that named the
     batch>, its time came today and nobody took it up; day:<Taipei day>, a request can be
     made again, the last thing here being of an earlier day; accept:<request_id>, sent and
-    not accepted for ACCEPT. LIMIT does not hold back the last (it would be silent for the
+    not accepted for ACCEPT; check:<request_id>, a claim with no result for ACCEPT.
+    LIMIT does not hold back these two (it would be silent for the
     second request of the day): the coordinator takes up what was asked, and taken is no
     request. HELD: the daily window."""
     if not name():
@@ -590,6 +610,18 @@ def wake(logs: str, now: int, held: bool) -> tuple[list[tuple[str, str]], str]:
         return [], f"{STATE} 讀不懂"
     kind, request = due(requests, state, now, held)
     line = said(requests, kind, request, now)
+    if (
+        kind == "searching"
+        and "event" in request
+        and not held
+        and _held_for(request, now) >= ACCEPT
+    ):
+        return [
+            (
+                f"check:{request['request_id']}",
+                f"領取滿兩小時，確認是否中斷，確認失敗才由統籌補位。{line}",
+            )
+        ], ""
     if kind == "late":
         if held or today(requests, now)["classes"] >= CLASSES:
             return [], ""
@@ -656,7 +688,9 @@ def _named(requests: dict[str, dict], now: int) -> str:
     )
 
 
-def compose(state: dict, requests: dict[str, dict], now: int) -> dict[str, str]:
+def compose(
+    state: dict, requests: dict[str, dict], now: int, request_id: str
+) -> dict[str, str]:
     use = today(requests, now)
     unsaid = _unsaid(use)
     left = f"今天還能實查 {max(0, CLASSES - use['classes'])} 類，這一輪最多 {ROUND} 類"
@@ -673,8 +707,10 @@ def compose(state: dict, requests: dict[str, dict], now: int) -> dict[str, str]:
             f"#{LIST_ISSUE} 最新的決定：{decision}\n"
             f"{left}{f'（{unsaid}，要先扣掉）' if unsaid else ''}\n\n"
             f"{_named(requests, now)}\n"
-            f"收到請明確回「接手」；{ACCEPT // 3600} 小時內沒回，由統籌補位。\n"
-            "開始查之前先回題目，等對方說有沒有人在查。查重、開單前四項與登記標準照舊，"
+            f"請在管理 checkout 跑 {COMMAND} claim --event request:{request_id} --owner <對話ID> --note <方向>，"
+            "只有 exit 0 且印出領取成功的對話能接手，其餘立即停止。"
+            f"領取後請明確回「接手」並附對話 ID 和本輪編號；{ACCEPT // 3600} 小時內沒回，由統籌補位。\n"
+            "先回題目並確認無人重複，等統籌裁決才查文獻。查重、開單前四項與登記標準照舊，"
             "派工只由統籌做。\n"
             "找完請回一則：合格的題目；沒有的話，列試過的題目、不開的原因與重開條件。"
             "同一則寫明實際搜過、篩讀過的類別（跨夜的寫哪一天查的），以及下一批的資料、"
@@ -711,13 +747,13 @@ def send(log: tuple[str, str]) -> int:
             failed = request["kind"] == "failed"
         else:
             request = {"request_id": str(uuid.uuid4()), "to": to, "state": state}
-            request.update(compose(state, requests, now))
+            request.update(compose(state, requests, now, request["request_id"]))
             request.update(_carried(planned(requests, now)))
-        claim(log, request)
+        record_sending(log, request)
 
     def again() -> None:
         with commitments.locked(log[0], FILE):
-            claim(log, request)
+            record_sending(log, request)
 
     outcome, message, why = close_notify.deliver(request, tried, failed, again)
     return settle(log, request, outcome, message, why)
@@ -736,7 +772,7 @@ def _refuse_busy(request: dict, now: int) -> None:
         )
 
 
-def claim(log: tuple[str, str], request: dict) -> None:
+def record_sending(log: tuple[str, str], request: dict) -> None:
     names = ("state", "to", "subject", "body", "batch")
     fields = {n: request[n] for n in names if n in request}
     write(log, "sending", request["request_id"], **fields)
@@ -774,6 +810,48 @@ def _said(text: str, option: str) -> str:
     return text
 
 
+def acquire(log, event: str, owner: str, note: str) -> int:
+    """Grant work once across chats, including duplicate deliveries after closure."""
+    owner = _said(owner, "--owner")
+    if not re.fullmatch(r"(?:issue|item):[1-9][0-9]*|request:[a-z0-9-]+", event):
+        raise Refused(
+            64, "--event 請用 request:<請求 UUID>、item:<編號> 或 issue:<編號>"
+        )
+    event, note = _said(event, "--event"), _said(note, "--note")
+    state = live_state(log[0])
+    with commitments.locked(log[0], FILE):
+        requests = usable(log[0])
+        now = close_notify._now()
+        if in_daily(now):
+            raise Refused(1, "daily 時段不領取，放行後再試")
+        left = CLASSES - today(requests, now)["classes"]
+        if left <= 0:
+            raise Refused(1, f"今天已實查 {CLASSES - left} 類，台北隔日再查")
+        if state["candidates"]:
+            raise Refused(1, "已有候選，請先開單")
+        if any(r.get("event") == event for r in requests.values()):
+            raise Refused(3, "這個事件已領取，不要再查")
+        active = open_request(requests, now)
+        pending = [r for r in requests.values() if r["kind"] == "sending"]
+        if event.startswith("request:"):
+            rid = event.split(":", 1)[1]
+            target = active or (pending[-1] if pending else None)
+            if (
+                not target
+                or target["request_id"] != rid
+                or target["kind"] not in ("sent", "sending")
+            ):
+                raise Refused(3, "請求已結束、有人接手或編號不符")
+            write(log, "accepted", rid, event=event, owner=owner, note=note)
+        else:
+            if active or pending:
+                raise Refused(3, "有人在找或送達待確認，不要再查")
+            rid = str(uuid.uuid4())
+            write(log, "taken", rid, state=state, event=event, owner=owner, note=note)
+    print(f"領取成功 --request-id {rid}，本輪最多實查 {min(left, ROUND)} 類")
+    return 0
+
+
 def taken(log: tuple[str, str], note: str) -> int:
     """Somebody is searching. With a request sent and not accepted for ACCEPT, this is the
     coordinator in the other's place."""
@@ -786,8 +864,7 @@ def taken(log: tuple[str, str], note: str) -> int:
         late = late and close_notify._age(open_["at"], now) >= ACCEPT
         if open_ and not late:
             kind = "waiting" if open_["kind"] == "sent" else "searching"
-            print(f"沒有再記：{said(requests, kind, open_, now)}")
-            return 0
+            raise Refused(3, f"沒有再記：{said(requests, kind, open_, now)}")
         if any(r["kind"] == "sending" for r in requests.values()):
             # A second record would leave that request to be sent again once this one ends.
             raise Refused(
@@ -817,8 +894,7 @@ def accept(log: tuple[str, str], note: str) -> int:
         made = [r for r in usable(log[0]).values() if r["kind"] not in _NEVER]
         request = made[-1] if made else {"kind": None}
         if request["kind"] == "accepted":
-            print("已經記過接手，沒有再記")
-            return 0
+            raise Refused(3, "已經記過接手，沒有再記")
         if request["kind"] == "taken" and _held_for(request, now) < SEARCH:
             at = commitments.taipei(request["at"])[5:]
             raise Refused(
@@ -894,11 +970,14 @@ def _next(args, now: int) -> dict:
             f"沒有寫入：下一批缺 {'、'.join(missing or ['--next-data'])}；真的沒有下一批就寫 "
             "--no-next <理由，含重開條件與最早日期>",
         )
+    immediate = batch["at"] == "now"
     try:
-        batch["at"] = commitments.parse_due(batch["at"])
+        batch["at"] = (
+            commitments.iso(now) if immediate else commitments.parse_due(batch["at"])
+        )
     except ValueError:
         raise Refused(64, "沒有寫入：--next-at 要寫成 2026-12-30T13:00+08:00") from None
-    if commitments._epoch(batch["at"]) <= now:
+    if not immediate and commitments._epoch(batch["at"]) <= now:
         raise Refused(64, "沒有寫入：--next-at 已經過了")
     if commitments._epoch(batch["at"]) > now + AHEAD:
         raise Refused(64, f"沒有寫入：--next-at 不能超過 {AHEAD // 86400} 天以後")
@@ -935,11 +1014,29 @@ def result(log: tuple[str, str], args) -> int:
     about = {}
     if args.data is not None:
         about = {"data": _said(args.data, "--data"), "gap": _said(args.gap, "--gap")}
-    if outcome == "none":
-        fields["end_state"] = live_state(log[0])
+    immediate = args.next_at == "now"
+    if outcome == "none" or immediate:
+        state = live_state(log[0])
+        if outcome == "none":
+            fields["end_state"] = state
     with commitments.locked(log[0], FILE):
         requests = usable(log[0])
         request = _unended(requests, now)
+        if (
+            args.request_id or "event" in request or immediate
+        ) and args.request_id != request["request_id"]:
+            raise Refused(3, "請用本輪領取的 --request-id，沒有寫入")
+        if "event" in request and request != next(
+            r for r in reversed(requests.values()) if r["kind"] not in _NEVER
+        ):
+            raise Refused(3, "已經補位，舊結果不能寫入")
+        if immediate:
+            if in_daily(close_notify._now()):
+                raise Refused(1, "daily 時段不能續查，請改填放行後的時間")
+            if state["candidates"]:
+                raise Refused(1, "已有候選，請先開單，不立即續查")
+            if request.get("owner") != fields["next"]["owner"]:
+                raise Refused(3, "立即接續只限原領取對話，請核對 --next-owner")
         if not about:
             if "batch" not in request:
                 raise Refused(
@@ -967,9 +1064,30 @@ def result(log: tuple[str, str], args) -> int:
                 raise Refused(
                     64, f"沒有寫入：今天已實查 {full} 類，--next-at 要在明天以後"
                 )
-        write(
+        ended_record = _record(
             log, "result", request["request_id"], outcome=outcome, text=text, **fields
         )
+        if immediate:
+            rid = str(uuid.uuid4())
+            batch = fields["next"]
+            continuation = _record(
+                log,
+                "taken",
+                rid,
+                state=state,
+                event=f"next:{request['request_id']}",
+                owner=batch["owner"],
+                note=batch["data"],
+                batch=batch,
+            )
+            # A failed append must leave the original claim open for retry.
+            commitments.append(log[0], ended_record, FILE, continuation)
+            print(
+                f"請回覆 {batch['owner']}：已為你續領 --request-id {rid}，立即查重並提報"
+                f"「{batch['data']}」（{batch['gap']}），等統籌裁決才查文獻，本輪最多實查 {min(CLASSES - full, ROUND)} 類。"
+            )
+        else:
+            commitments.append(log[0], ended_record, FILE)
     how = f"送給 {request['to']} " if "to" in request else "記下有人在找"
     print(
         f"已記下結果（{'沒找到' if outcome == 'none' else '有提案'}）：{text}"
@@ -1013,6 +1131,10 @@ def main(argv: list[str]) -> int:
     )
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("send", parents=[common])
+    sub = commands.add_parser("claim", parents=[common])
+    sub.add_argument("--event", required=True)
+    sub.add_argument("--owner", required=True)
+    sub.add_argument("--note", required=True)
     sub = commands.add_parser("accept", parents=[common])
     sub.add_argument("--note", dest="text", default="")
     for command, option in (
@@ -1023,6 +1145,7 @@ def main(argv: list[str]) -> int:
         sub = commands.add_parser(command, parents=[common])
         sub.add_argument(option, dest="text", required=True)
         if command == "result":
+            sub.add_argument("--request-id")
             sub.add_argument(
                 "--searched",
                 action="append",
@@ -1059,9 +1182,13 @@ def main(argv: list[str]) -> int:
             for line in patrol(logs, args.now, answer):
                 print(line)
             return 0
+        if not name() and args.command == "claim":
+            raise Refused(3, "未設定通知對象，無法領取")
         if not name():
             print("workflow.json 沒有設定 close_notify_to，沒有送也沒有記")
             return 0
+        if args.command == "claim":
+            return acquire(log, args.event, args.owner, args.note)
         if args.command == "send":
             return send(log)
         if args.command == "accept":

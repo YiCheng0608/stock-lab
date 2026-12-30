@@ -38,6 +38,7 @@ ASK = "要請 GPT-assistant 找題（#1314 沒有「候選」）：python3.12 to
 WAITS = "找題等接手："
 UNREAD = "找題請求：判定不了"
 HOUR = 3600
+DAY = 24 * HOUR
 
 
 def _body(*states: str) -> str:
@@ -703,7 +704,11 @@ def test_six_classes_a_day(desk: Desk) -> None:
     desk.comment("決定：都不開")
     [line] = desk.listed(120)
     assert "今天已實查 6 類" in line and "send" not in line
-    for command in (["send"], ["taken", "--note", "x"]):
+    for command in (
+        ["send"],
+        ["taken", "--note", "x"],
+        ["claim", "--event", "item:68", "--owner", "A", "--note", "方向"],
+    ):
         result = desk.run(*command, at=120)
         assert result.returncode == 1 and "今天已實查 6 類" in result.stderr
     assert desk.messages() == [] and desk.types() == ["taken", "result"] * 2
@@ -897,7 +902,7 @@ def test_a_request_is_a_search_once_accepted(desk: Desk) -> None:
     desk.ok("accept", "--note", "接手", at=HOUR)
     assert desk.types() == ["sending", "sent", "accepted"]
     assert desk.listed(HOUR + 60)[0].startswith("找題中：GPT-assistant 已接手")
-    assert "已經記過" in desk.ok("accept", at=HOUR + 60)
+    assert desk.run("accept", at=HOUR + 60).returncode == 3
     assert _woken(desk, HOUR, 20 * HOUR) == []
     # The 24 hours count from there.
     assert desk.listed(25 * HOUR - 1)[0].startswith("找題中：")
@@ -1099,6 +1104,128 @@ def test_a_send_and_a_taken_at_the_same_time_make_one_search(desk: Desk) -> None
     commands = [["send"], ["taken", "--note", "自己先找"]]
     with ThreadPoolExecutor(2) as pool:
         results = list(pool.map(lambda c: desk.run(*c), commands))
-    assert results[0].returncode == 0 and results[1].returncode in (0, 4)
+    assert results[0].returncode == 0 and results[1].returncode in (0, 3, 4)
     begun = [t for t in desk.types() if t in ("sending", "taken")]
     assert len(begun) == 1 and len(desk.messages()) == (begun == ["sending"])
+
+
+def test_item61_single_claim(desk: Desk) -> None:
+    desk.ok("send")
+    rid = _records(desk)[-1]["request_id"]
+    assert f"claim --event request:{rid}" in desk.messages()[0][3]
+    args = ["claim", "--event", f"request:{rid}", "--note", "方向", "--owner"]
+    with ThreadPoolExecutor(2) as pool:
+        results = list(
+            pool.map(lambda owner: desk.run(*args, owner), ("371c06d4", "e7ed6168"))
+        )
+    assert sorted(r.returncode for r in results) == [0, 3]
+    assert sum("領取成功" in r.stdout for r in results) == 1
+    assert desk.run("accept").returncode == 3
+    assert desk.run("taken", "--note", "補位").returncode == 3
+    assert desk.types().count("accepted") == 1
+    stop = "無新方向，隔日起有新證據再重開"
+    assert stop in desk.ok(
+        "result", "--none", "--text", "未通過", "--request-id", rid, "--no-next", stop
+    )
+    assert _records(desk)[-1]["no_next"] == stop
+    assert desk.run(*args, "B").returncode == 3
+
+
+def test_item68_continue_once(desk: Desk) -> None:
+    desk.ok("send")
+    desk.ok("result", "--none", "--text", "第一批", *_classes("一", "二"))
+    desk.comment("決定：第二批")
+    desk.ok("send")
+    desk.ok("result", "--none", "--text", "第二批", *_classes("三"))
+    desk.ok(
+        "claim", "--owner", "GPT-assistant", "--event", "item:68", "--note", "同產業"
+    )
+    rid = _records(desk)[-1]["request_id"]
+    args = [
+        "result",
+        "--none",
+        "--text",
+        "否決",
+        "--request-id",
+        rid,
+        *_batch("集合競價", 60)[:-1],
+        "now",
+    ]
+    assert desk.run(*args, at=2 * HOUR).returncode == 1
+    assert (
+        desk.run(*["別人" if v == "GPT-assistant" else v for v in args]).returncode == 3
+    )
+    old = desk.body
+    desk.publish(body=_body("候選"))
+    assert desk.run(*args).returncode == 1
+    desk.publish(body=old)
+    output = desk.ok(*args)
+    assert "最多實查 3 類" in output and _records(desk)[-1]["request_id"] in output
+    assert desk.run(*args).returncode == 3
+    assert (
+        desk.run(
+            "claim", "--owner", "GPT-assistant", "--event", "item:69", "--note", "重送"
+        ).returncode
+        == 3
+    )
+    assert len(desk.messages()) == 2
+    assert _records(desk)[-1]["batch"]["data"] == "集合競價"
+    finish = [
+        "result",
+        "--none",
+        "--text",
+        "額滿",
+        "--request-id",
+        _records(desk)[-1]["request_id"],
+        *_classes("四", "五", "六"),
+    ]
+    assert desk.run(*finish, *_batch("不同", 60)[:-1], "now").returncode == 64
+    desk.ok(*finish, "--no-next", "六類已滿，明日有新資料重開")
+    assert desk.types()[-1] == "result" and _woken(desk, 60) == []
+
+
+def test_claim_failure_wakes_once_and_fences_late_result(desk: Desk) -> None:
+    desk.ok(
+        "claim",
+        "--owner",
+        "GPT-assistant",
+        "--event",
+        "item:61",
+        "--note",
+        "A",
+        at=-10 * HOUR,
+    )
+    rid = _records(desk)[-1]["request_id"]
+    assert _woken(desk, -9 * HOUR) == []
+    assert _woken(desk, -8 * HOUR, -7 * HOUR) == [f"check:{rid}"]
+    desk.ok(
+        "result",
+        "--none",
+        "--request-id",
+        rid,
+        "--text",
+        "中斷",
+        "--no-next",
+        "查明中斷後由統籌接手",
+    )
+    desk.ok("taken", "--note", "統籌補位")
+    assert (
+        desk.run("result", "--none", "--request-id", rid, "--text", "遲到").returncode
+        == 3
+    )
+
+
+def test_claim_expiry_and_daily(desk: Desk) -> None:
+    args = ["claim", "--owner", "A", "--event", "issue:1916", "--note", "方向"]
+    assert desk.run(*args, at=2 * HOUR).returncode == 1
+    desk.ok(*args)
+    rid = _records(desk)[-1]["request_id"]
+    assert desk.run(*args, at=DAY).returncode == 3
+    desk.ok("taken", "--note", "統籌補位", at=DAY)
+    desk.ok("result", "--none", "--text", "結束", at=DAY)
+    assert (
+        desk.run(
+            "result", "--none", "--request-id", rid, "--text", "遲到", at=DAY
+        ).returncode
+        == 3
+    )

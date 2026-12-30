@@ -60,7 +60,7 @@ import workflow_config
 FILE = "close-notify.jsonl"
 FIELDS = ("結案單", "結果", "下一步", "卡住的事")
 NO_ID = "（沒有讀到 messageId）"
-LAST_LINE = "不用回覆；有問題請另外提問。"
+LAST_LINE = "結案先核對在途與額度，有新方向立即在管理 checkout 跑 python3.12 tools/ops/topic_request.py claim --event issue:{issue} --owner <對話ID> --note <方向>，只有領取成功才續查。"
 # A "sending" younger than this belongs to a run that may still be waiting for orca.
 BUSY = 120
 SEND_TIMEOUT = 60
@@ -342,7 +342,7 @@ def compose(path: str, issue: int) -> str:
             problems.append(f"「{FIELDS[0]}：」沒有寫到 #{issue}")
     if problems:
         raise Refused(64, "沒有送：" + "；".join(problems))
-    return f"{text}\n\n{LAST_LINE}\n"
+    return f"{text}\n\n{LAST_LINE.format(issue=issue)}\n"
 
 
 def pick(notices: dict[str, dict], issue: int) -> dict:
