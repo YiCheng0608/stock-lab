@@ -114,6 +114,30 @@ export PYTHONPATH="$WT/backend<分隔字元><發佈 checkout 的 venv 套件目�
    `copy.json` 的 `source` 不是 `/data/stock.db`，或 `source_latest_trading_date` 不是最近一個已收完的交易日，就不是這個 volume 的現況，不繼續。
 
    失敗（exit 非 0）→ 五個導覽全部無法判定，原因寫 stderr，先照[收尾](#收尾)刪掉已建的 image 與 volume（`$V/ports` 到第 2 節才建，還沒有這個檔就跳過開頭讀它的 `set -a; . "$V/ports"; set +a;`，從 `docker compose … down` 開始），再到[證據](#4-證據)。
+
+   **除權息預告原檔**（容器；#1983）：除權息預告只存成 raw 檔、不在 DB 裡（[除權息預告](../../../docs/spec/ai_list.md#除權息預告)），少了它 API 只看已入庫的除權息，T30 照樣通過。副本取完後，把 API 會讀的那兩個檔（上市、上櫃各一份，路徑取自副本的 `raw_payloads`）從正式 volume 複製到任務 volume 的同一路徑，再用 API 的讀法讀一次：
+
+   ```bash
+   MSYS_NO_PATHCONV=1 docker run --rm --network none \
+     -v stock-lab_stock-data:/prod:ro -v "${P}_stock-data":/data "${P}-backend:latest" python -B -c '
+   import json, shutil, sqlite3
+   from pathlib import Path
+   from app.raw_paths import read_raw_bytes, stored_file
+   from worker.sources import ANNOUNCED_ACTION_FEEDS, announced_action_dates
+   db = sqlite3.connect("file:/data/stock.db?immutable=1", uri=True)
+   for exchange, (source, endpoint, *_) in ANNOUNCED_ACTION_FEEDS.items():
+       path, at = db.execute("SELECT payload_path, collected_at FROM raw_payloads WHERE source=? AND endpoint=? ORDER BY id DESC LIMIT 1", (source, endpoint)).fetchone()
+       found = stored_file(Path("/prod") / Path(path).relative_to("/data"))
+       target = Path("/data") / found.relative_to("/prod")
+       target.parent.mkdir(parents=True, exist_ok=True)
+       shutil.copyfile(found, target)
+       days = announced_action_dates(json.loads(read_raw_bytes(path)), exchange)
+       print(json.dumps({"exchange": exchange, "file": str(target), "bytes": target.stat().st_size, "collected_at_utc": at, "stocks": len(days), "last_day": str(max((d for v in days.values() for d in v), default=None))}))
+   ' > "$OUT/announced.jsonl"
+   ```
+
+   `announced.jsonl` 要有 `TWSE`、`TPEx` 兩列。命令失敗，或跑完檢查後 `dc logs api` 有 `announced ex-rights unreadable`，其他檢查照跑，但 summary 要寫「沒有涵蓋除權息預告」。本機跑法讀不到 `/data/raw/…`，一律這樣寫。
+
 5. **副本 revision**：`copy.json` 的 `alembic_version` 必須等於 `backend/app/migration_revisions.py` 的 `REVISIONS` 最後一項，不相等 API 會拒絕啟動。本分支新增了 migration 時可以只對副本跑 `init-db`（`STOCK_DATA_DIR="$V" STOCK_DB_PATH="$V/stock.db" STOCK_RAW_DIR="$V/raw" "$PY" -B -m worker.cli init-db`，2 GB 副本約 36 分鐘，三個 `STOCK_*` 必須都指向 `$V`），否則全部無法判定。容器：改對 volume 跑 `dc run --rm --no-deps scheduler python -B -m worker.cli init-db`（compose 把三個 `STOCK_*` 固定在 `/data`；用 scheduler 是因為它的記憶體上限 2 GB；0017→0020 在 2.4 GB 副本上約 3 分鐘，#339）。
 6. **私人資料**：`db_facts.py` 對那一份副本跑，輸出存 `$OUT/facts.json`。容器：
 
@@ -208,7 +232,7 @@ dc run --rm --no-deps -v "$(git rev-parse --git-common-dir):/repo.git:ro" -v "$V
    範例的數值與結論是虛構的。
 3. **推送**：分支名為 `task/<n>-...` 時分兩個命令（同一個命令裡 hook 會先讀到還沒遮的檔而擋下）：
    1. 遮罩：`"$PY" -B "$WT/tools/verify/page_checks.py" --mask-evidence "$OUT"`（只用標準函式庫，主機的 `$PY` 即可，容器跑法也在主機跑）。新聞原文與 AI 摘要常寫「開盤」後接數字，會被[富果報價守門員](../../../docs/DATA_SOURCES.md#盤中報價)判成報價；這一步把要推送的檔（`.private/` 等隱藏項目與圖片以外）裡命中的數值換成 `<價>`／`<時間>`／`<值>`，其餘內容不變，原檔存 `$OUT/.private/unmasked/`（不推送）。三態結果是跑檢查時用原值判的，遮罩不改。exit 1 表示有檔沒辦法自動遮（印出檔名、行號與樣式），全部未改：照訊息手動處理後再跑一次。遮罩後又改了 `summary.md` 等推送的檔就再跑一次（已遮的不重複處理，原檔不覆蓋）。人工判讀（第 3 節）在遮罩前做，讀的是原值。
-   2. `bash "$WT/tools/ops/push_pr_assets.sh" --issue <n> --dir "$OUT"`（`.private/` 等隱藏項目不推；不要把輸出接到 `head`，會讓推送中斷），「證據」行就是它印出的第二行（`https://github.com/YiCheng0608/stock-lab/tree/pr-assets/<n>/<$OUT 的目錄名>`）。分支不是 `task/<n>-...` 時不推送，證據行寫 `$OUT` 的本機路徑。
+   2. `bash tools/ops/push_pr_assets.sh --issue <n> --dir <$OUT 的完整路徑>`（路徑直接寫字面值，先 `cat "$V/current"` 看是哪個：`agent_guard` 要讀得到推送的檔才能查有沒有富果報價，寫成 `--dir "$OUT"` 會被擋，#1983；`.private/` 等隱藏項目不推；不要把輸出接到 `head`，會讓推送中斷），「證據」行就是它印出的第二行（`https://github.com/YiCheng0608/stock-lab/tree/pr-assets/<n>/<$OUT 的目錄名>`）。分支不是 `task/<n>-...` 時不推送，證據行寫 `$OUT` 的本機路徑。
 4. 最後回覆：summary 全文。不自行在 Issue 或 PR 留言，由呼叫者決定貼到哪裡。
 
 ### 私人資料
