@@ -191,6 +191,14 @@ REQUESTS = (
     {"symbol": "%"},
     {"symbol": "2330", "category": "domestic", "verified_only": True},
     {"symbol": "2330", "watchlist_only": True},
+    {"symbol": "6285", "watchlist_only": True},
+    {"symbol": "2330", "category": "international"},
+    {"symbol": "2330", "source_kind": "official_disclosure"},
+    {"symbol": "2330", "category": "domestic", "source_kind": "media"},
+    {"symbol": "2330", "q": "TSMC"},
+    {"symbol": "2330", "impact_direction": "positive"},
+    {"symbol": "2330", "time_consistency": "verified"},
+    {"watchlist_only": True, "q": "TSMC"},
     {"category": "domestic", "q": "TSMC"},
     {"category": "domestic", "impact_direction": "positive"},
     {"category": "domestic", "time_consistency": "verified"},
@@ -216,7 +224,15 @@ def random_news(db, pick, first, last, tsmc):
                 status=pick.choice(["active"] * 5 + ["excluded"]),
                 time_consistency=pick.choice(["verified"] * 5 + ["conflict"]),
                 impact_direction=pick.choice(["unknown", "positive"]),
-                symbols_json=pick.choice([[], ["2330"], ["TWSE:6285", "TWSE:2330"]]),
+                symbols_json=pick.choice(
+                    [
+                        [],
+                        ["2330"],
+                        ["TWSE:6285"],
+                        ["TWSE:6285", "TWSE:2330"],
+                        ["2330", "TWSE:2330"],  # found by both, listed once
+                    ]
+                ),
                 dedupe_cluster_id=pick.choice(others),
                 content_hash=pick.choice(others),
                 display_time=pick.choice(
@@ -373,6 +389,115 @@ def test_every_column_an_update_reads_marks_them_old(db, engine, current):
     assert {c for table, c in read if table == "events"} <= {"id", "event_date"}
 
 
+# What each column of news_items is changed to, on which item, and the columns of its row in
+# news_item_symbols that must follow.  "m" has its own time, "t" that of its other columns.
+FOLLOWS = {
+    "id": ("m", 999, {"news_id"}),
+    "canonical_key": ("m", "c-a", {"canonical_key"}),
+    "dedupe_cluster_id": ("m", "c-a", {"dedupe_cluster_id"}),
+    "content_hash": ("m", "h-a", {"content_hash"}),
+    "category": ("m", "international", {"category"}),
+    "source_kind": ("m", "official_disclosure", {"source_kind"}),
+    "status": ("m", "excluded", {"listed"}),
+    "time_consistency": ("m", "conflict", {"listed"}),
+    "symbols_json": ("m", ["TWSE:6285"], {"code"}),
+    "display_time": ("m", datetime(2026, 10, 3), {"display_time", "sort_time"}),
+    "time_basis": ("m", "collected", {"sort_basis"}),
+    "time_precision": ("m", "date", {"sort_precision"}),
+    "published_at": ("t", datetime(2026, 10, 3), {"sort_time", "sort_basis"}),
+    "event_at": ("t", datetime(2026, 10, 3), {"sort_time", "sort_basis"}),
+    "event_date": (
+        "t",
+        date(2026, 10, 3),
+        {"sort_time", "sort_basis", "sort_precision"},
+    ),
+    "event_id": ("t", 1, {"sort_time", "sort_basis", "sort_precision"}),
+    "collected_at": ("t", datetime(2026, 10, 3), {"sort_time"}),
+    # Of the event, not of the item.
+    "events.event_date": ("e", date(2026, 10, 3), {"sort_time"}),
+}
+
+
+@pytest.mark.parametrize("column", FOLLOWS)
+def test_what_is_kept_with_the_codes_follows_every_column(db, client, column):
+    """Changed: old, and the page is right.  Updated: current, right, and as made anew."""
+
+    tsmc = stock(db, "2330", is_watchlisted=True)
+    event = event_of(db, tsmc, date(2026, 9, 20))
+    assert event.id == 1
+    own = {"symbols_json": ["TWSE:2330"]}
+    no_time = {"display_time": None, "time_basis": "unverified", **own}
+    db.add_all(
+        [
+            item(
+                "a",
+                dedupe_cluster_id="c-a",
+                content_hash="h-a",
+                **{**own, "display_time": datetime(2026, 10, 2)},
+            ),
+            # "k" is of the time of "m": their order is that of basis, precision and key.
+            item("k", **own),
+            item("m", **own),
+            item("t", **{**no_time, "collected_at": datetime(2026, 9, 28)}),
+            item("e", event_id=event.id, **no_time),
+        ]
+    )
+    db.commit()
+    requests = [
+        {"symbol": "2330", **more}
+        for more in (
+            {},
+            {"category": "domestic"},
+            {"source_kind": "media"},
+            {"verified_only": True},
+            {"watchlist_only": True},
+        )
+    ] + [{"watchlist_only": True}]
+
+    def answers():
+        return [pages(client, **{"limit": 2, **request}) for request in requests]
+
+    def rows():
+        found = db.execute(select(NewsItemSymbol.__table__)).mappings().all()
+        db.commit()
+        return {tuple(row.items()) for row in found}
+
+    assert update_news_list(db)["status"] == "updated"
+    before, stored = answers(), rows()
+    key, value, follow = FOLLOWS[column]
+    if column == "events.event_date":
+        db.execute(update(Event).values(event_date=value))
+    else:
+        db.execute(
+            update(NewsItem)
+            .where(NewsItem.canonical_key == key)
+            .values({getattr(NewsItem, column): value})
+        )
+    db.commit()
+    assert not news_list_is_current(db)
+    # Read from news_items: the rows kept with the codes are still those of before.
+    right = answers()
+    assert rows() == stored
+    assert (right != before) or column == "id"
+    assert update_news_list(db)["status"] == "updated"
+    assert news_list_is_current(db)
+    assert answers() == right
+    (gone,), (new,) = stored - rows(), rows() - stored
+    assert {name for name, _ in set(gone) ^ set(new)} == follow
+    after = rows()
+    db.execute(delete(NewsItemSymbol))
+    db.commit()
+    make_old(db.get_bind())
+    assert update_news_list(db)["status"] == "updated"
+    assert rows() == after
+
+
+def test_every_column_is_among_those_that_must_follow():
+    assert set(NEWS_LIST_COLUMNS) == {name for name in FOLLOWS if "." not in name}
+    kept = {column.name for column in NewsItemSymbol.__table__.columns}
+    assert set().union(*(follow for _, _, follow in FOLLOWS.values())) == kept
+
+
 def test_a_write_the_lists_do_not_read_leaves_them_current(db, current):
     """The AI's reading goes to a table of its own; a page meanwhile is still the stored one."""
 
@@ -485,8 +610,8 @@ def test_an_update_that_fails_leaves_the_page_as_it_was_made_before(
 
 @pytest.mark.parametrize(
     "params",
-    [{"symbol": "2330"}, {"watchlist_only": True}],
-    ids=["symbol", "watchlist"],
+    [{"symbol": "2330"}, {"watchlist_only": True}, {"symbol": "2330", "q": "e"}],
+    ids=["symbol", "watchlist", "text"],
 )
 def test_news_written_while_a_page_is_found_by_codes_is_in_it_whole(
     db, engine, client, monkeypatch, params
@@ -497,9 +622,10 @@ def test_news_written_while_a_page_is_found_by_codes_is_in_it_whole(
     db.add_all([item("moves", symbols_json=["TWSE:2330"]), item("other")])
     db.commit()
     assert update_news_list(db)["status"] == "updated"
-    find, written = api_module.news_with_codes, []
+    name = "news_with_codes" if "q" in params else "listed_with_codes"
+    find, written = getattr(api_module, name), []
 
-    def write_then_find(codes):
+    def write_then_find(codes, **filters):
         # After the state and the codes were read, before the news is.
         if not written:
             written.append(True)
@@ -511,9 +637,9 @@ def test_news_written_while_a_page_is_found_by_codes_is_in_it_whole(
                 )
                 other.add(item("new", symbols_json=["TWSE:2330"]))
                 other.commit()
-        return find(codes)
+        return find(codes, **filters)
 
-    monkeypatch.setattr(api_module, "news_with_codes", write_then_find)
+    monkeypatch.setattr(api_module, name, write_then_find)
     during = pages(client, **params)
     assert written and not news_list_is_current(db)
     assert [(page[0], page[3]) for page in during] == [(["new"], 1)]
@@ -555,7 +681,7 @@ def test_a_change_of_the_rules_needs_a_new_number():
         repr(news_theme_filter.NEWS_TIME_PRECISION_RANK),
     ]
     found = hashlib.sha256("\n".join(parts).encode()).hexdigest()[:16]
-    assert (news_list.NEWS_LIST_RULES, found) == (1, "b06953d28a924afb")
+    assert (news_list.NEWS_LIST_RULES, found) == (1, "226db4ffc4766368")
 
 
 # --- who updates them -----------------------------------------------------------------
@@ -694,6 +820,46 @@ def test_the_work_of_a_page_does_not_grow_with_the_news(
         f"{few_total} items: {few} and {few_next} steps, "
         f"{many_total} items: {many} and {many_next}"
     )
+
+
+@pytest.mark.parametrize(
+    "params",
+    [
+        {"symbol": "2330"},
+        {"symbol": "2330", "category": "domestic", "verified_only": True},
+        {"symbol": "2330", "source_kind": "media", "watchlist_only": True},
+        {"watchlist_only": True},
+    ],
+    ids=["symbol", "tab", "official", "watchlist"],
+)
+def test_the_news_of_a_stock_is_listed_without_its_rows(db, params):
+    """5,509 rows all over news_items were most of a first open's time (#1956)."""
+
+    stock(db, "2330", is_watchlisted=True)
+    db.add_all(item(f"a{n}", symbols_json=["TWSE:2330"]) for n in range(5))
+    db.commit()
+    assert update_news_list(db)["status"] == "updated"
+    read = set()
+
+    def note(action, table, _column, _database, _source):
+        if action == sqlite3.SQLITE_READ:
+            read.add(table)
+        return sqlite3.SQLITE_OK
+
+    asked = dict.fromkeys(
+        ("after", "q", "category", "symbol", "theme_id", "source_kind")
+        + ("impact_direction", "time_consistency")
+    ) | {"verified_only": False, "watchlist_only": False}
+    driver = db.connection().connection.driver_connection
+    driver.set_authorizer(note)
+    try:
+        ids, more, total = api_module._made_news_page(
+            db, limit=3, **{**asked, **params}
+        )
+    finally:
+        driver.set_authorizer(None)
+    assert (len(ids), more, total) == (3, True, 5)
+    assert "news_item_symbols" in read and "news_items" not in read
 
 
 # --- the migration --------------------------------------------------------------------

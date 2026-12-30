@@ -8,8 +8,9 @@ Three tables hold the result for what the news page asks for:
   (``verified_only``), in the order of the list; a page is one range of the primary key;
 - ``news_list_totals``: how many each of them keeps;
 - ``news_item_symbols``: the stored codes of every item, by code, for ``symbol`` and
-  ``watchlist_only``.  Their items are still deduplicated by ``news_list_page``, after
-  the filter, but only those of the stocks asked for are read.
+  ``watchlist_only``, with the columns the list is made from.  Their items are still
+  deduplicated by ``listed_page``, after the filter, but only those of the stocks asked
+  for are read, and not from ``news_items``.
 
 ``news_list_state`` says whether they are current.  Triggers (``app.models.NEWS_LIST_MARKS``)
 raise ``version`` in the transaction of any write that can change a list, raw SQL included;
@@ -31,10 +32,13 @@ from typing import Any
 
 from sqlalchemy import (
     ColumnElement,
+    DateTime,
+    Select,
     String,
     and_,
     bindparam,
     desc,
+    func,
     or_,
     select,
     text,
@@ -43,7 +47,7 @@ from sqlalchemy import (
 from sqlalchemy.engine import Connection
 from sqlalchemy.orm import Session
 
-from .models import NewsItem
+from .models import NewsItem, NewsItemSymbol
 from .news_theme_filter import (
     NEWS_TIME_BASIS_RANK,
     NEWS_TIME_PRECISION_RANK,
@@ -76,6 +80,8 @@ _IS_CURRENT = f"version = built_version AND rules = {NEWS_LIST_RULES}"
 _CURRENT = text(f"SELECT version FROM news_list_state WHERE id = 1 AND {_IS_CURRENT}")
 # Set inside news_list_updated_once: whether an update was asked for there.
 _PUT_OFF: ContextVar[list[bool] | None] = ContextVar("news_list_put_off", default=None)
+# news_item_symbols in the order _wanted makes a row; the first two are its key.
+_CODE_ROW = tuple(column.name for column in NewsItemSymbol.__table__.columns)
 _ENTRY = "sort_time, sort_basis, sort_precision, canonical_key, news_id"
 _NEWEST_FIRST = ", ".join(f"{column} DESC" for column in _ENTRY.split(", "))
 
@@ -172,10 +178,52 @@ def news_with_codes(codes: Iterable[str]) -> ColumnElement[bool]:
     return NewsItem.id.in_(of_codes)
 
 
+def listed_with_codes(
+    codes: Iterable[str],
+    *,
+    category: str | None,
+    source_kind: str | None,
+    also: Iterable[str] | None,
+) -> Select[Any]:
+    """The listed items with one of the stored ``codes``, for ``listed_page``.
+
+    With ``also``, only those that have one of its codes too.  An item with a code is one of
+    ``verified_only`` as well.
+    """
+
+    def among(values: Iterable[str]) -> Select[Any]:
+        # One bound value, whatever the number of codes.
+        return select(
+            func.json_each(json.dumps(sorted(values))).table_valued("value").c.value
+        )
+
+    row = NewsItemSymbol
+    items = select(
+        row.news_id.label("id"),
+        row.canonical_key,
+        row.dedupe_cluster_id,
+        row.content_hash,
+        type_coerce(row.display_time, DateTime).label("display_time"),
+        type_coerce(row.sort_time, DateTime).label("sort_time"),
+        row.sort_basis,
+        row.sort_precision,
+    ).where(row.code.in_(among(codes)), row.listed == 1)
+    if category:
+        items = items.where(row.category == category)
+    if source_kind:
+        items = items.where(row.source_kind == source_kind)
+    if also is not None:
+        items = items.where(
+            row.news_id.in_(select(row.news_id).where(row.code.in_(among(also))))
+        )
+    # An item is there once for each of its codes.
+    return items.distinct()
+
+
 def _wanted(
     db: Session,
-) -> tuple[dict[str, set[tuple[Any, ...]]], set[tuple[str, int]]]:
-    """The entries each stored list should have, and the codes of every item."""
+) -> tuple[dict[str, set[tuple[Any, ...]]], set[tuple[Any, ...]]]:
+    """The entries each stored list should have, and the rows of ``news_item_symbols``."""
 
     listed = and_(
         NewsItem.status == "active",
@@ -196,6 +244,7 @@ def _wanted(
             NewsItem.category,
             NewsItem.source_kind,
             NewsItem.symbols_json,
+            type_coerce(NewsItem.display_time, String).label("shown_time"),
             type_coerce(sort_time, String).label("sort_time"),
             basis.label("basis"),
             precision.label("precision"),
@@ -211,10 +260,26 @@ def _wanted(
     )
     entries: dict[str, set[tuple[Any, ...]]] = {scope: set() for scope in SCOPES}
     seen: dict[str, set[str]] = {scope: set() for scope in SCOPES}
-    codes: set[tuple[str, int]] = set()
+    codes: set[tuple[Any, ...]] = set()
     for row in rows:
         own = row.symbols_json or []
-        codes.update((code, row.id) for code in own)
+        codes.update(
+            (
+                code,
+                row.id,
+                int(row.listed),
+                row.category,
+                row.source_kind,
+                row.canonical_key,
+                row.dedupe_cluster_id,
+                row.content_hash,
+                row.shown_time,
+                row.sort_time,
+                row.basis,
+                row.precision,
+            )
+            for code in own
+        )
         if not row.listed:
             continue
         keys = {row.canonical_key, row.dedupe_cluster_id, row.content_hash} - {None, ""}
@@ -246,9 +311,11 @@ def _change(
     gone: Iterable[tuple[Any, ...]],
     new: Iterable[tuple[Any, ...]],
 ) -> None:
+    """Take the rows ``gone`` out, by their key, then put the ``new`` ones in."""
+
     names = columns.split(", ")
     if gone := list(gone):
-        where = " AND ".join(f"{name} = ?" for name in names)
+        where = " AND ".join(f"{name} = ?" for name in names[: len(gone[0])])
         connection.exec_driver_sql(f"DELETE FROM {table} WHERE {where}", gone)
     if new := sorted(new):
         marks = ", ".join("?" for _ in names)
@@ -287,7 +354,9 @@ def _rebuild(db: Session) -> dict[str, Any]:
         }
     stored_codes = {
         tuple(row)
-        for row in db.execute(text("SELECT code, news_id FROM news_item_symbols"))
+        for row in db.execute(
+            text(f"SELECT {', '.join(_CODE_ROW)} FROM news_item_symbols")
+        )
     }
     db.rollback()  # the reads end here; the write starts a transaction of its own
     writing = time.perf_counter()
@@ -324,8 +393,9 @@ def _rebuild(db: Session) -> dict[str, Any]:
     _change(
         connection,
         "news_item_symbols",
-        "code, news_id",
-        stored_codes - codes,
+        ", ".join(_CODE_ROW),
+        # By the key alone: a changed row goes and comes back, and a column may be NULL.
+        (row[:2] for row in stored_codes - codes),
         codes - stored_codes,
     )
     db.commit()

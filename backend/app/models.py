@@ -3419,13 +3419,29 @@ class NewsListTotal(Base):
 
 
 class NewsItemSymbol(Base):
-    """A code of an item's ``symbols_json``, found by code (#1978)."""
+    """A code of an item's ``symbols_json``, with what the news of a stock is listed by (#1978).
+
+    Everything the filter, the deduplication and the order read, next to each other for one
+    code: 5,509 rows of ``news_items`` for one stock were 79 MB to read, all over the file.
+    """
 
     __tablename__ = "news_item_symbols"
     __table_args__ = {"sqlite_with_rowid": False}
 
     code: Mapped[str] = mapped_column(String(40), primary_key=True)
     news_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    # 1 for an active item without conflicting times: only those are listed.
+    listed: Mapped[int] = mapped_column(Integer)
+    category: Mapped[str] = mapped_column(String(30))
+    source_kind: Mapped[str] = mapped_column(String(40))
+    canonical_key: Mapped[str] = mapped_column(String(300))
+    dedupe_cluster_id: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    content_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # The times as SQLite stores them.
+    display_time: Mapped[str | None] = mapped_column(String(26), nullable=True)
+    sort_time: Mapped[str] = mapped_column(String(26))
+    sort_basis: Mapped[int] = mapped_column(Integer)
+    sort_precision: Mapped[int] = mapped_column(Integer)
 
 
 class NewsListState(Base):

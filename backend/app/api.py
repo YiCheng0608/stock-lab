@@ -152,6 +152,7 @@ from .news import (
 from .news_list import (
     codes_containing,
     current_version,
+    listed_with_codes,
     news_with_codes,
     stored_page,
     stored_scope,
@@ -159,6 +160,7 @@ from .news_list import (
 from .news_theme_filter import (
     NEWS_TIME_BASIS_RANK,
     NEWS_TIME_PRECISION_RANK,
+    listed_page,
     news_list_page,
     related_news_condition,
     symbol_news_condition,
@@ -2192,7 +2194,21 @@ def _made_news_page(
         version = current_version(db)
         if version is not None:
             codes = codes_containing(db, wanted) if wanted else filters["watched"]
-            page = _filtered_news_page(db, codes=codes, **filters)
+            if impact_direction or time_consistency or (q and q.strip()):
+                # Not kept with the codes: these items are read whole.
+                page = _filtered_news_page(db, codes=codes, **filters)
+            else:
+                page = listed_page(
+                    db,
+                    listed_with_codes(
+                        codes,
+                        category=category,
+                        source_kind=source_kind,
+                        also=filters["watched"] if wanted else None,
+                    ),
+                    after=after,
+                    limit=limit,
+                )
             # Several statements: news written between them is in one and not in another.
             # The version is still the same when nothing was.
             if current_version(db) == version:

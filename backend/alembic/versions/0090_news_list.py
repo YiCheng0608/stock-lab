@@ -79,6 +79,16 @@ def _tables() -> dict[str, tuple[Column, ...]]:
         "news_item_symbols": (
             Column("code", String(40), primary_key=True, nullable=False),
             Column("news_id", Integer, primary_key=True, nullable=False),
+            Column("listed", Integer, nullable=False),
+            Column("category", String(30), nullable=False),
+            Column("source_kind", String(40), nullable=False),
+            Column("canonical_key", String(300), nullable=False),
+            Column("dedupe_cluster_id", String(160), nullable=True),
+            Column("content_hash", String(64), nullable=True),
+            Column("display_time", String(26), nullable=True),
+            Column("sort_time", String(26), nullable=False),
+            Column("sort_basis", Integer, nullable=False),
+            Column("sort_precision", Integer, nullable=False),
         ),
         "news_list_state": (
             Column("id", Integer, primary_key=True, nullable=False),
