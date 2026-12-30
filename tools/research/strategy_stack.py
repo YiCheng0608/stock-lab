@@ -44,7 +44,8 @@ import sys
 import time
 from bisect import bisect_left
 from collections import Counter, defaultdict
-from dataclasses import dataclass
+from contextlib import contextmanager
+from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Any, Callable, Iterable, Mapping, Sequence
@@ -292,6 +293,28 @@ def loaders(
     ]
 
 
+@contextmanager
+def one_panel():
+    """``explore_research.load_context`` asked again for the same bars gives the
+    same market back with fresh caches: F2's, P2's and A1's own loads all read
+    the copy from 1990, about nine minutes and 2 GB each."""
+
+    load, kept = er.load_context, {}
+
+    def ask(*args):
+        if args not in kept:
+            kept.clear()  # one panel at a time
+            gc.collect()
+            kept[args] = load(*args)
+        return replace(kept[args], cache={}, quotes={}, quotes_session=-1)
+
+    er.load_context = ask
+    try:
+        yield
+    finally:
+        er.load_context = load
+
+
 def run_used(
     db: Path,
     out: Path,
@@ -304,20 +327,24 @@ def run_used(
     another strategy runs."""
 
     ctx = None
-    for keys, load, tool in loaders(db, out / "raw"):
-        ctx = None
-        gc.collect()
-        ctx = load()
-        lap(f"load-{'-'.join(keys)}")
-        for key in keys:
-            code = fw.WATCHES[key]["code"]
-            result = tool.run_one(ctx, db, code, er.USED)
-            panel = ctx.market.panel
-            write_run(out / "used" / key, code, result, panel, money)
-            del result
-            if key == "H2":
-                first_check(out / "used" / key)
-            lap(f"run-{key}")
+    with one_panel():
+        for keys, load, tool in loaders(db, out / "raw"):
+            ctx = None  # not two of them at a time: 4 GB is not enough
+            gc.collect()
+            ctx = load()
+            lap(f"load-{'-'.join(keys)}")
+            for key in keys:
+                code = fw.WATCHES[key]["code"]
+                write_run(
+                    out / "used" / key,
+                    code,
+                    tool.run_one(ctx, db, code, er.USED),
+                    ctx.market.panel,
+                    money,
+                )
+                if key == "H2":
+                    first_check(out / "used" / key)
+                lap(f"run-{key}")
     return ctx
 
 
@@ -809,7 +836,7 @@ def definitions_sha256() -> str:
         for f in (
             Trade, stack, series_of, compounded, wins, together, names_held,
             side_by_side, conclude_a, Known, Buy, buys_of, difference, resonance,
-            conclude_b, last_worth, loaders,
+            conclude_b, last_worth, loaders, one_panel, run_used,
         )
     ]  # fmt: skip
     body = {

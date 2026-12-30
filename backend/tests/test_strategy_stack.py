@@ -398,7 +398,7 @@ def test_every_used_run_is_the_source_tools_own(monkeypatch, tmp_path):
         return {"_dates": [], "_equity": ([], []), "_positions": [], "_rows": []}
 
     panel = SimpleNamespace(sessions=DAY, symbols={}, index_close={})
-    ctx = SimpleNamespace(market=SimpleNamespace(panel=panel))
+    ctx = tool.er.Context(SimpleNamespace(panel=panel))
     monkeypatch.setattr(tool.er, "load_context", lambda *a, **k: ctx)
     monkeypatch.setattr(tool.fw, "round15_context", lambda *a: ctx)
     for source in (tool.r10, tool.r17):
@@ -414,3 +414,22 @@ def test_every_used_run_is_the_source_tools_own(monkeypatch, tmp_path):
     )  # fmt: skip
     assert asked == [(c, "used") for c in ("X2", "X4", "F2", "P2", "A1")]
     assert checked == [("H2", 1)]
+
+
+def test_the_same_bars_are_loaded_once_and_one_panel_is_kept(monkeypatch):
+    asked = []
+
+    def load(*args):
+        asked.append(args)
+        return tool.er.Context(SimpleNamespace(name=args))
+
+    monkeypatch.setattr(tool.er, "load_context", load)
+    with tool.one_panel():
+        first = tool.er.load_context("db", 1)
+        first.cache["x", 1, 1] = 2.0
+        again = tool.er.load_context("db", 1)
+        assert again.market is first.market and again.cache == {}
+        tool.er.load_context("db", 2)
+        tool.er.load_context("db", 1)
+    assert asked == [("db", 1), ("db", 2), ("db", 1)]
+    assert tool.er.load_context is load
