@@ -39,6 +39,7 @@ from sqlalchemy import (
     bindparam,
     desc,
     func,
+    literal_column,
     or_,
     select,
     text,
@@ -213,8 +214,11 @@ def listed_with_codes(
     if source_kind:
         items = items.where(row.source_kind == source_kind)
     if also is not None:
+        # The plus keeps it off the second column of the key: SQLite would look for each of
+        # these items under each of the codes, 2,000 codes by 5,000 items for ``symbol=2``.
+        own_id: Any = literal_column("+news_item_symbols.news_id")
         items = items.where(
-            row.news_id.in_(select(row.news_id).where(row.code.in_(among(also))))
+            own_id.in_(select(row.news_id).where(row.code.in_(among(also))))
         )
     # An item is there once for each of its codes.
     return items.distinct()

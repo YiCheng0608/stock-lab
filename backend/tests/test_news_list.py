@@ -231,6 +231,8 @@ def random_news(db, pick, first, last, tsmc):
                         ["TWSE:6285"],
                         ["TWSE:6285", "TWSE:2330"],
                         ["2330", "TWSE:2330"],  # found by both, listed once
+                        ["2330", "2330"],
+                        [""],
                     ]
                 ),
                 dedupe_cluster_id=pick.choice(others),
@@ -860,6 +862,41 @@ def test_the_news_of_a_stock_is_listed_without_its_rows(db, params):
         driver.set_authorizer(None)
     assert (len(ids), more, total) == (3, True, 5)
     assert "news_item_symbols" in read and "news_items" not in read
+
+
+def test_part_of_a_code_and_the_watchlist_are_not_multiplied(db):
+    """Many codes match and the watched stock has much news: one after the other, not each by each."""
+
+    count = 400
+    stock(db, "2330", is_watchlisted=True)
+    db.add_all(item(f"a{n}", symbols_json=["TWSE:2330"]) for n in range(count))
+    db.add_all(item(f"b{n}", symbols_json=[f"TWSE:2{n:04d}"]) for n in range(count))
+    db.commit()
+    assert update_news_list(db)["status"] == "updated"
+    asked = dict.fromkeys(
+        ("after", "q", "category", "theme_id", "source_kind")
+        + ("impact_direction", "time_consistency")
+    ) | {"verified_only": False, "limit": 20}
+    driver = db.connection().connection.driver_connection
+
+    def work(**params):
+        steps = [0]
+
+        def step():
+            steps[0] += 1
+
+        driver.set_progress_handler(step, 1)
+        try:
+            page = api_module._made_news_page(db, **asked, **params)
+        finally:
+            driver.set_progress_handler(None, 0)
+        return steps[0], page[2]
+
+    every, total = work(symbol="2", watchlist_only=False)
+    watched, watched_total = work(symbol="2", watchlist_only=True)
+    assert (total, watched_total) == (2 * count, count)
+    assert every > 10_000, "the steps are not counted"
+    assert watched <= 1.5 * every, f"{every} steps, {watched} with the watchlist"
 
 
 # --- the migration --------------------------------------------------------------------
