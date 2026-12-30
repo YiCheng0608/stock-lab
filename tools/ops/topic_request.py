@@ -56,7 +56,7 @@ Usage: topic_request.py COMMAND [--logs DIR] [--session-id ID]
   send                  send the request that is due (one gh call: the state as it is now)
   accept [--note TEXT]  the other side said they take the request up (no gh call)
   claim --event KEY --owner CHAT --note TEXT  reserve once before searching; use result --request-id ID
-  taken --note TEXT     somebody is searching already, or the coordinator takes up a
+  taken [--owner CHAT] --note TEXT     somebody is searching already, or the coordinator takes up a
                         request nobody accepted (one gh call)
   result --none|--proposal --text TEXT [--request-id ID] (required for claim)
          --searched CLASS (1 to 3 times) [--searched-on YYYY-MM-DD] | --searched-none
@@ -72,7 +72,7 @@ Usage: topic_request.py COMMAND [--logs DIR] [--session-id ID]
   patrol NOW            what patrol.sh prints; stdin is the answer of slots.QUERY
 Exit: 0 done, or nothing to send; 1 not sent or recorded, try later (GitHub not read, the
   day's limits, the daily window, Orca refused); 2 the file or the settings cannot be used;
-  3 no request to accept, end or drop; 4 the outcome (of the last request, for taken) is not
+  3 already claimed, mismatched owner/id or no request to accept, end or drop; 4 the outcome (of the last request, for taken) is not
   known, or another run is sending;
   64 bad arguments (nothing written).
 Test hooks: PATROL_NOW (epoch seconds), CLOSE_NOTIFY_TIMEOUT (seconds per call).
@@ -88,7 +88,7 @@ import re
 import sys
 import unicodedata
 import uuid
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 
 import close_notify
@@ -109,6 +109,9 @@ CLASSES = 6
 ROUND = 3
 AHEAD = 60 * 24 * 3600
 COMMAND = "python3.12 tools/ops/topic_request.py"
+ACCEPT_HINT = (
+    f"對方附領取編號就不用記，未附請先確認領取，只有舊版對話才跑 {COMMAND} accept"
+)
 ENDED = (
     f"{COMMAND} result --none（沒找到）或 --proposal（有提案） --text <一句結果>，"
     "再加實查類別與下一批（寫法見 result --help）"
@@ -117,7 +120,7 @@ RESULT_HELP = {
     "--next-data": "下一批的資料",
     "--next-gap": "下一批的缺口",
     "--next-owner": "下一批的負責人",
-    "--next-at": "下一批的接手時間，例如 2026-12-30T13:00+08:00，"
+    "--next-at": "下一批的接手時間，原對話立即續領填 now，指定時間例如 2026-12-30T13:00+08:00，"
     f"最晚 {AHEAD // 86400} 天以後",
     "--next-basis": "重提查過的同一組時的新依據",
     "--no-next": "沒有下一批的理由，含重開條件與最早日期",
@@ -512,13 +515,13 @@ def said(
         how = f"{who} 已接手" if "body" in request else "已記下有人在找"
         if "event" in request:
             return (
-                f"找題中：{request['owner']} {request['note']}（{at}），裁決後跑 {COMMAND} result "
+                f"找題中：{request['owner'][:64]} {request['note'][:60]}（{at}），裁決後跑 {COMMAND} result "
                 f"--request-id {request['request_id']}，有餘額和新方向用 --next-at now"
             )
         return f"找題中：{how}（{at}），還沒記結果；裁決完、決定都留好了再跑 {ENDED}"
     if kind in ("waiting", "late"):
         at = commitments.taipei(request["at"])[5:]
-        accept = f"對方回了就跑 {COMMAND} accept"
+        accept = ACCEPT_HINT
         if kind == "waiting":
             return f"找題等接手：已請 {who}（{at}），還沒回接手；{accept}"
         return (
@@ -784,10 +787,7 @@ def settle(log, request: dict, outcome: str, message: str | None, why: str) -> i
     if outcome == "completed":
         with commitments.locked(log[0], FILE):
             write(log, "sent", request_id, message_id=message)
-        print(
-            f"找題請求已送到 {request['to']}：{message or NO_ID}；對方回「接手」就跑 "
-            f"{COMMAND} accept"
-        )
+        print(f"找題請求已送到 {request['to']}：{message or NO_ID}；{ACCEPT_HINT}")
         return 0
     if outcome == "absent":
         with commitments.locked(log[0], FILE):
@@ -796,8 +796,7 @@ def settle(log, request: dict, outcome: str, message: str | None, why: str) -> i
         return 1
     print(
         f"找題請求結果不明（{why or 'Orca 還沒記下結果'}）：request {request_id}。"
-        f"{BUSY} 秒後再跑 {COMMAND} send；一直查不出來就問對方：有收到、回了接手就跑 "
-        f"{COMMAND} accept；沒收到就跑 {COMMAND} drop --reason <理由>",
+        f"{BUSY} 秒後再跑 {COMMAND} send；一直查不出來就問對方：{ACCEPT_HINT}；沒收到就跑 {COMMAND} drop --reason <理由>",
         file=sys.stderr,
     )
     return 4
@@ -810,12 +809,32 @@ def _said(text: str, option: str) -> str:
     return text
 
 
+def _event_key(event: str) -> bool:
+    """One canonical source timestamp per trigger, never the time of receipt."""
+    if event.startswith("issue:"):
+        closed = close_notify.KEY_RE.fullmatch(event.removeprefix("issue:"))
+        return bool(closed and commitments._valid_iso(closed[2]))
+    if event.startswith("item:"):
+        item, _, stamp = event.partition("@")
+        try:
+            local = datetime.fromisoformat(stamp)
+        except ValueError:
+            return False
+        return bool(
+            re.fullmatch(r"item:[1-9][0-9]*", item)
+            and local.tzinfo is None
+            and local.isoformat(timespec="minutes") == stamp
+        )
+    return bool(re.fullmatch(r"request:[a-z0-9-]+", event))
+
+
 def acquire(log, event: str, owner: str, note: str) -> int:
     """Grant work once across chats, including duplicate deliveries after closure."""
     owner = _said(owner, "--owner")
-    if not re.fullmatch(r"(?:issue|item):[1-9][0-9]*|request:[a-z0-9-]+", event):
+    if not _event_key(event):
         raise Refused(
-            64, "--event 請用 request:<請求 UUID>、item:<編號> 或 issue:<編號>"
+            64,
+            "--event 請用 request:<請求 UUID>、item:<編號>@YYYY-MM-DDTHH:MM（台北）或 issue:<單號>@<通知的 UTC 關單時間>",
         )
     event, note = _said(event, "--event"), _said(note, "--note")
     state = live_state(log[0])
@@ -842,17 +861,30 @@ def acquire(log, event: str, owner: str, note: str) -> int:
                 or target["kind"] not in ("sent", "sending")
             ):
                 raise Refused(3, "請求已結束、有人接手或編號不符")
+            carried = {"batch": target["batch"]} if "batch" in target else {}
             write(log, "accepted", rid, event=event, owner=owner, note=note)
         else:
             if active or pending:
                 raise Refused(3, "有人在找或送達待確認，不要再查")
             rid = str(uuid.uuid4())
-            write(log, "taken", rid, state=state, event=event, owner=owner, note=note)
+            carried = _carried(planned(requests, now))
+            write(
+                log,
+                "taken",
+                rid,
+                state=state,
+                event=event,
+                owner=owner,
+                note=note,
+                **carried,
+            )
     print(f"領取成功 --request-id {rid}，本輪最多實查 {min(left, ROUND)} 類")
+    if "batch" in carried:
+        print(f"接的是上一輪指定的{_plan(carried['batch'])}")
     return 0
 
 
-def taken(log: tuple[str, str], note: str) -> int:
+def taken(log: tuple[str, str], note: str, owner: str | None = None) -> int:
     """Somebody is searching. With a request sent and not accepted for ACCEPT, this is the
     coordinator in the other's place."""
     note, state = _said(note, "--note"), live_state(log[0])
@@ -869,7 +901,7 @@ def taken(log: tuple[str, str], note: str) -> int:
             # A second record would leave that request to be sent again once this one ends.
             raise Refused(
                 4,
-                f"沒有記：上次的請求結果不明。對方有收到、回了接手就跑 {COMMAND} accept；"
+                f"沒有記：上次的請求結果不明。{ACCEPT_HINT}；"
                 f"沒收到就先跑 {COMMAND} drop --reason <理由>，再記一次",
             )
         use = today(requests, now)
@@ -878,9 +910,12 @@ def taken(log: tuple[str, str], note: str) -> int:
         carried = _carried(planned(requests, now))
         if late and "batch" in open_:
             carried = {"batch": open_["batch"]}
-        write(log, "taken", str(uuid.uuid4()), state=state, note=note, **carried)
-    print(f"已記下有人在找題：{note}")
-    if carried:
+        rid = str(uuid.uuid4())
+        if owner is not None:
+            carried.update(event=f"taken:{rid}", owner=_said(owner, "--owner"))
+        write(log, "taken", rid, state=state, note=note, **carried)
+    print(f"已記下有人在找題：{note[:60]} --request-id {rid}")
+    if "batch" in carried:
         print(f"接的是上一輪指定的{_plan(carried['batch'])}")
     return 0
 
@@ -1144,6 +1179,8 @@ def main(argv: list[str]) -> int:
     ):
         sub = commands.add_parser(command, parents=[common])
         sub.add_argument(option, dest="text", required=True)
+        if command == "taken":
+            sub.add_argument("--owner")
         if command == "result":
             sub.add_argument("--request-id")
             sub.add_argument(
@@ -1194,7 +1231,7 @@ def main(argv: list[str]) -> int:
         if args.command == "accept":
             return accept(log, args.text)
         if args.command == "taken":
-            return taken(log, args.text)
+            return taken(log, args.text, args.owner)
         if args.command == "result":
             return result(log, args)
         return drop(log, args.text)

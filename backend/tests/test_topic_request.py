@@ -707,7 +707,15 @@ def test_six_classes_a_day(desk: Desk) -> None:
     for command in (
         ["send"],
         ["taken", "--note", "x"],
-        ["claim", "--event", "item:68", "--owner", "A", "--note", "方向"],
+        [
+            "claim",
+            "--event",
+            "item:68@2026-12-30T13:00",
+            "--owner",
+            "A",
+            "--note",
+            "方向",
+        ],
     ):
         result = desk.run(*command, at=120)
         assert result.returncode == 1 and "今天已實查 6 類" in result.stderr
@@ -1138,7 +1146,13 @@ def test_item68_continue_once(desk: Desk) -> None:
     desk.ok("send")
     desk.ok("result", "--none", "--text", "第二批", *_classes("三"))
     desk.ok(
-        "claim", "--owner", "GPT-assistant", "--event", "item:68", "--note", "同產業"
+        "claim",
+        "--owner",
+        "GPT-assistant",
+        "--event",
+        "item:68@2026-12-30T13:00",
+        "--note",
+        "同產業",
     )
     rid = _records(desk)[-1]["request_id"]
     args = [
@@ -1164,7 +1178,13 @@ def test_item68_continue_once(desk: Desk) -> None:
     assert desk.run(*args).returncode == 3
     assert (
         desk.run(
-            "claim", "--owner", "GPT-assistant", "--event", "item:69", "--note", "重送"
+            "claim",
+            "--owner",
+            "GPT-assistant",
+            "--event",
+            "item:69@2026-12-30T13:00",
+            "--note",
+            "重送",
         ).returncode
         == 3
     )
@@ -1190,7 +1210,7 @@ def test_claim_failure_wakes_once_and_fences_late_result(desk: Desk) -> None:
         "--owner",
         "GPT-assistant",
         "--event",
-        "item:61",
+        "item:61@2026-12-30T13:00",
         "--note",
         "A",
         at=-10 * HOUR,
@@ -1216,7 +1236,15 @@ def test_claim_failure_wakes_once_and_fences_late_result(desk: Desk) -> None:
 
 
 def test_claim_expiry_and_daily(desk: Desk) -> None:
-    args = ["claim", "--owner", "A", "--event", "issue:1916", "--note", "方向"]
+    args = [
+        "claim",
+        "--owner",
+        "A",
+        "--event",
+        "issue:1916@2026-10-25T11:50:00Z",
+        "--note",
+        "方向",
+    ]
     assert desk.run(*args, at=2 * HOUR).returncode == 1
     desk.ok(*args)
     rid = _records(desk)[-1]["request_id"]
@@ -1228,4 +1256,80 @@ def test_claim_expiry_and_daily(desk: Desk) -> None:
             "result", "--none", "--request-id", rid, "--text", "遲到", at=DAY
         ).returncode
         == 3
+    )
+
+
+@pytest.mark.parametrize(
+    "first,second",
+    [
+        ("item:68@2026-12-30T13:00", "item:68@2026-12-30T19:00"),
+        ("issue:1916@2026-10-25T11:50:00Z", "issue:1916@2026-10-26T01:00:00Z"),
+    ],
+)
+def test_claim_once_per_trigger(desk: Desk, first: str, second: str) -> None:
+    args = ["claim", "--owner", "A", "--note", "方向", "--event"]
+    assert desk.run(*args, first.split("@")[0]).returncode == 64
+    desk.ok(*args, first)
+    rid = _records(desk)[-1]["request_id"]
+    desk.ok("result", "--none", "--text", "完", "--request-id", rid)
+    assert desk.run(*args, first).returncode == 3
+    desk.ok(*args, second, at=6 * HOUR)
+    assert _records(desk)[-1]["request_id"] != rid
+
+
+def test_claim_carries_basis(desk: Desk) -> None:
+    batch = [*_batch("來源甲", HOUR), "--next-basis", "新增季報"]
+    _round(desk, 0, *batch)
+    out = desk.ok(
+        "claim", "--owner", "A", "--note", "查重", "--event", "item:68@2026-12-30T13:00"
+    )
+    assert "接的是上一輪指定的下一批：來源甲" in out
+    rid = _records(desk)[-1]["request_id"]
+    result = desk.run(
+        "result",
+        "--none",
+        "--text",
+        "不開",
+        "--request-id",
+        rid,
+        "--searched-none",
+        *batch,
+        at=60,
+        plain=True,
+    )
+    assert result.returncode == 64 and "用過的" in result.stderr
+
+
+def test_claim_candidates_daily_and_note(desk: Desk) -> None:
+    args = [
+        "claim",
+        "--owner",
+        "A",
+        "--note",
+        "字" * 500,
+        "--event",
+        "item:68@2026-12-30T13:00",
+    ]
+    old = desk.body
+    desk.publish(body=_body("候選"))
+    assert desk.run(*args).returncode == 1 and desk.types() == []
+    desk.publish(body=old)
+    desk.ok(*args)
+    rid = _records(desk)[-1]["request_id"]
+    line = desk.listed()[0]
+    assert "字" * 61 not in line and f"--request-id {rid}" in line
+    assert _woken(desk, 2 * HOUR) == []
+    assert _woken(desk, 4 * HOUR) == [f"check:{rid}"]
+
+
+def test_taken_owner_can_continue(desk: Desk) -> None:
+    assert "只有舊版" in desk.ok("send")
+    assert "只有舊版" in desk.listed()[0]
+    out = desk.ok("taken", "--owner", "GPT-assistant", "--note", "補位", at=4 * HOUR)
+    rid = _records(desk)[-1]["request_id"]
+    assert f"--request-id {rid}" in out
+    args = ["result", "--none", "--text", "回報"]
+    assert desk.run(*args, at=4 * HOUR).returncode == 3
+    desk.ok(
+        *args, "--request-id", rid, *_batch("乙", 6 * HOUR)[:-1], "now", at=4 * HOUR
     )
