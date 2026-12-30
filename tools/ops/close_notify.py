@@ -60,7 +60,7 @@ import workflow_config
 FILE = "close-notify.jsonl"
 FIELDS = ("結案單", "結果", "下一步", "卡住的事")
 NO_ID = "（沒有讀到 messageId）"
-LAST_LINE = "不用回覆；有問題請另外提問。"
+LAST_LINE = "結案先核對在途與額度，有新方向立即在管理 checkout 跑 python3.12 tools/ops/topic_request.py claim --event issue:{key} --owner <對話ID> --note <方向>，只有領取成功才續查。"
 # A "sending" younger than this belongs to a run that may still be waiting for orca.
 BUSY = 120
 SEND_TIMEOUT = 60
@@ -317,7 +317,7 @@ def add(log: Log, issue: int) -> int:
 # --- send -------------------------------------------------------------------------------
 
 
-def compose(path: str, issue: int) -> str:
+def compose(path: str, issue: int, key: str) -> str:
     """The text to send: FILE's four fields and LAST_LINE."""
     try:
         with open(path, encoding="utf-8-sig") as handle:
@@ -342,7 +342,7 @@ def compose(path: str, issue: int) -> str:
             problems.append(f"「{FIELDS[0]}：」沒有寫到 #{issue}")
     if problems:
         raise Refused(64, "沒有送：" + "；".join(problems))
-    return f"{text}\n\n{LAST_LINE}\n"
+    return f"{text}\n\n{LAST_LINE.format(key=key)}\n"
 
 
 def pick(notices: dict[str, dict], issue: int) -> dict:
@@ -390,7 +390,7 @@ def send(log: Log, issue: int, file: str | None) -> int:
                 request_id=str(uuid.uuid4()),
                 to=to,
                 subject=f"{workflow_config.require()['github_repo']} #{issue} 研究單結案",
-                body=compose(file, issue),
+                body=compose(file, issue, notice["key"]),
             )
         claim(log, notice)
 

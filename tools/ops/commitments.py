@@ -212,12 +212,15 @@ def locked(logs: str, name: str = FILE):
         os.rmdir(path)
 
 
-def append(logs: str, record: dict, name: str = FILE) -> None:
-    """One write with O_APPEND; a partial last line left by a crash starts a new line. A
+def append(logs: str, record: dict, name: str = FILE, *following: dict) -> None:
+    """One write for all records with O_APPEND; a partial last line left by a crash starts a new line. A
     write that fails or stops half way (a full disk) is taken back before OSError is
     raised, so the file is as it was (#1759); the caller holds the lock."""
     path = os.path.join(logs, name)
-    line = json.dumps(record, ensure_ascii=False).encode("utf-8") + b"\n"
+    line = b"".join(
+        json.dumps(row, ensure_ascii=False).encode("utf-8") + b"\n"
+        for row in (record, *following)
+    )
     try:
         with open(path, "rb") as handle:
             handle.seek(0, os.SEEK_END)
