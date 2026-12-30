@@ -222,10 +222,12 @@ patrol 寫心跳檔、讀自己的計數檔與換手標記，不讀排程日誌�
 
 ### 找題請求
 
-**跨對話領取與續查（#1981）。** 合併且管理 checkout 更新後，一律在管理 checkout 用共用的正式紀錄。收到請求時照訊息跑下列命令。研究單結案用 `issue:<單號>`，自主找題用觸發工作的原始 `item:<編號>`，同一事件各對話要用同一鍵。已有請求就用請求 UUID，不另造鍵。
+**跨對話領取與續查（#1981）。** 部署完成、管理 checkout 更新且統籌通知切換後，一律在管理 checkout 用共用的正式紀錄。收到請求時照訊息跑下列命令。研究單結案用 `issue:<單號>`，自主找題用觸發工作的原始 `item:<編號>`，同一事件各對話要用同一鍵。已有請求就用請求 UUID，不另造鍵。
 
-```sh
-python3.12 tools/ops/topic_request.py claim --event "request:$REQUEST_ID" --owner "$ORCA_SESSION_ID" --note "要核對的方向"
+將下列尖括號連同內容換成實際值，從 Orca 對話資訊取得完整對話 ID。
+
+```text
+python3.12 tools/ops/topic_request.py claim --event "request:<通知所附的 UUID>" --owner "<本對話的 Orca session ID>" --note "<要核對的方向>"
 ```
 
 - `--owner` 填自己的 Orca 對話 ID。只有 exit 0 且印「領取成功」的對話回報接手、編號與題目，其餘停止。daily 時段等放行。統籌不另記 `accept`。先查重、送統籌裁決，同意後才能查文獻。開單派工由統籌做。
