@@ -1,0 +1,416 @@
+"""#1985: several frozen strategies together (tools/research/strategy_stack.py)."""
+
+from __future__ import annotations
+
+import csv
+import math
+import sys
+from datetime import date, timedelta
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tools" / "research"))
+
+import portfolio_research as pr  # noqa: E402
+import strategy_stack as tool  # noqa: E402
+
+DAY = [date(2020, 1, 1) + timedelta(days=n) for n in range(200)]
+
+
+def trade(symbol, bought, due=None, sold=None, net=0.0, exchange="TWSE", cost=1.0):
+    return tool.Trade(
+        exchange,
+        symbol,
+        DAY[bought],
+        None if due is None else DAY[due],
+        None if sold is None else DAY[sold],
+        cost,
+        None if sold is None else cost * (1.0 + net),
+    )
+
+
+def curve(returns):
+    out, level = [], 1.0
+    for value in returns:
+        level *= 1.0 + value
+        out.append(level)
+    return out
+
+
+def run_of(trades=(), picks=None, returns=None, population=None, days=30):
+    returns = returns or [0.0] * days
+    return tool.Run(
+        DAY[: len(returns)],
+        curve(returns),
+        curve(population or [0.0] * len(returns)),
+        [100.0] * len(returns),
+        list(trades),
+        {DAY[at]: frozenset(names) for at, names in (picks or {}).items()},
+    )
+
+
+def five(**changes):
+    runs = {key: run_of([trade("0000", 0)]) for key in tool.KEYS}
+    runs.update(changes)
+    return runs
+
+
+# --- A ------------------------------------------------------------------------------
+
+
+def test_the_stack_is_the_equal_weight_mean_and_starts_with_the_last_first_buy():
+    gains = {"H2": 0.05, "X4": 0.0, "F2": -0.01, "P2": 0.02, "A1": 0.04}
+    runs = {
+        key: run_of(
+            [trade("0000", 2 if key == "X4" else 0)],
+            returns=[gain] * 5,
+            population=[gain / 2] * 5,
+        )
+        for key, gain in gains.items()
+    }
+    dates, combined = tool.stack(runs)
+    assert dates == DAY[2:5]
+    assert combined["returns"] == pytest.approx([0.02] * 3)  # (5 + 0 − 1 + 2 + 4) ÷ 5
+    assert combined["benchmark"] == pytest.approx([0.01] * 3)
+
+
+def test_a_window_needs_its_20_sessions_and_a_tie_is_not_a_win():
+    returns = [0.0] * 19 + [0.10, -0.50]
+    assert tool.compounded(returns) == pytest.approx([0.10, 1.1 * 0.5 - 1.0])
+    assert tool.compounded([0.01] * 19) == []
+    assert tool.compounded([0.01] * 20) == pytest.approx([1.01**20 - 1.0])
+    assert tool.wins(returns, [0.0] * 21) == [1, 0]
+    assert tool.wins([0.0] * 20, [0.0] * 20) == [0]
+
+
+def test_the_gap_is_the_stacks_win_rate_less_the_mean_of_the_fives():
+    up, down = [0.01] * 24, [-0.01] * 24
+    runs = {
+        key: run_of([trade("0000", 0)], returns=up if key in ("H2", "X4") else down)
+        for key in tool.KEYS
+    }
+    dates, combined = tool.stack(runs)
+    found = tool.side_by_side(dates, combined, runs)
+    assert found["windows"] == 5
+    assert found["curves"]["C1"]["win_rate"] == 0.0  # −0.2 % a day
+    assert found["mean_win_rate"] == pytest.approx(0.4)
+    assert found["gap"]["main"]["mean"] == pytest.approx(-0.4)
+    assert found["together"]["windows_by_losers"] == [0, 0, 0, 5, 0, 0]
+
+
+def test_the_shifted_control_keeps_each_rate_and_repeats_itself(monkeypatch):
+    monkeypatch.setattr(tool, "SHIFTS", 400)
+    same = [1] * 10 + [0] * 30
+    found = tool.together([same] * 5)
+    assert found["many"] == 0.25
+    assert found["shifted_mean"] < 0.1
+    assert found["shifted_at_least"] < 0.05
+    assert found == tool.together([same] * 5)
+
+
+def test_the_names_held_count_a_stock_once():
+    runs = five(
+        H2=run_of([trade("1", 0, 2, 2), trade("1", 1), trade("2", 1)], days=4),
+        X4=run_of([trade("2", 0)], days=4),
+        **{key: run_of([trade("9", 3)], days=4) for key in ("F2", "P2", "A1")},
+    )
+    held = tool.names_held(runs, DAY[:4])
+    assert held["H2"] == pytest.approx((1 + 2 + 2 + 2) / 4)
+    assert held["C1"] == pytest.approx((2 + 2 + 2 + 3) / 4)
+
+
+def test_a_needs_both_segments_and_a_drawdown_no_deeper():
+    def one(gap, drawdown):
+        return {
+            "gap": {"main": {"mean": gap}},
+            "curves": {"C1": {"max_drawdown": drawdown}},
+            "median_drawdown": -0.20,
+        }
+
+    good = one(0.05, -0.20)
+    assert tool.conclude_a({"explore": good, "used": good}) == "propose"
+    for bad in (one(0.049, -0.10), one(0.20, -0.21)):
+        assert tool.conclude_a({"explore": good, "used": bad}) == "keep"
+        assert tool.conclude_a({"explore": bad, "used": good}) == "keep"
+
+
+# --- B: what was known at T's close ------------------------------------------------------
+
+
+def labels(runs, at=11):
+    """H2 buys 2330 at the open of session ``at``, so T is the one before."""
+
+    runs["H2"].trades.append(trade("2330", at))
+    found = [b for b in tool.buys_of(runs, DAY[1:30]) if b.key == "H2"]
+    return next(b for b in found if b.trade.symbol == "2330")
+
+
+@pytest.mark.parametrize(
+    "other, held, listed",
+    [
+        (run_of([trade("2330", 10)]), True, False),  # bought on T
+        (run_of([trade("2330", 11)]), False, False),  # only on T+1
+        (run_of([trade("2330", 3, 10, 10)]), False, False),  # sold at T's close
+        (run_of([trade("2330", 3, 10, 11)]), True, False),  # its sale held to T+1
+        (run_of([trade("2330", 3, 9, 9)]), False, False),
+        (run_of(picks={10: ["2330"]}), False, True),  # listed on T's evening
+        (run_of(picks={11: ["2330"]}), False, False),  # on T+1's
+        (run_of(picks={9: ["2330"]}), False, False),  # on T−1's, not bought
+        (run_of([trade("2330", 5, exchange="TPEx")]), True, False),
+    ],
+)
+def test_resonance_reads_only_what_is_known_after_the_close_of_t(other, held, listed):
+    buy = labels(five(X4=other))
+    assert (buy.held, buy.listed) == (held, listed)
+    assert buy.shared is (held or listed)
+
+
+def test_the_same_code_on_the_other_exchange_is_marked():
+    assert labels(five(X4=run_of([trade("2330", 5, exchange="TPEx")]))).moved
+    assert not labels(five(X4=run_of([trade("2330", 5)]))).moved
+
+
+def test_a_strategys_own_holding_and_list_are_not_resonance():
+    mine = run_of([trade("2330", 4), trade("2330", 9)], picks={10: ["2330"]})
+    assert not labels(five(H2=mine)).shared
+
+
+# --- B: the difference ----------------------------------------------------------------------
+
+
+def test_the_difference_stays_inside_a_strategys_day():
+    rows = [
+        ("H2", DAY[0], True, 0.10), ("H2", DAY[0], False, 0.04),  # +6, weight 1/2
+        ("X4", DAY[0], True, 0.50),  # no one to compare with
+        ("H2", DAY[2], True, 0.00), ("H2", DAY[2], True, 0.02),
+        ("H2", DAY[2], False, 0.03), ("H2", DAY[2], False, 0.05),  # −3, weight 1
+    ]  # fmt: skip
+    mean, series = tool.difference(rows, DAY[:3])
+    assert mean == pytest.approx((0.5 * 0.06 + 1.0 * -0.03) / 1.5)
+    assert math.fsum(series) / 3 == pytest.approx(mean)
+    assert series[1] == pytest.approx(mean)
+    assert tool.difference(rows[2:3], DAY[:3]) == (None, [])
+
+
+def test_not_due_is_left_out_and_overdue_takes_the_last_close():
+    late = trade("5", 1, due=5)
+    buys = [
+        tool.Buy("H2", trade("1", 1, 5, 5, net=0.10), True, False, False),
+        tool.Buy("H2", trade("2", 1, 5, 7, net=0.02), False, True, False),
+        tool.Buy("H2", trade("3", 1, 5, 5, net=0.01), False, False, False),
+        tool.Buy("H2", late, False, False, False),
+        tool.Buy("H2", trade("4", 9), True, False, False),  # not due
+    ]
+    found = tool.resonance(buys, DAY[:10], {late: -0.03})
+    assert found["main"]["difference"] == pytest.approx(0.06 - (0.01 - 0.03) / 2)
+    assert found["main"]["shared"]["trades"] == 2
+    assert found["main"]["alone"] == {
+        "trades": 2, "net": pytest.approx(-0.01), "win_rate": 0.5,
+    }  # fmt: skip
+    assert found["overdue_left_out"] == pytest.approx(0.06 - 0.01)
+    assert found["overdue_lost"] == pytest.approx(0.06 - (0.01 - 1.0) / 2)
+    assert found["days"] == 2
+
+
+def test_the_main_difference_leaves_out_p2_and_a1():
+    buys = [
+        tool.Buy(key, trade(s, 1, 5, 5, net=net), kind, False, False)
+        for key in ("H2", "P2")
+        for s, net, kind in (("1", 0.10 if key == "H2" else 0.9, True), ("2", 0.0, False))
+    ]  # fmt: skip
+    found = tool.resonance(buys, DAY[:10], {})
+    assert found["main"]["difference"] == pytest.approx(0.10)
+    assert found["P2"]["difference"] == pytest.approx(0.9)
+    assert "interval" not in found["P2"]
+
+
+def test_the_last_worth_is_the_last_tradable_close_less_the_sale():
+    quotes = {
+        1: pr.Quote(100.0, 101.0, True),
+        2: pr.Quote(90.0, 80.0, True),
+        3: pr.Quote(80.0, 80.0, False),
+        5: pr.Quote(500.0, 500.0, True),  # after the segment's end
+    }
+    panel = SimpleNamespace(
+        sessions=DAY[:6], symbols={7: ("TPEx", "1", ""), 8: ("TWSE", "1", "")}
+    )
+    ctx = SimpleNamespace(
+        market=SimpleNamespace(panel=panel),
+        quote=lambda i, s: quotes.get(s) if i == 8 else None,
+    )
+    late = trade("1", 1, due=3)
+    expected = pr.sale_proceeds(pr.buy_units(1.0, 100.0), 80.0) - 1.0
+    assert tool.last_worth(ctx, late, DAY[4]) == pytest.approx(expected)
+    with pytest.raises(tool.StackError):
+        tool.last_worth(ctx, trade("2", 1, due=3), DAY[4])
+
+
+def test_b_follows_the_approved_table():
+    def side(mean, low, high):
+        return {
+            "difference": mean,
+            "interval": {k: {"low": low, "high": high} for k in ("main", "wide")},
+        }
+
+    strong = side(0.010, 0.002, 0.018)
+    assert tool.conclude_b(strong, side(0.004, -1, 1)) == "register"
+    assert tool.conclude_b(strong, side(0.003, -1, 1)) == "unclear"
+    assert tool.conclude_b(side(0.01, -0.001, 0.02), strong) == "unclear"
+    small = side(0.001, -0.050, 0.0033)
+    assert tool.conclude_b(small, side(0.003, -1, 1)) == "no_ranking"
+    assert tool.conclude_b(small, side(0.004, -1, 1)) == "unclear"
+
+
+# --- what stops a run ---------------------------------------------------------------------------
+
+
+def stored(folder: Path, cost="1.0", sold="2020-01-03"):
+    folder.mkdir(parents=True)
+    (folder / "equity.csv").write_text(
+        "date,X2,population,taiex_close\n2020-01-02,1.01,1.0,100.5\n"
+        "2020-01-03,1.02,1.0,\n"
+    )
+    (folder / "picks.csv").write_text(
+        "signal_date,rank,exchange,symbol,high_gap_240,tie\n2020-01-01,1,TWSE,1,0,a\n"
+    )
+    (folder / "trades.csv").write_text(
+        "account,exchange,symbol,bought,due,sold,how,cost,proceeds\n"
+        f"0,TWSE,1,2020-01-02,2020-01-03,{sold},close,{cost},1.1\n"
+        "0,TWSE,2,2020-01-02,,,unsold,0.0000000000,\n"
+    )
+    return folder
+
+
+def test_a_stored_run_is_read_without_the_buy_that_had_no_cash(tmp_path):
+    found = tool.read_run(stored(tmp_path / "a"), "X2", True)
+    assert [t.symbol for t in found.trades] == ["1"]
+    assert pr.paid_return(found.trades[0]) == pytest.approx(0.1)
+    assert found.taiex == [100.5, None]
+    assert found.picks == {date(2020, 1, 1): frozenset({"1"})}
+
+
+def test_the_inventory_keeps_no_number(tmp_path):
+    found = tool.read_run(stored(tmp_path / "a"), "X2", False)
+    assert (found.equity, found.population, found.taiex) == ([], [], [])
+    assert all(t.proceeds is None and t.cost == 1.0 for t in found.trades)
+    panel = SimpleNamespace(
+        sessions=DAY[:3], symbols={1: ("TWSE", "1", "")}, index_close={DAY[1]: 9.0}
+    )
+    result = {
+        "_dates": DAY[1:3],
+        "_equity": ([1.5, 1.6], [1.0, 1.0]),
+        "_positions": [pr.Position(0, 1, 1.0, 1, 5, 0.25, 1.0, 2, 0.5, "close")],
+        "_rows": [{"signal_date": "2020-01-01", "rank": 1, "exchange": "TWSE",
+                   "symbol": "1", "x": 2}],
+    }  # fmt: skip
+    tool.write_run(tmp_path / "names", "X2", result, panel, False)
+    text = "".join(p.read_text() for p in (tmp_path / "names").iterdir())
+    assert "1.5" not in text and "0.25" not in text and "0.5" not in text
+    tool.write_run(tmp_path / "all", "X2", result, panel, True)
+    with (tmp_path / "all" / "trades.csv").open() as handle:
+        row = next(csv.DictReader(handle))
+    assert (row["due"], row["cost"], row["proceeds"]) == (
+        "", "0.2500000000", "0.5000000000",
+    )  # fmt: skip
+
+
+def test_another_h2_stops_and_the_inventory_compares_names_only(tmp_path):
+    a = stored(tmp_path / "a")
+    assert tool.same_h2(a, stored(tmp_path / "b"), True) == []
+    other = stored(tmp_path / "c", cost="0.9")
+    assert tool.same_h2(a, other, False) == []
+    assert "trades.csv: 1 rows differ" in tool.same_h2(a, other, True)[0]
+    assert tool.same_h2(a, stored(tmp_path / "d", sold=""), False)
+
+
+def test_a_stored_file_that_changed_is_refused(tmp_path, monkeypatch):
+    monkeypatch.setattr(tool, "FILES", {"x.csv": "0" * 64})
+    with pytest.raises(tool.StackError, match="missing"):
+        tool.verify_files(tmp_path)
+    (tmp_path / "x.csv").write_text("other")
+    with pytest.raises(tool.StackError, match="not the stored file"):
+        tool.verify_files(tmp_path)
+
+
+def test_the_published_c1_must_come_out_again():
+    runs = {
+        key: run_of([trade("0000", 0)], returns=[0.01 * n, -0.02, 0.01])
+        for n, key in enumerate(tool.KEYS)
+    }
+    dates, combined = tool.stack(runs)
+    listed = tool.fw.combo_listed(combined, list(tool.KEYS))
+    mine, other = combined["returns"], combined["benchmark"]
+    published = {
+        "segment": "探索段",
+        "window": [DAY[0].isoformat(), DAY[2].isoformat()],
+        "days": 3,
+        "combo": {
+            "excess": pr.excess_metrics([a - b for a, b in zip(mine, other)]),
+            "curve": pr.curve_metrics(mine, [0.0], [0.0]),
+            "underwater_days": tool.fw.underwater_days(mine),
+            "benchmark_curve": pr.curve_metrics(other, [0.0], [0.0]),
+            "benchmark_underwater_days": 0,
+        },
+        "components": listed["parts"],
+        "pairs": listed["pairs"],
+    }
+    tool.same_as_1316(dates, combined, [published])
+    published["combo"]["excess"]["t"] += 1e-9
+    with pytest.raises(tool.StackError, match="combo/excess/t"):
+        tool.same_as_1316(dates, combined, [published])
+
+
+def test_the_sources_are_the_frozen_ones(tmp_path, monkeypatch):
+    for key in tool.KEYS:
+        assert tool.fw.source_problems(key) == []
+        entry = tool.fw.WATCHES[key]
+        for issue, _, _, stage in (tool.STORED[key], tool.USED_H2):
+            folder = tmp_path / issue / stage
+            folder.mkdir(parents=True, exist_ok=True)
+            if issue != "864" or key == "H2":
+                tool.ec.write_json(
+                    folder / "explore.json",
+                    {"version": entry["source_version"],
+                     "definitions_sha256": entry["definitions_sha256"]},
+                )  # fmt: skip
+    tool.verify_definitions(tmp_path)
+    tool.ec.write_json(
+        tmp_path / "944/exploration/explore.json",
+        {"version": 1, "definitions_sha256": "x"},
+    )
+    with pytest.raises(tool.StackError, match="F2: 944/exploration"):
+        tool.verify_definitions(tmp_path)
+    monkeypatch.setitem(tool.fw.WATCHES["P2"], "definitions_sha256", "x")
+    with pytest.raises(tool.StackError, match="round15_research's"):
+        tool.verify_definitions(tmp_path)
+
+
+def test_every_used_run_is_the_source_tools_own(monkeypatch, tmp_path):
+    """No gate, no ledger: ``run_one`` on ``USED``, H2 checked before the next."""
+
+    asked, checked = [], []
+
+    def ask(ctx, db, code, segment):
+        asked.append((code, segment))
+        return {"_dates": [], "_equity": ([], []), "_positions": [], "_rows": []}
+
+    panel = SimpleNamespace(sessions=DAY, symbols={}, index_close={})
+    ctx = SimpleNamespace(market=SimpleNamespace(panel=panel))
+    monkeypatch.setattr(tool.er, "load_context", lambda *a, **k: ctx)
+    monkeypatch.setattr(tool.fw, "round15_context", lambda *a: ctx)
+    for source in (tool.r10, tool.r17):
+        monkeypatch.setattr(source, "load", lambda *a: ctx)
+    for source in (tool.er, tool.r10, tool.r15, tool.r17):
+        monkeypatch.setattr(source, "run_one", ask)
+        monkeypatch.setattr(source, "run_validation", None)
+    for name in ("write_ledger", "read_ledger", "ledger_path"):
+        monkeypatch.setattr(tool.er, name, None)
+    tool.run_used(
+        tmp_path / "db", tmp_path / "out", True, lambda text: None,
+        lambda folder: checked.append((folder.name, len(asked))),
+    )  # fmt: skip
+    assert asked == [(c, "used") for c in ("X2", "X4", "F2", "P2", "A1")]
+    assert checked == [("H2", 1)]
