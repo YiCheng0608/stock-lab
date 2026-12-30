@@ -288,6 +288,27 @@ def test_a_mechanism_nobody_can_read_is_no_next_segment(entries):
     assert code == ti.REPEAT
 
 
+def test_a_new_name_for_the_loss_attribution_finds_it(entries):
+    """歷史推薦失敗 was 新題 on 2026-12-30: the words of row 130 were in no concept."""
+    row = {**by_id(entries, "CK1"), "id": "#1314 第 130 項", "kind": ti.ROW}
+    row["mechanism"] = (
+        "歷史名單的失敗與漏選歸因：買進後賠錢的拆成大盤、產業、個股、進場跳空、成本"
+    )
+    topic = {
+        "title": "歷史推薦失敗分析",
+        "kind": "診斷",
+        "mechanism": "把過去推薦名單裡失敗的個股拿來分析，找出共同的原因",
+        "data": "重建的名單",
+        "keywords": ["歷史推薦失敗", "failed picks"],
+    }
+    code, lines = judge(topic, [row])
+    assert code == ti.REPEAT and "第 130 項" in "\n".join(lines)
+    # a capital reduction that covers losses is another subject
+    capital = {**topic, "title": "減資", "keywords": ["減資", "capital reduction"]}
+    capital["mechanism"] = "彌補虧損的減資恢復買賣之後先買"
+    assert judge(capital, [row])[0] == ti.NEW
+
+
 WORDS = {  # what the original is about, in words the lexicon does not have
     "CK1": "前一年送件上市的新品多的公司先買",
     "資料 #1862：財報的兌換損益（季，累計）": "進口成本占比高的公司，在本國貨幣走強時先買",
