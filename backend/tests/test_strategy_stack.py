@@ -174,7 +174,9 @@ def labels(runs, at=11):
 
     runs["H2"].trades.append(trade("2330", at))
     found = [b for b in tool.buys_of(runs, DAY[1:30]) if b.key == "H2"]
-    return next(b for b in found if b.trade.symbol == "2330")
+    return next(
+        b for b in found if b.trade.symbol == "2330" and b.trade.bought == DAY[at]
+    )
 
 
 @pytest.mark.parametrize(
@@ -222,6 +224,14 @@ def test_the_difference_stays_inside_a_strategys_day():
     assert math.fsum(series) / 3 == pytest.approx(mean)
     assert series[1] == pytest.approx(mean)
     assert tool.difference(rows[2:3], DAY[:3]) == (None, [])
+
+
+def test_one_against_three_weighs_three_quarters():
+    rows = [("H2", DAY[0], True, 0.10)]
+    rows += [("H2", DAY[0], False, net) for net in (0.0, 0.03, 0.03)]  # +8, 3/4
+    rows += [("H2", DAY[1], True, 0.0), ("H2", DAY[1], False, 0.04)]  # −4, 1/2
+    mean, _ = tool.difference(rows, DAY[:2])
+    assert mean == pytest.approx((0.75 * 0.08 + 0.5 * -0.04) / 1.25)
 
 
 def test_not_due_is_left_out_and_overdue_takes_the_last_close():
@@ -291,6 +301,34 @@ def test_b_follows_the_approved_table():
     small = side(0.001, -0.050, 0.0033)
     assert tool.conclude_b(small, side(0.003, -1, 1)) == "no_ranking"
     assert tool.conclude_b(small, side(0.004, -1, 1)) == "unclear"
+
+
+@pytest.mark.parametrize("other", ["main", "wide"])
+def test_b_needs_both_block_lengths(other):
+    def side(mean, one, two):
+        first = "wide" if other == "main" else "main"
+        return {
+            "difference": mean,
+            "interval": {
+                first: dict(zip(("low", "high"), one)),
+                other: dict(zip(("low", "high"), two)),
+            },
+        }
+
+    used = {"difference": 0.004}
+    assert tool.conclude_b(side(0.01, (0.002, 0.018), (0.001, 0.019)), used) == (
+        "register"
+    )
+    assert tool.conclude_b(side(0.01, (0.002, 0.018), (-0.001, 0.021)), used) == (
+        "unclear"
+    )
+    used = {"difference": 0.0}
+    assert tool.conclude_b(side(0.0, (-0.002, 0.002), (-0.003, 0.003)), used) == (
+        "no_ranking"
+    )
+    assert tool.conclude_b(side(0.0, (-0.002, 0.002), (-0.004, 0.004)), used) == (
+        "unclear"
+    )
 
 
 # --- what stops a run ---------------------------------------------------------------------------
@@ -544,6 +582,51 @@ def test_the_whole_run_writes_the_report_and_repeats_itself(made, tmp_path):
     text = (a / "summary.md").read_text(encoding="utf-8")
     for part in ("勝率和平均多賺分開看", "已用段全段（只列）", "21.6%", "共振每筆"):
         assert part in text
+
+
+def test_the_main_conclusion_reads_the_main_window(made, tmp_path, monkeypatch):
+    real_a, real_b = tool.side_by_side, tool.resonance
+
+    def side_by_side(dates, combined, runs):
+        return {**real_a(dates, combined, runs), "last": dates[-1]}
+
+    def resonance(buys, dates, worth):
+        found = real_b(buys, dates, worth)
+        found["main"]["window_end"] = dates[-1]
+        return found
+
+    monkeypatch.setattr(tool, "side_by_side", side_by_side)
+    monkeypatch.setattr(tool, "resonance", resonance)
+    monkeypatch.setattr(tool, "write_report", lambda *a: None)
+    monkeypatch.setattr(tool, "conclude_a", lambda e, u: f"{e['last']} {u['last']}")
+    monkeypatch.setattr(
+        tool, "conclude_b", lambda e, u: f"{e['window_end']} {u['window_end']}"
+    )
+    found = tool.run(tmp_path / "db", made, tmp_path / "a", True)["conclusions"]
+    assert found["A"] == found["B"] == "2019-12-31 2026-08-14"
+    assert found["A_full"] == found["B_full"] == "2019-12-31 2026-11-13"
+
+
+def test_a_run_that_does_not_check_out_stops_before_any_result(
+    made, tmp_path, monkeypatch
+):
+    def refuse(*args):
+        raise tool.StackError("not #1316's")
+
+    def used(db, out, money, lap, first_check):
+        first_check(out / "used/H2")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(tool, "same_as_1316", refuse)
+        with pytest.raises(tool.StackError, match="1316"):
+            tool.run(tmp_path / "db", made, tmp_path / "a", True)
+    with monkeypatch.context() as patch:
+        patch.setattr(tool, "run_used", used)
+        patch.setattr(tool, "same_h2", lambda *a: ["trades.csv: 1 rows differ"])
+        with pytest.raises(tool.StackError, match="864"):
+            tool.run(tmp_path / "db", made, tmp_path / "b", True)
+    for name in ("a", "b"):
+        assert [p for p in (tmp_path / name).rglob("*") if p.is_file()] == []
 
 
 def test_the_inventory_run_writes_no_result(made, tmp_path):
