@@ -69,7 +69,8 @@ docs/ops/MONITOR.md), each with a single writer:
   topic-request.jsonl, topic-state.json
                           read only; topic_request.py's: a request for research topics
                           that can be made again, whose batch is due, or that nobody
-                          accepted is a topic_due event (topic_events, #1969). Why they
+                          accepted, or a claim still awaiting a result after two hours,
+                          is a topic_due event (#1969, #1981). Why they
                           were not read is topics_problem in monitor-state.json.
   sessions/<id>.json      read only; written on the host by the turn hook of engineer
                           sessions (tools/ops/turn_hook.cjs, #595): state working,
@@ -837,7 +838,7 @@ def topic_events(logs: Path, now: float, held: bool = False) -> tuple[list[dict]
     """The topic_due event (#1969), one at most, and why it cannot be told ("" when it can;
     status_lines prints it). topic_request.wake judges it, with no gh call: a request for
     research topics can be made again on a new day, the time of the next batch has come, or
-    a request sent was not accepted. Each has a key of its own, so each wakes once."""
+    a request sent was not accepted, or a claim needs a progress check. Each has a key of its own, so each wakes once."""
     try:
         import topic_request  # needs this module (in_daily)
 

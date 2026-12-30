@@ -198,6 +198,10 @@ def test_a_write_that_fails_half_way_changes_nothing(
     argv = ["add", logs, str(EVENING), "s", *args, "--replaces", "c1"]
     monkeypatch.setattr(sys.stdout, "reconfigure", lambda **_: None, raising=False)
     assert commitments.main(argv) == 2
+    with pytest.raises(OSError):
+        commitments.append(
+            logs, {"type": "result"}, commitments.FILE, {"type": "taken"}
+        )
     monkeypatch.undo()
     assert "承諾檔寫不進去，內容不變" in capsys.readouterr().err
     assert _file(patrol).read_bytes() == before

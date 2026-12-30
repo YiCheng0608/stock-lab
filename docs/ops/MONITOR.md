@@ -61,15 +61,17 @@
   - 沒有到期時間的（只有 `--after`）不記，條件成立由 `patrol.sh` 列。
   - 承諾檔不在、讀不到，或某一列讀不懂時，其他事件照常，`monitor.log` 記一列 `commitments_failed`，同一個原因只記一次。讀不懂的那一列不知道何時到期，不會提醒，`patrol.sh` 每次都會列出它。
   - 讀法與哪些算未兌現用 `commitments.py`（和 `commit.sh list` 相同），判定在 `event_queue.py` 的 `commitment_events`。
-- **找題請求到期**（[#1969](https://github.com/YiCheng0608/stock-lab/issues/1969)）：每輪讀 `logs/topic-request.jsonl` 與 `logs/topic-state.json`（`topic_request.py` 最近一次讀到的 #1314 狀態；不打 gh），下面三種各記一則立即事件 `topic_due`。
+- **找題請求到期**（[#1969](https://github.com/YiCheng0608/stock-lab/issues/1969)）：每輪讀 `logs/topic-request.jsonl` 與 `logs/topic-state.json`（`topic_request.py` 最近一次讀到的 #1314 狀態；不打 gh），下面四種各記一則立即事件 `topic_due`。
 
   | 情況 | 去重鍵 |
   | --- | --- |
   | 隔天可以再請 | `topic_due:day:<台北日>` |
   | 下一批的接手時間到了沒人接 | `topic_due:next:<記下這一批的 request_id>` |
   | 請求送達滿 2 小時沒回接手 | `topic_due:accept:<request_id>` |
+  | `claim` 或立即續領滿 2 小時未結束，核對是否中斷（#1981） | `topic_due:check:<request_id>` |
 
-  - 三種都不記：找題中、當天已實查 6 類、還有「候選」、最近一次沒讀到 GitHub、daily 時段[放行](COORDINATOR_REFERENCE.md#daily-時段的放行)前（之後第一輪補記）。當天已請 2 次只擋前兩種，沒回接手照樣記（[決定 8180890127](https://github.com/YiCheng0608/stock-lab/issues/1969#issuecomment-8180890127)）。
+  - 前三種都不記：找題中、當天已實查 6 類、還有「候選」、最近一次沒讀到 GitHub、daily 時段[放行](COORDINATOR_REFERENCE.md#daily-時段的放行)前（之後第一輪補記）。當天已請 2 次只擋前兩種，沒回接手照樣記（[決定 8180890127](https://github.com/YiCheng0608/stock-lab/issues/1969#issuecomment-8180890127)）。
+  - 第四種只提醒核對，已有候選、未讀到 GitHub、daily 時段或領取已失效時不記。補位見[找題請求](COORDINATOR_REFERENCE.md#找題請求)。
   - 一輪最多一則。接手時間到了的當天記第二種；那天沒記到，隔天記第一種。
   - 沒跑過新版 `patrol.sh`、還沒有 `topic-state.json` 時不記。紀錄讀不懂時其他事件照常，原因印在 `patrol.sh` 的「找題叫醒：判定不了」。
   - 判定在 `topic_request.py` 的 `wake`，規則見[找題請求](COORDINATOR_REFERENCE.md#找題請求)。

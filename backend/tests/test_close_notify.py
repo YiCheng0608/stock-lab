@@ -36,7 +36,10 @@ KEY = f"1916@{CLOSED_AT}"
 CONTENT = (
     "結案單：#1916 短線模型\n結果：不登記\n理由寫在第二行\n下一步：無\n卡住的事：無\n"
 )
-SENT_BODY = CONTENT + "\n不用回覆；有問題請另外提問。\n"
+SENT_BODY = (
+    CONTENT
+    + "\n結案先核對在途與額度，有新方向立即在管理 checkout 跑 python3.12 tools/ops/topic_request.py claim --event issue:1916@2026-10-25T11:50:00Z --owner <對話ID> --note <方向>，只有領取成功才續查。\n"
+)
 
 # <fake>/mode: ok (default); refuse: an error and no receipt; lost: the message is taken,
 # then no answer; pending, pending-once: the receipt stays pending (until the next send);
@@ -261,6 +264,8 @@ def test_an_issue_reopened_and_closed_again_owes_another_notice(box: Box) -> Non
     assert box.types() == ["pending", "sending", "sent", "pending"]
     assert "#1916 待送（10-26 09:00 結案）" in box.listed()
     assert box.send().returncode == 0 and len(box.messages()) == 2
+    assert f"issue:{KEY}" in box.messages()[0][3]
+    assert "issue:1916@2026-10-26T01:00:00Z" in box.messages()[1][3]
     ids = {r["request_id"] for r in box.records() if r["type"] == "sending"}
     assert len(ids) == 2
 
