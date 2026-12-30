@@ -29,7 +29,14 @@ import pytest
 from sqlalchemy import create_engine, insert
 from sqlalchemy.orm import Session
 
-from app.models import Base, Event, FundamentalSnapshot, Instrument, MarketBar
+from app.models import (
+    Base,
+    Event,
+    FundamentalSnapshot,
+    Instrument,
+    MarketBar,
+    QuarterlyStatement,
+)
 
 ROOT = Path(__file__).resolve().parents[1].parent
 
@@ -520,6 +527,79 @@ def test_a1_buys_only_event_days_from_the_start(a1_run):
     assert "round17_research 第 1 版的 A1" in summary
     assert "下一個法定期限 2027-11-14" in summary
     assert tables["next_deadline"] == "2027-11-14"
+
+
+def test_a1_reads_the_snapshots_quarters_as_t163sb04s(
+    a1_db, a1_run, tmp_path, monkeypatch, capsys
+):
+    """From 2026Q2 on the daily snapshot's rows, the fields in
+    ``quarterly_statements`` (#1986): the same names, trades and equity; without
+    that table's rows the run stops."""
+
+    no_window(monkeypatch)
+    path = tmp_path / "production" / "stock.db"
+    path.parent.mkdir()
+    shutil.copy(a1_db, path)
+    engine = create_engine(f"sqlite:///{path}")
+    rows = []
+    with Session(engine) as session:
+        for row in session.query(FundamentalSnapshot).filter(
+            FundamentalSnapshot.period_end >= date(2026, 6, 30)
+        ):
+            data = row.data_json
+            if not data:  # EPS only
+                continue
+            row.source, row.eps = "mops_fundamental", float(data[r17.EPS])
+            row.data_json = {"基本每股盈餘(元)": data[r17.EPS]}
+            bank = data["report_format"] == "bank"
+            net = float(data[r17.NET].replace(",", ""))
+            rows.append(
+                {
+                    "instrument_id": row.instrument_id,
+                    "period_end": row.period_end,
+                    "fiscal_period": row.fiscal_period,
+                    "announcement_date": date(2027, 9, 1),
+                    "gross_profit_ytd": None if bank else 1.0,
+                    "net_income_ytd": net + 1,
+                    "net_income_parent_ytd": net,
+                    "source": "tpex_t187ap06_07",
+                    "raw_payload_id": 1,
+                    "data_as_of": row.period_end,
+                    "collected_at": datetime(2027, 9, 1),
+                    "data_json": {
+                        "fallbacks": [],
+                        "report_format": "basi" if bank else "ci",
+                    },
+                }
+            )
+        session.commit()
+    assert watch(path, tmp_path / "stopped") == 3
+    said = json.loads(capsys.readouterr().out.splitlines()[-1])["stopped"]
+    assert said.startswith("A1 的事件日 2027-03-31（2026Q4）缺欄位 96.8%")
+    assert not (tmp_path / "stopped" / "tables.json").exists()
+
+    with Session(engine) as session:
+        session.execute(insert(QuarterlyStatement), rows)
+        session.commit()
+    engine.dispose()
+    out = tmp_path / "out"
+    assert watch(path, out) == 0
+    for name in ("picks.csv", "trades.csv", "equity.csv"):
+        assert (out / name).read_bytes() == (a1_run / name).read_bytes(), name
+    tables, judged = read_json(out / "tables.json"), read_json(a1_run / "tables.json")
+    assert tables["rebalances"] == judged["rebalances"]
+    assert "filled" not in judged and tables["filled"]["2026-12-31"]["replaced"] == 31
+
+    result = in_one_process(
+        lambda: tool.fs.inspect(path, A1_FIRST, date(2027, 8, 31), tmp_path)
+    )
+    picks = read_csv(a1_run / "picks.csv")
+    listed = [e for e in result["events"] if e["code"] == "A1"]
+    assert len(listed) == len(judged["rebalances"])
+    for event in listed:
+        assert event["names"] == [
+            r["symbol"] for r in picks if r["signal_date"] == event["signal_date"]
+        ]
 
 
 def test_a1_an_event_day_before_the_start_is_not_bought(a1_db, a1_run, tmp_path):
