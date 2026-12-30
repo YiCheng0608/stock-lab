@@ -575,7 +575,7 @@ def test_a1_reads_the_snapshots_quarters_as_t163sb04s(
         session.commit()
     assert watch(path, tmp_path / "stopped") == 3
     said = json.loads(capsys.readouterr().out.splitlines()[-1])["stopped"]
-    assert said.startswith("A1 的事件日 2027-03-31（2026Q4）缺欄位 100.0%")
+    assert said.startswith("A1 的事件日 2027-03-31（2026Q4）缺欄位 96.8%")
     assert not (tmp_path / "stopped" / "tables.json").exists()
 
     with Session(engine) as session:

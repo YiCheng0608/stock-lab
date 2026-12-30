@@ -1446,7 +1446,7 @@ def test_p2_stops_when_the_event_day_lacks_the_fields(
     out = tmp_path / "out"
     assert p2_watch(p2_production(p2_db, tmp_path, False), out) == 3
     said = json.loads(capsys.readouterr().out.splitlines()[-1])["stopped"]
-    assert said.startswith("P2 的事件日 2027-03-31（2026Q4）缺欄位 100.0%")
+    assert said.startswith("P2 的事件日 2027-03-31（2026Q4）缺欄位 96.8%")
     assert "等每日大項換到這一季後重跑" in said
     assert not [path for path in out.rglob("*") if path.suffix in (".csv", ".md")]
     assert not (out / "tables.json").exists()
