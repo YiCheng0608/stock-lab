@@ -106,6 +106,7 @@ from typing import Any, Callable
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import evidence_lib as lib  # noqa: E402
 import explore_research as er  # noqa: E402
+import forward_statements as fs  # noqa: E402
 import portfolio_research as pr  # noqa: E402
 import round10_research as r10  # noqa: E402
 import round14_research as r14  # noqa: E402
@@ -722,6 +723,7 @@ def _events(
         return run
     first = events[0] + 1
     planned = source.planner(code)(ctx, spec, first, last)
+    fs.check(code, panel, ctx.statements, planned.coverage)  # before any trade
     mine, population, reference = source.engines(ctx, code, planned, first, last)
     for event in planned.rebalances:
         s = sessions.index(date.fromisoformat(event["signal_date"])) + 1
@@ -758,6 +760,23 @@ def _end(db: Path, since: date, cutoff: date | None) -> date:
     return cutoff or (date.fromisoformat(latest) if latest else since)
 
 
+def _filled_events(
+    db: Path,
+    source: Any,
+    ctx: Any,
+    code: str,
+    since: date,
+    cutoff: date | None,
+    end: date,
+) -> dict[str, Any]:
+    """``_events`` with the daily snapshot's rows filled from
+    ``quarterly_statements`` (``forward_statements``, #1986): the source tool's
+    load and definition are as they were judged."""
+
+    ctx.statements, filled = fs.fill(db, code, ctx.statements, end)
+    return {**_events(source, ctx, code, since, cutoff), "filled": filled.listed()}
+
+
 def round15_events(
     db: Path, entry: dict[str, Any], since: date, cutoff: date | None, out: Path
 ) -> dict[str, Any]:
@@ -765,8 +784,9 @@ def round15_events(
     from ``LOAD_FROM`` (``round15_context``), ``plan_p2`` (``margins_up``, 20
     by the hash) and ``round15_research.engines`` (``_events``)."""
 
-    ctx = round15_context(db, _end(db, since, cutoff), out / RAW_DIR_NAME)
-    return _events(r15, ctx, entry["code"], since, cutoff)
+    end = _end(db, since, cutoff)
+    ctx = round15_context(db, end, out / RAW_DIR_NAME)
+    return _filled_events(db, r15, ctx, entry["code"], since, cutoff, end)
 
 
 def round17_events(
@@ -778,8 +798,9 @@ def round17_events(
     ``plan_a1`` (``net_issue`` small first, 20, X8's overlap) and
     ``round17_research.engines`` (``_events``)."""
 
-    ctx = r17.load(db, r17.LOAD_FROM, _end(db, since, cutoff), out / RAW_DIR_NAME)
-    return _events(r17, ctx, entry["code"], since, cutoff)
+    end = _end(db, since, cutoff)
+    ctx = r17.load(db, r17.LOAD_FROM, end, out / RAW_DIR_NAME)
+    return _filled_events(db, r17, ctx, entry["code"], since, cutoff, end)
 
 
 # round59_research's top and K (the judged one) for an ordering of the pool:
@@ -1736,11 +1757,14 @@ def run_combo(
     weights = {key: 1.0 / len(keys) for key in keys}
     components: dict[str, dict[str, Any]] = {}
     listings: dict[str, dict[str, Any]] = {}
+    filled: dict[str, dict[str, Any]] = {}
     panel, last = None, None
     for key in keys:
         own = WATCHES[key]
         run = ENGINES[own["source"]](db, own, own["since"], cutoff, out)
         components[key] = component_series(run)
+        if run.get("filled"):
+            filled[key] = run["filled"]
         listings[key] = held_reductions(
             db, run["panel"], run["positions"], _last_index(run)
         )
@@ -1821,6 +1845,8 @@ def run_combo(
         },
         "pairs": listed["pairs"],
     }
+    if filled:  # P2's and A1's snapshot rows (#1986)
+        result["filled"] = filled
     result["elapsed_seconds"] = time.monotonic() - started
     result["peak_memory_gb"] = lib._load("backtest_research").peak_memory_gb()
     write_combo_outputs(out, result, dates, combined, panel)
@@ -1951,6 +1977,8 @@ def combo_markdown(result: dict[str, Any]) -> str:
             f"| {pair['a']}–{pair['b']} | {pair['days']} | {_t(pair['correlation'])} |"
         )
     lines.append("")
+    for key, quarters in result.get("filled", {}).items():
+        lines += [f"{FILLED_TITLE}：{key}", "", *fs.lines(quarters), ""]
     return "\n".join(lines)
 
 
@@ -2105,6 +2133,8 @@ def run_watch(
         # P2 第 6 點 (K2's and X4's), A1 第 7 點 (X8's): listed only
         result["overlaps"] = run["overlaps"]
         result["rebalances"] = run["rebalances"]
+    if run.get("filled"):  # the snapshot rows read elsewhere (#1986)
+        result["filled"] = run["filled"]
     if "pool" in run:  # an ordering of the pool (BZ1, CC3): its N, K and pools
         result["sizing"] = dict(run["sizing"])
         result["pool"] = run["pool"]
@@ -2160,6 +2190,9 @@ POOL_BENCHMARK = (
     "下市、轉出的照最後收盤出場（`exit_quote`）；基準是同一引擎、同一天的同池全部"
     "（等權，登記的判定基準）"
 )
+
+
+FILLED_TITLE = "## 季報欄位換來源的列（只列出）"
 
 
 def markdown(result: dict[str, Any]) -> str:
@@ -2344,6 +2377,8 @@ def markdown(result: dict[str, Any]) -> str:
     if result["coverage"]:
         coverage = COVERAGE_LINES[entry["source"]](entry["code"], result["coverage"])
         lines += ["## 資料覆蓋", "", *coverage, ""]
+    if "filled" in result:
+        lines += [FILLED_TITLE, "", *fs.lines(result["filled"]), ""]
     if "zone" in result:  # a zone of the three (#1712)
         lines += zone_markdown(result)
     return "\n".join(lines)
@@ -2536,13 +2571,17 @@ def main(argv: list[str] | None = None) -> int:
     if problems:
         print(json.dumps({"refused": problems}, ensure_ascii=False))
         return 2
-    line = run_watch(
-        db,
-        args.watch,
-        Path(args.out),
-        cutoff=args.cutoff,
-        command="python tools/research/forward_watch.py " + " ".join(argv),
-    )
+    try:
+        line = run_watch(
+            db,
+            args.watch,
+            Path(args.out),
+            cutoff=args.cutoff,
+            command="python tools/research/forward_watch.py " + " ".join(argv),
+        )
+    except fs.MissingFields as stopped:  # no list, no table written (#1986)
+        print(json.dumps({"stopped": str(stopped)}, ensure_ascii=False))
+        return 3
     print(json.dumps(line, ensure_ascii=False))
     return 0
 
