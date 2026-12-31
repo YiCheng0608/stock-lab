@@ -3923,23 +3923,32 @@ def test_a_file_read_again_is_an_event_on_the_next_poll(tmp_path) -> None:
     assert _due(tmp_path, NOW + 60) == [f"c1:{_iso(NOW)}:1"]
 
 
-def test_a_request_for_topics_due_wakes_once_with_no_gh(mon: Harness) -> None:
+@pytest.mark.parametrize("explore", [False, True])
+def test_a_request_for_topics_due_wakes_once_with_no_gh(
+    mon: Harness, explore: bool
+) -> None:
     """#1969 AC-4: from topic_request.py's file and the state patrol.sh last read. What is
     an event and what is not: test_topic_request.py."""
     _monitor(mon)
     calls, sends = _gh_per_poll(mon), len(_sends(mon))
     logs = mon.data / "logs"
     state = {"candidates": [], "research": [], "decision": "700"}
-    stamp = {"request_id": "r1", "at": _iso(NOW - DAY)}
+    stamp = {"request_id": "r1", "at": _iso(NOW if explore else NOW - DAY)}
     taken = {"type": "taken", "state": state, "note": "x", **stamp}
     ended = {"type": "result", "outcome": "proposal", "text": "x", **stamp}
+    expected = "topic_due:day:2026-10-25"
+    if explore:
+        ended.update(
+            searched=["甲", "乙", "丙"], searched_on="2026-10-25", no_next="退題"
+        )
+        expected = "topic_due:explore:r1:2026-10-25"
     lines = [json.dumps(r) + "\n" for r in (taken, ended)]
     (logs / "topic-request.jsonl").write_text("".join(lines), "utf-8")
     seen = {"at": _iso(NOW), "state": state, "unread": None}
     (logs / "topic-state.json").write_text(json.dumps(seen), "utf-8")
     for at in (60, 120):
         _monitor(mon, at=NOW + at)
-        assert _ids(mon)[-1] == "topic_due:day:2026-10-25"
+        assert _ids(mon)[-1] == expected
         assert len(_sends(mon)) == sends + 1
     assert _gh_per_poll(mon) == 3 * calls
 
