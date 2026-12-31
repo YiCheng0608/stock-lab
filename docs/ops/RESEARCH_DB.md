@@ -3386,6 +3386,8 @@ MSYS_NO_PATHCONV=1 docker run -d --name t<issue>-gen --network none --memory 1g 
 
 **`strategy_stack`（#1985）的實測**（2026-12-31，head `fe541e74`，研究 DB 日線到 2026-11-13，研究 volume `:ro`，容器 `--cpus 1 --memory 4g --memory-swap 4g --oom-score-adj 1000`，已用段重跑五個策略、探索段讀存證）：893 秒（載入 H2／X4 81 秒、F2／P2／A1 共用的完整日線 454 秒、五個策略 292 秒、統計 26 秒），峰值 2.58 GB。第 2 次 900 秒，峰值相同。`--inventory` 831 秒（head `9e3404d0`，核准前跑的）。完整日線同時留兩份會頂到 4 GB 被殺，所以三個策略共用一份。
 
+**`zone_history`（#1993）的實測**（2026-12-31，head `5a7cef45`，研究 DB 日線到 2026-11-13，研究 volume `:ro`，容器 `--memory 4g --memory-swap 4g --oom-score-adj 1000`，`--jobs 3`，已用段 513 個名單日、兩區各 9 個窗）：179 秒（載入 45 秒、重建名單 125 秒、模擬 9 秒），主程序峰值 0.45 GB。第 2 次 155 秒，峰值相同。`--inventory` 不分程序 396 秒（head `f5db3ab9`，重建 321 秒），峰值 0.50 GB。
+
 **`loss_attribution`（#1874）的實測**（2026-12-25，head `549abb4f`，研究 DB 日線到 2026-11-13，研究 volume `:ro`，容器 `--memory 4g --memory-swap 4g --oom-score-adj 1000`，探索段＋已用段、兩個池、K＝5／10／20）：2,382 秒（載入 193 秒、12 格合計 2,188 秒，探索段每格約 4 分鐘、已用段約 2 分鐘），峰值 1.51 GB。第 2 次 2,355 秒，峰值相同。
 
 **`group_hit_rate`（#1833）與 `perf_panel`（#1609）的實測**（2026-12-24，正式 DB 副本 6.1 GB、日線到 2026-12-23，不讀研究 DB，容器 `--memory 4g`，同一個容器依序跑，PR #1847）：`group_hit_rate` 40 秒、峰值 0.20 GB；`perf_panel` 28 秒、峰值 0.21 GB。名單日越多越久。

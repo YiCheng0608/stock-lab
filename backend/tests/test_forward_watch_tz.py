@@ -99,6 +99,9 @@ def test_the_three_zones_are_the_frozen_entries():
     assert tool.ENGINES["three_zone_preview"] is tool.three_zone_pool
     note = tool.KIND_NOTES["研究預覽"]
     assert "不判下架" in note and "只能寫併區、留在研究預覽或不做" in note
+    # #1 決定 8248590933: the proposal reads the history and does not wait
+    assert "滿 60 個交易日由統籌" not in note
+    assert "看歷史回測" in note and "不等滿 60 個交易日" in note
 
 
 def test_every_other_entry_is_unchanged():
@@ -330,25 +333,27 @@ def narrow(copy_db, tmp_path_factory):  # noqa: F811
 
 # The zones' forward outputs on ``copy_db`` from ``SINCE`` (written by the
 # commit that added them, #1712): a change of the preview, the engine, the
-# costs or the report fails here and is a new entry, not an edit.
+# costs or the report fails here and is a new entry, not an edit.  #1993 changed
+# only the 研究預覽 note (KIND_NOTES, #1 8248590933) in summary.md and
+# tables.json, here and in ENDED_DIGESTS; equity, picks and trades are the same.
 DIGESTS = {
     "TZS": {
-        "summary.md": "025c2cbc3afa853dcae4a7a951f23f73dfa11a64d86e401711a6589b52e234b3",
-        "tables.json": "5a863742f54c05600fb0a3dae5e4595e74330e6fd6a379d27a5200c1cd54031b",
+        "summary.md": "848c385df996c76fef825b7c5c83099661210d2631f8894ac2b179de981bd356",
+        "tables.json": "e608bb835531a32d193c130a2fca0426731675d4c39345313dd9e7650160ad12",
         "equity.csv": "3e2b2f8ebb695590b8f4fc9aed70d8f847ff4c5be095feb39c7d45bc4c9e5139",
         "picks.csv": "9cd2d2ad92f40be91df3fdc2eab9d2f19e45229327b86b33fb5c1e7286982d03",
         "trades.csv": "863e02da67002ef30f7fb8e6ba75746f78a7ae57773d51bbd71f68dc0e5201b9",
     },
     "TZT": {
-        "summary.md": "b1e0b63f9c30303c1c6d835a2332b377ba25a5227a72400d319e0657bd9ca87c",
-        "tables.json": "9cb10cec75d976c9f33d73b60030a2896710a208e76a40a33cfbb36bfc60ee6e",
+        "summary.md": "7b7074c192a5525790b0f50fd364c246a4728f121aff21b5e6f5a5cebd036148",
+        "tables.json": "a4c1f67131c503cd1daf8ac0f205e50194a8f24e3b03ded6b0161289356ef114",
         "equity.csv": "579b787ec220408e56fc33d2c13d491054ff27d4f7c0a5f039fa202d15d97a2b",
         "picks.csv": "7b69eb9aebc72c84b1654689794cea219c9bb1099f5b69913a171bb2414158c1",
         "trades.csv": "863e02da67002ef30f7fb8e6ba75746f78a7ae57773d51bbd71f68dc0e5201b9",
     },
     "TZW": {
-        "summary.md": "d92daf4db51a66a11659e2dbfbb6781ddd553dc9497cf71bb563fe0a658e3db2",
-        "tables.json": "f9beb419f9c08658c2e9387629ccc55517744d5f7ce84adc97194cfcec96077a",
+        "summary.md": "f8f136877fd8c179187ace3dbf1e0702fd6ecd761cadb64a1e824ba44bc915a5",
+        "tables.json": "ffbf9d3957fb270820ff0f9552c1b80d31eb3b195d74ff1461252305105a8266",
         "equity.csv": "748990a4bd0cdd56cb19ff07550f92ffa732ed1f322e428371f836191fe96652",
         "picks.csv": "71b40d8efa75a12f8c09d1b28fd4aa9d1e4ff91495c0aaeb9ed3438d658aa51e",
         "trades.csv": "a68c3dd8cc06156d1e7b08ae482e566577921e2841f5c0d6aef12061194c6799",
@@ -752,10 +757,10 @@ def test_the_other_zones_run_past_that_day(late_copy, tmp_path, monkeypatch, cap
 
 
 # TZS on ``late_copy`` to 2026-12-24, written by the tool before it ended
-# (commit a5dbbbe5)
+# (commit a5dbbbe5); the note is #1993's, see DIGESTS
 ENDED_DIGESTS = {
-    "summary.md": "f2ba5ba295cf0478b328981dbb3a0c8551c75ddc002f708e7363a5ed293262e8",
-    "tables.json": "e0a77ac5a18c423c52732755c896aec0422b79c2a2e1eede9b1e982eb313418c",
+    "summary.md": "5fb5da2becb8a6536596e9ce17a65b9771830e3fe7bc8b920e958e8f9e69f2bd",
+    "tables.json": "26213748f429c3d6dbc106f8686bd920313e6a2a613263d9e0658822df0660eb",
     "equity.csv": "49ef0fd20ea69a8694b51c8e14a31b5bcd2d7b8d4cff5809ead1c5b5fc204be5",
     "picks.csv": "175157213f839dd4f66dc6e21b4424959ec3505f3cb8c5fa26ffa2c04837ee6f",
     "trades.csv": "863e02da67002ef30f7fb8e6ba75746f78a7ae57773d51bbd71f68dc0e5201b9",
