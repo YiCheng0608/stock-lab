@@ -70,6 +70,7 @@ LABEL = "只列不判：已用段是看過的樣本，不是樣本外證據"
 SEGMENT = next(s for s in bb.SEGMENTS if s.key == "used")
 FIRST, LAST = SEGMENT.first, SEGMENT.last  # 2024-09-30, 2026-11-13
 WINDOW = 60  # common list dates
+CHUNK = 25  # list dates rebuilt by one process at a time
 CODES = ("TZT", "TZW")  # forward_watch's rows of the trend and the swing zone
 MAIN, WHOLE = "main", "whole"
 OVERLAP = "trend_swing"
@@ -133,7 +134,10 @@ def list_day(panel: lib.Panel, item: bb.Day, met: set[int]) -> ListDay:
 
 
 def rebuild(
-    panel: lib.Panel, db: Path, progress: Callable[[str], None] = lambda text: None
+    panel: lib.Panel,
+    db: Path,
+    jobs: int = 1,
+    progress: Callable[[str], None] = lambda text: None,
 ) -> list[ListDay]:
     """Every list date of the segment, once: the TAIEX sessions with the
     pools' history behind them and a buy session by ``LAST``."""
@@ -143,17 +147,32 @@ def rebuild(
     chosen = [
         at for at in tzp.list_positions(calendar, FIRST) if calendar[at] in wanted
     ]
-    session, engine = ra.session_of(db)
-    out = []
-    try:
-        for number, at in enumerate(chosen):
-            out.append(list_day(panel, *tzp.rebuild_one(panel, calendar, at, session)))
-            if number % 100 == 0:
-                progress(f"rebuilt {calendar[at]} ({number + 1}/{len(chosen)})")
-    finally:
-        session.close()
-        engine.dispose()
-    return out
+
+    def part(number: int) -> list[tuple[Any, ...]]:
+        """Plain values: they come back from another process."""
+
+        session, engine = ra.session_of(db)
+        try:
+            out = []
+            for at in chosen[number * CHUNK : (number + 1) * CHUNK]:
+                item, met = tzp.rebuild_one(panel, calendar, at, session)
+                pools = [
+                    [(p.instrument_id, p.rank, tuple(p.sources)) for p in pool]
+                    for pool in (item.short, item.candidate)
+                ]
+                out.append((item.day, *pools, sorted(met)))
+            return out
+        finally:
+            session.close()
+            engine.dispose()
+
+    days = []
+    for rows in ra.spread(part, math.ceil(len(chosen) / CHUNK), jobs):
+        for day, short, candidate, met in rows:
+            pools = [[bb.Pick(*p) for p in pool] for pool in (short, candidate)]
+            days.append(list_day(panel, bb.Day(day, *pools, {}, ""), set(met)))
+        progress(f"rebuilt {days[-1].day} ({len(days)}/{len(chosen)})")
+    return days
 
 
 def positions_of(panel: lib.Panel) -> dict[date, int]:
@@ -580,6 +599,7 @@ def run(
     out: Path,
     evidence: Path,
     inventory: bool = False,
+    jobs: int = 1,
     progress: Callable[[str], None] = lambda text: None,
 ) -> dict[str, Any]:
     """``evidence`` is the folder of ``1842/`` and ``1697/``."""
@@ -612,7 +632,7 @@ def run(
         raise ZoneError(f"the last session read is {panel.sessions[-1]}, not {LAST}")
     end = len(panel.sessions) - 1
     lap("load_market")
-    days = rebuild(panel, db, progress)
+    days = rebuild(panel, db, jobs, progress)
     against_1842(days, ec.read_json(evidence / "1842" / LISTS_FILE)["days"])
     progress(f"{len(days)} list dates: #1842's")
     common = common_days(days, positions_of(panel), end)
@@ -854,6 +874,7 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--inventory", action="store_true", help="count names only: no return"
     )
+    parser.add_argument("--jobs", type=int, choices=(1, 2, 3), default=1)
     parser.add_argument("--min-free-gb", type=float, default=bb.MIN_FREE_GB)
     return parser
 
@@ -874,7 +895,7 @@ def main(argv: list[str] | None = None) -> int:
         out.mkdir(parents=True, exist_ok=True)
         with mb.reading(db):
             run(
-                db, out, evidence, args.inventory,
+                db, out, evidence, args.inventory, args.jobs,
                 progress=lambda text: print(text, file=sys.stderr, flush=True),
             )  # fmt: skip
     except (ZoneError, eh.EarlyError, mb.MomentumError, mg.GapError) as error:

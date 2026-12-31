@@ -27,7 +27,7 @@ copy_db, allowed, inputs = walks.copy_db, walks.allowed, walks.inputs
 tool = walks._tool("zone_history")
 fw, tzp = tool.fw, tool.tzp
 
-DEFINITIONS_SHA256 = "1cbcfeaffd5d7c27bad95039fe71c0c6bbad449ac500ec096114ec59a024ceaf"
+DEFINITIONS_SHA256 = "1e7490b7a1b68d52e10040b6499ee06f1bcd1c38507f39199194c9e898667beb"
 DAYS = base.trading_days(base.SESSIONS)
 COST = (1 - 0.0005) * (1 - 0.001425 - 0.003) / ((1 + 0.0005) * (1 + 0.001425))
 
@@ -59,7 +59,8 @@ def test_the_dates_and_the_limits_are_the_issue_s():
     assert (tool.OVERLAP_LIMIT, tool.DRAWDOWN_LIMIT) == (0.5, -0.05)
     flags = {a for x in tool._parser()._actions for a in x.option_strings}
     assert flags == {
-        "-h", "--help", "--db", "--out", "--evidence", "--inventory", "--min-free-gb",
+        "-h", "--help", "--db", "--out", "--evidence", "--inventory", "--jobs",
+        "--min-free-gb",
     }  # fmt: skip
 
 
@@ -244,6 +245,7 @@ def args(inputs, tmp_path, monkeypatch):
     shutil.copy(inputs[1], db)
     monkeypatch.setattr(tool, "LAST", DAYS[-1])
     monkeypatch.setattr(tool, "WINDOW", 1)
+    monkeypatch.setattr(tool, "CHUNK", 5)
     grid = json.loads((tmp_path / "1697/run/tables.json").read_text("utf-8"))
     top = grid["segments"]["used"]["pools"]["candidate_pool"]["20"]["top5"]["all"]
     shown = {
@@ -278,8 +280,8 @@ def test_the_run_twice_writes_the_same_bytes(args, tmp_path):
     outs = [tmp_path / "a", tmp_path / "b"]
     # --out may not be inside --evidence: the fixture's folders are named apart.
     args[-1] = str(moved(tmp_path))
-    for out in outs:
-        assert go(args, out) == 0
+    for out, jobs in zip(outs, ("1", "3")):
+        assert go(args, out, "--jobs", jobs) == 0
     assert files(outs[0]) == files(outs[1])
     assert set(files(outs[0])) == {
         "summary.md", "tables.json", "picks.csv", "trades.csv", "daily.csv",
