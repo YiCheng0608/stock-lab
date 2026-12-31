@@ -9,7 +9,8 @@ build    writes topic_index.json from the registration tables, the 狀態紀錄 
          「XX 不登記」 items of docs/spec/evidence.md, the two 評估過 sections of
          docs/DATA_SOURCES.md, topic_github.json (the rows of #1314 and the hours of their
          Issues; --refresh reads GitHub again) and topic_notes.json (what no table states).
-         --check writes nothing: exit 1 when the committed index is not what the sources
+         A sentence of the notes that says 分不出來 or 含 0 without its interval fails
+         both (#1999). --check writes nothing: exit 1 when the committed index is not what the sources
          give. checks.py repository runs the same comparison.
 check    a new topic against the index: 0 new or allowed, 1 a repeat, 3 looks like one and
          a person must read it, 64 too little to judge. Never passes in silence. Online it
@@ -585,6 +586,7 @@ def build(root: Path = ROOT) -> list[dict]:
         by_id[id_]["reopen"] = reopen["conditions"]
         by_id[id_]["no_reopen"] = reopen.get("no_reopen") or by_id[id_]["no_reopen"]
     problems += _missing(evidence, sources, found, states)
+    problems += _without_interval(notes)
     if problems:
         raise SourceError("\n".join(problems))
     return found
@@ -649,6 +651,33 @@ def _missing(evidence: str, sources: str, found: list[dict], states: dict) -> li
         if "**重開條件**" in line and not here["reopen"]:
             problems.append(f"{item['id']} 寫了重開條件，{NOTES} 沒有")
     return problems
+
+
+# 「−0.087～+0.038」; a range of dates (2026-11-24～2026-12-17) is none.
+_INTERVAL = re.compile(r"(?<![\d.,+\-−])[+\-−]?\d[\d,]*(?:\.\d+)?%?～[+\-−]?\d")
+
+
+def _texts(value) -> list[str]:
+    """Every string in a value of topic_notes.json."""
+    if isinstance(value, dict):
+        value = list(value.values())
+    if isinstance(value, list):
+        return [text for v in value for text in _texts(v)]
+    return [value] if isinstance(value, str) else []
+
+
+def _without_interval(notes: dict) -> list[str]:
+    """The sentences that say 「分不出來」 or 「含 0」 and give no interval (#1999)."""
+    said = [(note["id"], note) for note in notes["entries"]]
+    said += [*notes["mechanism"].items(), *notes["reopen"].items()]
+    return [
+        f"{NOTES} 的 {id_} 寫了「含 0」或「分不出來」，同一句沒有附區間（a～b）："
+        f"「{sentence.strip()}」。照 {EVIDENCE} 研究規則第 8 條補上已公布的區間"
+        for id_, note in said
+        for text in _texts(note)
+        for sentence in re.split("[。；]", text)
+        if re.search("含 0|分不出來", sentence) and not _INTERVAL.search(sentence)
+    ]
 
 
 def ledger(doc: dict) -> dict[tuple[str, int], dict[str, str]]:

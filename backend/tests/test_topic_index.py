@@ -965,6 +965,74 @@ def test_a_written_reopening_condition_must_be_in_the_notes(small):
     assert "第 99 輪寫了重開的條件" in errors
 
 
+# no_reopen of 「#1314 第 168 項」 before (3ea95055) and after (cb2bd7f0) the review of
+# PR #1998: the first says 「區間含 0」 and gives no number.
+ROW_168 = (
+    "停在：照事先寫死的表落在不做。限制後的最大回撤淺約 2.8 點、每日標準差低 15.02%、"
+    "13.71%，但每日報酬差探索段 −0.034 個百分點（20、60 日區塊的 95% 區間都整段小於 0）、"
+    "已用段 −0.024（{}），界線是 −0.017。兩段都是看過的樣本。改成最多 2 份或 3 份、"
+    "換 K 或池、只挑回撤淺的窗，或反過來替重複入選的加碼，不重開"
+)
+BEFORE_168 = ROW_168.format("區間含 0")
+AFTER_168 = ROW_168.format(
+    "95% 區間 20 日區塊 −0.087～+0.038、60 日區塊 −0.104～+0.055，都含 0，單獨看分不出來"
+)
+
+
+def noted(root, text):
+    """The errors once the notes of ZZ1 say this; the index is built again when they may."""
+    path = root / "tools/research" / ti.NOTES
+    notes = json.loads(path.read_text(encoding="utf-8"))
+    notes["reopen"]["ZZ1"] = {
+        "conditions": [{"n": 1, "text": "有新資料"}],
+        "no_reopen": text,
+    }
+    path.write_text(json.dumps(notes, ensure_ascii=False), encoding="utf-8")
+    try:
+        built = ti.dump(ti.build(root))
+    except ti.SourceError:
+        return ti.index_errors(root)
+    (root / "tools/research" / ti.INDEX).write_text(built, encoding="utf-8")
+    return ti.index_errors(root)
+
+
+@pytest.mark.parametrize(
+    ("text", "sentence"),
+    [
+        (BEFORE_168, "已用段 −0.024（區間含 0）"),
+        ("差是 −0.1，分不出來。區間是 −0.3～+0.1", "差是 −0.1，分不出來"),
+        ("區間是 −0.3～+0.1；差是 −0.1，分不出來", "差是 −0.1，分不出來"),
+        ("2026-11-24～2026-12-17 分不出來", "2026-11-24～2026-12-17 分不出來"),
+    ],
+    ids=["168-before", "next-sentence", "previous-clause", "dates"],
+)
+def test_a_note_that_cannot_tell_without_its_interval_fails(small, text, sentence):
+    (error,) = noted(small, text)
+    assert "ZZ1" in error and sentence in error and "研究規則第 8 條" in error
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        AFTER_168,
+        "探索段分不出來（−0.3～+0.1），已用段的區間也含 0（-0.68%～+0.16%）",
+        "兩段都分得出來。改 K 不重開；換池不重開",
+    ],
+    ids=["168-after", "two-with-intervals", "not-mentioned"],
+)
+def test_a_note_with_its_interval_or_without_the_words_passes(small, text):
+    assert noted(small, text) == []
+
+
+def test_the_interval_is_asked_of_every_text_in_the_notes(small):
+    old, new = '"mechanism": {}', '"mechanism": {"ZZ1": "商標，分不出來"}'
+    path = f"tools/research/{ti.NOTES}"
+    assert "ZZ1 寫了" in errors_after(small, path, old, new)
+    condition = '{"conditions": [{"n": 1, "text": "區間含 0"}]}'
+    new = f'"reopen": {{"ZZ3": {condition}}}'
+    assert "ZZ3 寫了" in errors_after(small, path, '"reopen": {}', new)
+
+
 def test_an_absent_value_is_null(small):
     built = {e["id"]: e for e in ti.build(small)}
     assert built["ZZ1"]["reopen"] is None and built["ZZ1"]["no_reopen"] is None
