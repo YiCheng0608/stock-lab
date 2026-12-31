@@ -66,13 +66,14 @@
   | 情況 | 去重鍵 |
   | --- | --- |
   | 隔天可以再請 | `topic_due:day:<台北日>` |
-  | 下一批的接手時間到了沒人接 | `topic_due:next:<記下這一批的 request_id>` |
+  | 下一批的接手時間到了沒人接；上一輪記的是阻塞時印出原因，先 `taken` 核對事件，沒發生就順延 | `topic_due:next:<記下這一批的 request_id>` |
   | 請求送達滿 2 小時沒回接手 | `topic_due:accept:<request_id>` |
   | `claim` 或立即續領滿 2 小時未結束，核對是否中斷（#1981） | `topic_due:check:<request_id>` |
-  | 有研究空額且可請求，當天候選耗盡或狀態改變，沒有其他到期事件 | `topic_due:empty:<台北日>:<決定>:<在途單號>` |
+  | 有研究空額且可請求，當天沒有「候選」，沒有其他到期事件（#1991） | `topic_due:empty:<台北日>:<起點>:<上輪編號>:<在途單號>` |
   | 當天已請過或通知滿額，改由統籌探索（#1989） | `topic_due:explore:<上輪編號>:<台北日>` |
   | 上輪結束滿兩小時仍未領取探索，且非指定批次到期 | `topic_due:unclaimed:explore:<上輪編號>:<台北日>` |
 
+  - `empty` 的起點是「沒有候選、在途單號不變」從哪一次讀取開始，存在 `topic-state.json` 的 `seen`。同一天每多一則 `決定：` 不會再記；候選從有變沒有、研究單變了，或又結束一輪（例如駁回提案後記了結果）而且可以再請，才再記一則。中間沒跑過 `patrol.sh` 或 `topic_request.py`，就看不到候選曾經有過。
   - 新增三種不受名額提醒降頻影響，沿用相同的 `topic_due` 去重與叫醒。探索、補位共用領取鍵。阻塞期間、額度與接手條件見[找題請求](COORDINATOR_REFERENCE.md#找題請求)。
   - 前三種都不記：找題中、當天已實查 6 類、還有「候選」、最近一次沒讀到 GitHub、daily 時段[放行](COORDINATOR_REFERENCE.md#daily-時段的放行)前（之後第一輪補記）。當天已請 2 次只擋前兩種，沒回接手照樣記（[決定 8180890127](https://github.com/YiCheng0608/stock-lab/issues/1969#issuecomment-8180890127)）。
   - 第四種只提醒核對，已有候選、未讀到 GitHub、daily 時段或領取已失效時不記。補位見[找題請求](COORDINATOR_REFERENCE.md#找題請求)。
