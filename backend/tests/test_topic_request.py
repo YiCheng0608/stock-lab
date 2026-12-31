@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -1487,3 +1488,173 @@ def test_blocked_monthly_batch_can_be_postponed_only_unchanged(desk: Desk) -> No
     assert ended["searched"] == [] and "basis" not in ended["next"]
     assert _woken(desk, HOUR, DAY - 60) == []
     assert _woken(desk, DAY, DAY + 60) == [f"next:{ended['request_id']}"]
+
+
+# --- #1991: what the messages say to write is taken, and the batch planned is kept --------
+
+MONTHLY = "#699 2026-12 月檢", "月檢新量測"
+
+
+def _planned(desk: Desk, at: int) -> list[str]:
+    """MONTHLY is the next batch, due at AT, and the day's request is answered."""
+    monthly = _batch(MONTHLY[0], at, MONTHLY[1])
+    _round(desk, 0, *monthly)
+    return monthly
+
+
+def _claimed(desk: Desk, at: int = 0) -> tuple[str, list[str]]:
+    """What claim printed for the exploration that is due, and the start of its result."""
+    event = _explore(desk, at)
+    out = desk.ok("claim", "--event", event, "--owner", "A", "--note", "方向", at=at)
+    rid = _records(desk)[-1]["request_id"]
+    return out, ["result", "--request-id", rid, "--text", "x", "--searched-none"]
+
+
+def test_an_exploration_whose_topic_is_a_candidate_ends_as_the_messages_say(
+    desk: Desk,
+) -> None:
+    """AC-1: every refusal names a way that is taken."""
+    _round(desk, 0)
+    _, end = _claimed(desk)
+    desk.publish(body=_body("候選"))
+    about = ["--data", "新資料", "--gap", "新缺口"]
+    later = _batch("乙", 60)
+    for args, code in (
+        (["--none", "--no-next", "已寫成候選"], 64),
+        (["--proposal", *later[:-1], "now"], 1),
+        (["--proposal", "--blocked", "等開單", *later], 64),
+    ):
+        refused = desk.run(*end, *about, *args, plain=True)
+        assert refused.returncode == code
+        assert "--proposal --no-next <理由>" in refused.stderr
+    desk.ok(*end, *about, "--proposal", "--no-next", "已寫成候選", plain=True)
+    last = _records(desk)[-1]
+    assert (last["outcome"], last["no_next"]) == ("proposal", "已寫成候選")
+    assert desk.listed() == []
+
+
+def test_a_batch_not_due_yet_is_not_put_off(desk: Desk) -> None:
+    """AC-2: taken up early, it cannot be moved on; once its time has come, it can."""
+    _planned(desk, HOUR)
+    desk.ok("taken", "--note", "核對月檢", at=60)
+    args = ["result", "--none", "--text", "x", "--searched-none", "--blocked", "未公布"]
+    args += _batch(MONTHLY[0], DAY, MONTHLY[1])
+    refused = desk.run(*args, at=HOUR - 60, plain=True)
+    assert refused.returncode == 64 and "以前查過" in refused.stderr
+    desk.ok(*args, at=HOUR, plain=True)
+
+
+def test_a_batch_looked_at_too_early_is_put_back(desk: Desk) -> None:
+    same = _planned(desk, HOUR)
+    desk.ok("taken", "--note", "核對月檢", at=60)
+    args = ["result", "--none", "--text", "x", "--searched-none", *same]
+    refused = desk.run(*args, at=120, plain=True)
+    assert refused.returncode == 64 and "以前查過" in refused.stderr
+    desk.ok(*args, "--blocked", "未公布", at=120, plain=True)
+
+
+def test_a_batch_put_off_once_is_kept_by_another_round(desk: Desk) -> None:
+    """AC-2: as it was only; another time, or looked up by this round, needs a basis."""
+    blocked = ["--blocked", "未公布"]
+    _round(desk, 0, *blocked, *_batch(MONTHLY[0], HOUR, MONTHLY[1]))
+    desk.ok("taken", "--note", "核對月檢", at=HOUR)
+    same = _batch(MONTHLY[0], DAY, MONTHLY[1])
+    args = ["result", "--none", "--text", "x"]
+    desk.ok(*args, "--searched-none", *blocked, *same, at=HOUR, plain=True)
+    desk.comment("決定：先查別的")
+    desk.ok("taken", "--note", "別的方向", at=HOUR + 60)
+    other = ["--data", "別的資料", "--gap", "別的缺口"]
+    moved = _batch(MONTHLY[0], DAY + 60, MONTHLY[1])
+    for more in (
+        [*other, "--searched-none", *moved],
+        ["--searched", "月檢文獻", *same],  # about the batch itself
+        ["--searched-none", *same],
+    ):
+        refused = desk.run(*args, *more, at=HOUR + 60, plain=True)
+        assert refused.returncode == 64 and "以前查過" in refused.stderr
+    desk.ok(*args, *other, "--searched", "別的", *same, at=HOUR + 60, plain=True)
+    assert _records(desk)[-1]["next"]["data"] == MONTHLY[0]
+
+
+def test_a_claim_prints_the_batch_to_copy(desk: Desk) -> None:
+    """AC-3: pasted as printed, basis and all, it is the same batch."""
+    _round(desk, 0, *_batch("甲'乙", DAY, "缺 口"), "--next-basis", "2026Q3 財報")
+    before = _records(desk)[-1]["next"]
+    out, end = _claimed(desk)
+    [line] = [x for x in out.splitlines() if "記結果時照抄" in x]
+    copied = shlex.split(line.split("照抄：")[1])
+    assert copied[::2] == [
+        f"--next-{n}" for n in ("data", "gap", "owner", "at", "basis")
+    ]
+    about = ["--data", "別的", "--gap", "別的缺口"]
+    desk.ok(*end, *about, "--proposal", *copied, plain=True)
+    assert _records(desk)[-1]["next"] == before
+
+
+def test_a_claim_with_no_batch_to_come_prints_none(desk: Desk) -> None:
+    _round(desk, 0)
+    assert "照抄" not in _claimed(desk)[0]
+
+
+def test_a_batch_left_out_is_said(desk: Desk) -> None:
+    _planned(desk, DAY)
+    _, end = _claimed(desk)
+    about = ["--data", "別的", "--gap", "別的缺口"]
+    done = desk.run(*end, *about, "--proposal", "--no-next", "有題目", plain=True)
+    assert done.returncode == 0 and "沒有帶下去" in done.stderr
+    assert MONTHLY[0] in done.stderr
+
+
+@pytest.mark.parametrize("at", [HOUR, 5 * HOUR])
+def test_a_restart_is_checked_before_anything_is_sent(desk: Desk, at: int) -> None:
+    """AC-3: the day it is due, and the day after (the reminder of a new day)."""
+    batch = _batch("資料" * 60, HOUR, "缺口" * 60)
+    _round(desk, 0, "--blocked", "月檢尚未公布" + "等" * 200, *batch)
+    desk.listed(at)
+    assert len(_woken(desk, at)) == 1
+    lines = (desk.h.data / "logs/events.jsonl").read_text("utf-8").splitlines()
+    [event] = [e for e in map(json.loads, lines) if e.get("kind") == "topic_due"]
+    for text in (event["summary"], desk.listed(at)[0]):
+        assert "月檢尚未公布" in text and "send" not in text and "再請" not in text
+        assert text.index(TAKE.split(" --")[0]) < text.index("順延")
+        assert text.endswith("才查重提案")
+
+
+def test_decisions_of_a_day_wake_once_for_an_empty_list(desk: Desk) -> None:
+    """AC-4: again only after candidates came and went, or other research Issues; a read
+    that failed in between is neither."""
+
+    def poll(at: int) -> int:
+        desk.listed(at)
+        return len(_woken(desk, at))
+
+    assert poll(0) == 1
+    [event] = _woken(desk, 0)
+    assert event.startswith("empty:2026-10-25:")
+    for n in range(1, 4):
+        desk.comment(f"決定：第 {n} 題不開")
+        assert poll(n * 60) == 1
+    desk.h.write("gh_questions_fails", "")
+    assert poll(300) == 1
+    (desk.h.fake / "gh_questions_fails").unlink()
+    assert poll(360) == 1
+    old = desk.body
+    desk.publish(body=_body("候選"))
+    assert poll(420) == 1
+    desk.publish(body=old)
+    assert poll(480) == 2 and poll(540) == 2
+    desk.publish(research=[21])
+    assert poll(600) == 3
+    desk.publish(research=[])
+    assert poll(660) == 4 and poll(720) == 4
+
+
+def test_a_state_kept_before_1991_wakes_no_second_time(desk: Desk) -> None:
+    desk.listed()
+    path = desk.h.data / "logs/topic-state.json"
+    doc = json.loads(path.read_text("utf-8"))
+    doc.pop("seen", None)
+    path.write_text(json.dumps(doc), encoding="utf-8")
+    first = _woken(desk, 0)
+    desk.listed(60)
+    assert _woken(desk, 60) == first and len(first) == 1

@@ -31,8 +31,9 @@ day and in another state too. Not read is never "no candidates".
 
 The monitor wakes the coordinator (wake(), event_queue.topic_events, kind topic_due) with no
 gh call of its own: it judges the file and the state as patrol.sh or a command here last
-read it, LOGS/topic-state.json {"at", "state", "unread"} (state null and why when GitHub was
-not read: then nobody is woken).
+read it, LOGS/topic-state.json {"at", "state", "unread", "seen"} (state null and why when
+GitHub was not read: then nobody is woken). "seen" is {"candidates" (any), "research",
+"since"}: since when what was read has had these two, over reads that failed (#1991).
 
 File: LOGS/topic-request.jsonl (LOGS is <data>/logs), appended under its own lock, one JSON
 object per line: "type", "request_id" (a UUID made here), "at" (UTC ISO), "session_id" and
@@ -50,7 +51,8 @@ Since #1969 also (an older line has none of them and is read as ever; its classe
   result   "searched", "searched_on"          the classes, and the Taipei day they count for
            "data", "gap"                      what this round was about
            "next" {"data", "gap", "owner", "at", "basis"} or "no_next" (the reason)
-Since #1981, claimed accepted/taken records include "event" and "owner".
+Since #1981, claimed accepted/taken records include "event" and "owner". Since #1989 a result
+with "outcome" none may have "blocked", what stops the search until the time of its "next".
 Sent as close_notify.py sends (deliver): every send of a request has the same id and text,
 so Orca takes one message; an outcome that is not known is never "sent".
 
@@ -64,11 +66,17 @@ Usage: topic_request.py COMMAND [--logs DIR] [--session-id ID]
          --searched CLASS (1 to 3 times) [--searched-on YYYY-MM-DD] | --searched-none
          --next-data D --next-gap G --next-owner WHO --next-at 2026-12-30T13:00+08:00
          (or now for the same claimant; 60 days ahead at most) [--next-basis WHY] | --no-next REASON
-         [--data D --gap G]
+         [--data D --gap G] [--blocked WHY]
                         the search ended with nothing (one gh call), or with a proposal.
                         --searched-on: the day of a round that went past midnight, default
                         today. --data and --gap: what this round was about, left out when
-                        it was the batch the request named
+                        it was the batch the request named. --blocked (with --none and
+                        a --next-at to come): nothing to look at before that time. An
+                        exploration with nothing needs it; one whose topic is a 候選
+                        of #1314 by now ends with --proposal and --no-next, or with the
+                        next batch claim printed. The same data and gap again need no
+                        --next-basis when that batch is only kept as it was, or was due
+                        and is put off (--blocked, --searched-none)
   drop --reason TEXT    a request whose outcome stays unknown did not arrive, or one that
                         did not is given up
   patrol NOW            what patrol.sh prints; stdin is the answer of slots.QUERY
@@ -87,6 +95,7 @@ import importlib.util
 import json
 import os
 import re
+import shlex
 import sys
 import unicodedata
 import uuid
@@ -129,6 +138,10 @@ RESULT_HELP = {
     "--data": "這一輪查的資料；接的是指定的下一批時可以省略",
     "--gap": "這一輪查的缺口，和 --data 一起寫",
 }
+PROPOSED = (
+    "有題目、已寫成「候選」就用 --proposal --no-next <理由>"
+    "（領取時印了原定的下一批就改成照抄那四欄）"
+)
 TOPIC_INDEX = Path(__file__).resolve().parents[1] / "research" / "topic_index.py"
 HEADER = ["#", "項目", "類型", "依據", "狀態"]
 STATES = ("完成", "進行中", "候選", "不做", "等")
@@ -453,6 +466,11 @@ def _blocked(plan: dict | None, state: dict, now: int) -> bool:
     )
 
 
+def _restart(plan: dict | None, now: int) -> bool:
+    """The time a blocker named has come: what it waits for is looked at first."""
+    return bool(plan and plan.get("blocked") and _come(plan, now))
+
+
 def exploration(
     requests: dict, state: dict, now: int, held: bool
 ) -> tuple[str, str] | None:
@@ -592,6 +610,13 @@ def said(
         return f"找題：#{LIST_ISSUE} 沒有「候選」，{_spent(use)}，隔天再算"
     if kind == "ask":
         plan = planned(requests, now)
+        if _restart(plan, now):
+            return (
+                f"找題阻塞到期：{plan['blocked'][:80]}（{_plan(plan['next'])}，"
+                f"缺口：{plan['next']['gap'][:40]}）。先跑 {COMMAND} taken --owner <對話ID> "
+                "--note <核對什麼>，核對事件是否發生；沒發生就用 result --none --blocked "
+                "--searched-none 把同一批順延，發生了才查重提案"
+            )
         notes = [
             f"#{LIST_ISSUE} 沒有「候選」",
             plan and _plan(plan["next"]),
@@ -611,10 +636,34 @@ def said(
     return f"要請 {who} 找題（{why}）：{command}"
 
 
+def _seen(logs: str, state: dict | None, at: str) -> dict | None:
+    """What is kept as "seen" for STATE read AT: "since" stays while the list has had
+    candidates, or none, and the same research Issues. Not read (STATE None) changes
+    nothing."""
+    try:
+        with open(os.path.join(logs, STATE), encoding="utf-8") as handle:
+            doc = json.load(handle)
+    except (OSError, ValueError):
+        doc = None
+    old, before = get(doc, "seen"), get(doc, "state")
+    if not isinstance(old, dict) and isinstance(before, dict):  # from before #1991
+        old = {
+            "candidates": bool(before.get("candidates")),
+            "research": before.get("research"),
+            "since": get(doc, "at"),
+        }
+    if state is None:
+        return old
+    new = {"candidates": bool(state["candidates"]), "research": state["research"]}
+    same = isinstance(old, dict) and all(old.get(k) == v for k, v in new.items())
+    return {**new, "since": (same and old.get("since")) or at}
+
+
 def remember(logs: str, now: int, state: dict | None, unread: str = "") -> None:
     """Keep what GitHub said for the monitor (wake). Not kept: said, and the command goes
     on, as the monitor only wakes the coordinator for what patrol.sh lists anyway."""
     doc = {"at": commitments.iso(now), "state": state, "unread": unread or None}
+    doc["seen"] = _seen(logs, state, doc["at"])
     try:
         slots._write_json(logs, STATE, doc)
     except OSError as error:
@@ -654,7 +703,9 @@ def wake(logs: str, now: int, held: bool) -> tuple[list[tuple[str, str]], str]:
     batch>, its time came today and nobody took it up; day:<Taipei day>, a request can be
     made again, the last thing here being of an earlier day; accept:<request_id>, sent and
     not accepted for ACCEPT; check:<request_id>, a claim with no result for ACCEPT.
-    explore / unclaimed: local discovery or a missed handoff. empty: newly empty list.
+    explore / unclaimed: local discovery or a missed handoff. empty:<Taipei day>:<since>:
+    <research Issues>, the list has no candidate; once while it stays so with the same
+    Issues ("seen" in STATE), whatever is decided meanwhile (#1991).
     LIMIT does not hold back accept and check (it would be silent for the
     second request of the day): the coordinator takes up what was asked, and taken is no
     request. HELD: the daily window."""
@@ -721,10 +772,12 @@ def wake(logs: str, now: int, held: bool) -> tuple[list[tuple[str, str]], str]:
         if n in r
     ]
     if stamps and _taipei_day(max(stamps)) < day:
-        return [(f"day:{day}", f"隔天可以再請，{line}")], ""
+        prefix = "" if _restart(plan, now) else "隔天可以再請，"
+        return [(f"day:{day}", prefix + line)], ""
     if len(state["research"]) < slots.RESEARCH_LIMIT:
         research = "-".join(map(str, state["research"]))
-        return [(f"empty:{day}:{state['decision']}:{research}", line)], ""
+        since = get(doc, "seen.since") or get(doc, "at")
+        return [(f"empty:{day}:{since}:{research}", line)], ""
     return [], ""
 
 
@@ -913,6 +966,14 @@ def _event_key(event: str) -> bool:
     return bool(re.fullmatch(r"request:[a-z0-9-]+", event))
 
 
+def _copied(batch: dict) -> str:
+    """The options of result that name BATCH again, to be pasted."""
+    at = datetime.fromtimestamp(commitments._epoch(batch["at"]), commitments.TAIPEI)
+    given = {**batch, "at": at.isoformat()}
+    names = [n for n in (*BATCH, "basis") if given.get(n)]
+    return " ".join(f"--next-{n} {shlex.quote(given[n])}" for n in names)
+
+
 def acquire(log, event: str, owner: str, note: str) -> int:
     """Grant work once across chats, including duplicate deliveries after closure."""
     owner = _said(owner, "--owner")
@@ -922,7 +983,7 @@ def acquire(log, event: str, owner: str, note: str) -> int:
             "--event 請沿用巡查列的 explore 鍵或用 request:<請求 UUID>、item:<編號>@YYYY-MM-DDTHH:MM（台北）或 issue:<單號>@<通知的 UTC 關單時間>",
         )
     event, note = _said(event, "--event"), _said(note, "--note")
-    state = live_state(log[0])
+    state, pending = live_state(log[0]), None
     with commitments.locked(log[0], FILE):
         requests = usable(log[0])
         now = close_notify._now()
@@ -960,7 +1021,7 @@ def acquire(log, event: str, owner: str, note: str) -> int:
                 if not local or local[0] != event:
                     raise Refused(3, "探索已失效，請重新巡查")
                 if not _come(plan, now):
-                    plan = None
+                    pending, plan = plan, None
             carried = _carried(plan)
             write(
                 log,
@@ -973,6 +1034,8 @@ def acquire(log, event: str, owner: str, note: str) -> int:
                 **carried,
             )
     print(f"領取成功 --request-id {rid}，本輪最多實查 {min(left, ROUND)} 類")
+    if pending:
+        print(f"原定的下一批還沒到期，記結果時照抄：{_copied(pending['next'])}")
     if "batch" in carried:
         print(f"接的是上一輪指定的{_plan(carried['batch'])}")
     return 0
@@ -1149,7 +1212,9 @@ def result(log: tuple[str, str], args) -> int:
     if args.blocked is not None:
         if outcome != "none" or immediate or "next" not in fields:
             raise Refused(
-                64, "--blocked 要用 --none 並寫明下一批重啟事件、缺口、負責人與未來時間"
+                64,
+                "--blocked 要用 --none 並寫明下一批重啟事件、缺口、負責人與未來時間；"
+                + PROPOSED,
             )
         fields["blocked"] = _said(args.blocked, "--blocked")
     if outcome == "none" or immediate:
@@ -1171,18 +1236,20 @@ def result(log: tuple[str, str], args) -> int:
             if in_daily(close_notify._now()):
                 raise Refused(1, "daily 時段不能續查，請改填放行後的時間")
             if state["candidates"]:
-                raise Refused(1, "已有候選，請先開單，不立即續查")
+                raise Refused(1, f"已有候選，請先開單，不立即續查；{PROPOSED}")
             if request.get("owner") != fields["next"]["owner"]:
                 raise Refused(3, "立即接續只限原領取對話，請核對 --next-owner")
         if (
             request.get("event", "").startswith("explore:")
             and not immediate
             and not args.blocked
+            and outcome != "proposal"
         ):
-            if outcome != "proposal" or "next" not in fields:
-                raise Refused(
-                    64, "探索無題須用 --blocked 寫明阻塞與重啟安排，有方向請立即續領"
-                )
+            raise Refused(
+                64,
+                "探索無題須用 --blocked 寫明阻塞與重啟安排，有方向請立即續領；"
+                + PROPOSED,
+            )
         if not about:
             if "batch" not in request:
                 raise Refused(
@@ -1201,6 +1268,9 @@ def result(log: tuple[str, str], args) -> int:
         fields["searched_on"] = day
         use = used(requests, day)
         use["classes"] += len(fields["searched"])
+        # What waited to be taken up when this round began, and still does.
+        others = {k: r for k, r in requests.items() if k != request["request_id"]}
+        pending = (planned(others, now) or {}).get("next")
         if "next" in fields:
             ended = [r for r in requests.values() if r["kind"] == "result"]
             # A missed publication can move the same pending check forward without
@@ -1212,11 +1282,25 @@ def result(log: tuple[str, str], args) -> int:
                 and not fields["searched"]
                 and batch is not None
                 and "basis" not in following
+                and commitments._epoch(batch["at"]) <= now
                 and commitments._epoch(following["at"])
                 > commitments._epoch(batch["at"])
                 and all(batch[k] == fields[k] == following[k] for k in ("data", "gap"))
             )
-            if not postpone:
+            # Kept as it was; by a round about that batch only when it was looked at too
+            # early, which is no search.
+            early = "blocked" in fields and not fields["searched"]
+            kept = (
+                pending is not None
+                and all(pending[k] == following[k] for k in ("data", "gap", "at"))
+                and (
+                    early
+                    or any(_key(fields[k]) != _key(pending[k]) for k in ("data", "gap"))
+                )
+            )
+            if kept and "basis" in pending:
+                following.setdefault("basis", pending["basis"])
+            if not (postpone or kept):
                 _refuse_repeat([*ended, {**request, **fields}], following)
             full = today(requests, now)["classes"]
             full += len(fields["searched"]) * (day == this_day)
@@ -1263,6 +1347,9 @@ def result(log: tuple[str, str], args) -> int:
     if "blocked" in fields:
         print(f"找題阻塞：{fields['blocked']}，重啟缺口：{plan['gap']}")
     print(_plan(plan) if plan else f"沒有下一批：{fields['no_next']}")
+    left = not plan and pending and "batch" not in request
+    if left and commitments._epoch(pending["at"]) > now:
+        print(f"原定的下一批沒有帶下去，不會再提醒：{_plan(pending)}", file=sys.stderr)
     return 0
 
 
