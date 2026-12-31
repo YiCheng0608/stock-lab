@@ -14,9 +14,10 @@ before the frozen start, so the runs on it pass a ``since`` (``run_watch``'s,
 for the tests only) and the command's run is the frozen one with no session
 yet.  The five output files of each zone are locked by ``DIGESTS``.
 
-The short zone ended at 2026-12-24 (#1955): its runs past that day are
-refused, on ``test_forward_watch.build``'s copy (sessions to 2027), and the
-run up to it is the one the tool gave before it ended (``ENDED_DIGESTS``).
+The short zone ended at 2026-12-24 (#1955) and the trend zone at 2026-12-31
+(#1995): their runs past that day are refused, on ``test_forward_watch.build``'s
+copy (sessions to 2027), and the run up to it is the one the tool gave before
+they ended (``ENDED_DIGESTS``).
 """
 
 from __future__ import annotations
@@ -56,8 +57,17 @@ TZ_SHA256 = "3948584e8672cccbb95c8b9a402b191e394c5cc61331ec6d6086f04a24c0b7dc"
 DECISION = (
     "https://github.com/YiCheng0608/stock-lab/issues/1712#issuecomment-7894941365"
 )
-ENDED = date(2026, 12, 24)
-ENDED_BY = "https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-8133724328"
+# An ended zone: its last session and the decision
+ENDED = {
+    "TZS": (
+        date(2026, 12, 24),
+        "https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-8133724328",
+    ),
+    "TZT": (
+        date(2026, 12, 31),
+        "https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-8249839906",
+    ),
+}
 ZONES = {"TZS": "short", "TZT": "trend", "TZW": "swing"}
 HOLDS = {"TZS": 5, "TZT": 10, "TZW": 20}
 DAYS = trading_days(SESSIONS)
@@ -80,7 +90,7 @@ def test_the_three_zones_are_the_frozen_entries():
             "since": date(2026, 12, 21),
             "min_days": 60,
             "registered": DECISION,
-            **({"ended": ENDED, "ended_by": ENDED_BY} if key == "TZS" else {}),
+            **(dict(zip(("ended", "ended_by"), ENDED[key])) if key in ENDED else {}),
         }
         assert tool.TZ_ZONES[key] == zone
         assert tool.source_problems(key) == []
@@ -98,10 +108,10 @@ def test_the_three_zones_are_the_frozen_entries():
     assert tzp.definitions_sha256() == TZ_SHA256
     assert tool.ENGINES["three_zone_preview"] is tool.three_zone_pool
     note = tool.KIND_NOTES["研究預覽"]
-    assert "不判下架" in note and "只能寫併區、留在研究預覽或不做" in note
-    # #1 決定 8248590933: the proposal reads the history and does not wait
-    assert "滿 60 個交易日由統籌" not in note
-    assert "看歷史回測" in note and "不等滿 60 個交易日" in note
+    assert "只當紀錄，不判下架" in note
+    # #1 決定 8249839906: decided, no proposal to wait for
+    assert "趨勢區併進波段區" in note and "波段區留在研究預覽" in note
+    assert ENDED["TZT"][1] in note and "提案" not in note
 
 
 def test_every_other_entry_is_unchanged():
@@ -123,11 +133,11 @@ def test_every_other_entry_is_unchanged():
         assert tool.source_problems(name) == [], name
 
 
-def test_only_the_short_zone_has_ended():
-    """#1955: one field of the row, read in one place (``active``)."""
+def test_only_the_short_and_the_trend_zone_have_ended():
+    """#1955, #1995: one field of the row, read in one place (``active``)."""
 
-    assert [name for name in tool.WATCHES if name not in tool.active()] == ["TZS"]
-    assert tool.active() == [name for name in tool.WATCHES if name != "TZS"]
+    assert [name for name in tool.WATCHES if name not in tool.active()] == list(ENDED)
+    assert tool.active() == [name for name in tool.WATCHES if name not in ENDED]
 
 
 def test_the_command_takes_the_zones_and_no_parameter(tmp_path):
@@ -333,27 +343,28 @@ def narrow(copy_db, tmp_path_factory):  # noqa: F811
 
 # The zones' forward outputs on ``copy_db`` from ``SINCE`` (written by the
 # commit that added them, #1712): a change of the preview, the engine, the
-# costs or the report fails here and is a new entry, not an edit.  #1993 changed
-# only the 研究預覽 note (KIND_NOTES, #1 8248590933) in summary.md and
-# tables.json, here and in ENDED_DIGESTS; equity, picks and trades are the same.
+# costs or the report fails here and is a new entry, not an edit.  #1993 and
+# #1995 changed only the 研究預覽 note (KIND_NOTES, #1 8248590933, 8249839906) in
+# summary.md and tables.json, here and in ENDED_DIGESTS; equity, picks and trades
+# are the same.
 DIGESTS = {
     "TZS": {
-        "summary.md": "848c385df996c76fef825b7c5c83099661210d2631f8894ac2b179de981bd356",
-        "tables.json": "e608bb835531a32d193c130a2fca0426731675d4c39345313dd9e7650160ad12",
+        "summary.md": "16784384962256639779d1dbecd332dacef2087f18f6a806d73b7ebfb546f605",
+        "tables.json": "be0149f07ab74566df5950313c344b09f1f50d1111b2ab01b24ddaa89a837a5b",
         "equity.csv": "3e2b2f8ebb695590b8f4fc9aed70d8f847ff4c5be095feb39c7d45bc4c9e5139",
         "picks.csv": "9cd2d2ad92f40be91df3fdc2eab9d2f19e45229327b86b33fb5c1e7286982d03",
         "trades.csv": "863e02da67002ef30f7fb8e6ba75746f78a7ae57773d51bbd71f68dc0e5201b9",
     },
     "TZT": {
-        "summary.md": "7b7074c192a5525790b0f50fd364c246a4728f121aff21b5e6f5a5cebd036148",
-        "tables.json": "a4c1f67131c503cd1daf8ac0f205e50194a8f24e3b03ded6b0161289356ef114",
+        "summary.md": "c1245cb0dcbc895ca899fc6a70de2d925b314badcfedc6bfaf75a11ba91c9eed",
+        "tables.json": "e0c4e2efa25a4495c4be29b1c53f2dc465b8c897499fdd18815d6a80690273ac",
         "equity.csv": "579b787ec220408e56fc33d2c13d491054ff27d4f7c0a5f039fa202d15d97a2b",
         "picks.csv": "7b69eb9aebc72c84b1654689794cea219c9bb1099f5b69913a171bb2414158c1",
         "trades.csv": "863e02da67002ef30f7fb8e6ba75746f78a7ae57773d51bbd71f68dc0e5201b9",
     },
     "TZW": {
-        "summary.md": "f8f136877fd8c179187ace3dbf1e0702fd6ecd761cadb64a1e824ba44bc915a5",
-        "tables.json": "ffbf9d3957fb270820ff0f9552c1b80d31eb3b195d74ff1461252305105a8266",
+        "summary.md": "3e2f55bbdd17b2fb3780e689c38be593bc2e6ccf3aa6a8b60533b93392d4922d",
+        "tables.json": "f8ded0d8277cd6212a124bc5b518f8d802625f6644022795d7d831d0a5fcc162",
         "equity.csv": "748990a4bd0cdd56cb19ff07550f92ffa732ed1f322e428371f836191fe96652",
         "picks.csv": "71b40d8efa75a12f8c09d1b28fd4aa9d1e4ff91495c0aaeb9ed3438d658aa51e",
         "trades.csv": "a68c3dd8cc06156d1e7b08ae482e566577921e2841f5c0d6aef12061194c6799",
@@ -716,15 +727,16 @@ def test_a_buy_without_cash_is_in_no_count_and_no_expectancy():
     assert run["equity"][0] == engine.equity
 
 
-# --- the short zone's end (#1955) ---------------------------------------------------
+# --- the short and the trend zone's end (#1955, #1995) ------------------------------
 
 
 @pytest.fixture(scope="module")
 def late_copy(tmp_path_factory) -> Path:
-    """A copy with sessions on both sides of 2026-12-24."""
+    """A copy with sessions on both sides of each end."""
 
     path = fwt.build(tmp_path_factory.mktemp("tz-late") / "stock.db")
-    assert ENDED.isoformat() < tool.pr.copy_facts(path)["latest"]
+    last = max(day for day, _ in ENDED.values())
+    assert last.isoformat() < tool.pr.copy_facts(path)["latest"]
     return path
 
 
@@ -734,56 +746,78 @@ def command(db: Path, key: str, out: Path, *extra: str) -> int:
 
 
 @pytest.mark.parametrize(
-    "extra",
-    [("--cutoff", "2026-12-25"), ("--cutoff", "2026-12-31"), ()],
-    ids=["the next day", "the month's end", "no cutoff"],
+    ("key", "extra"),
+    [
+        ("TZS", ("--cutoff", "2026-12-25")),
+        ("TZS", ("--cutoff", "2026-12-31")),
+        ("TZS", ()),
+        ("TZT", ("--cutoff", "2027-01-01")),
+        ("TZT", ("--cutoff", "2027-01-04")),
+        ("TZT", ()),
+    ],
 )
-def test_the_ended_zone_is_refused_past_its_last_session(
-    late_copy, tmp_path, monkeypatch, capsys, extra
+def test_an_ended_zone_is_refused_past_its_last_session(
+    late_copy, tmp_path, monkeypatch, capsys, key, extra
 ):
     no_window(monkeypatch)
     out = tmp_path / "out"
-    assert command(late_copy, "TZS", out, *extra) == 2
+    day, decision = ENDED[key]
+    assert command(late_copy, key, out, *extra) == 2
     (refused,) = json.loads(capsys.readouterr().out.strip().splitlines()[-1])["refused"]
-    assert "TZS 已結束" in refused and "2026-12-24" in refused and ENDED_BY in refused
+    assert f"{key} 已結束，向前紀錄停在 {day}" in refused and decision in refused
     assert not out.exists()
 
 
-def test_the_other_zones_run_past_that_day(late_copy, tmp_path, monkeypatch, capsys):
-    no_window(monkeypatch)
-    for key in ("TZT", "TZW"):
-        assert command(late_copy, key, tmp_path / key, "--cutoff", "2026-12-31") == 0
-        assert read_json(tmp_path / key / "tables.json")["cutoff"] == "2026-12-31"
-
-
-# TZS on ``late_copy`` to 2026-12-24, written by the tool before it ended
-# (commit a5dbbbe5); the note is #1993's, see DIGESTS
-ENDED_DIGESTS = {
-    "summary.md": "5fb5da2becb8a6536596e9ce17a65b9771830e3fe7bc8b920e958e8f9e69f2bd",
-    "tables.json": "26213748f429c3d6dbc106f8686bd920313e6a2a613263d9e0658822df0660eb",
-    "equity.csv": "49ef0fd20ea69a8694b51c8e14a31b5bcd2d7b8d4cff5809ead1c5b5fc204be5",
-    "picks.csv": "175157213f839dd4f66dc6e21b4424959ec3505f3cb8c5fa26ffa2c04837ee6f",
-    "trades.csv": "863e02da67002ef30f7fb8e6ba75746f78a7ae57773d51bbd71f68dc0e5201b9",
-}
-
-
-def test_the_ended_zones_history_is_still_the_same(
+def test_the_swing_zone_and_cc3_run_past_those_days(
     late_copy, tmp_path, monkeypatch, capsys
 ):
     no_window(monkeypatch)
-    last = tmp_path / "last"
-    assert command(late_copy, "TZS", last, "--cutoff", "2026-12-24") == 0
+    for key in ("TZW", "CC3"):
+        assert command(late_copy, key, tmp_path / key, "--cutoff", "2027-01-04") == 0
+        assert read_json(tmp_path / key / "tables.json")["cutoff"] == "2027-01-04"
+    # the trend zone's names are still rebuilt for the swing zone's overlap
+    overlaps = read_json(tmp_path / "TZW" / "tables.json")["zone"]["overlaps"]
+    assert overlaps["trend_swing"]["mean"] is not None
+
+
+# Each on ``late_copy`` to its last session, written by the tool before it ended
+# (commits a5dbbbe5, 5bc3545b); the note is #1995's, see DIGESTS
+ENDED_DIGESTS = {
+    "TZS": {
+        "summary.md": "3551bb3971d9b8e9c48a88ccf81a87f1acc8bc22774670497fbeb17bc52021c2",
+        "tables.json": "d8a307c7f49a28e0e67c3337fce0b6e6e3283809fc19ff66187629d075091ba6",
+        "equity.csv": "49ef0fd20ea69a8694b51c8e14a31b5bcd2d7b8d4cff5809ead1c5b5fc204be5",
+        "picks.csv": "175157213f839dd4f66dc6e21b4424959ec3505f3cb8c5fa26ffa2c04837ee6f",
+        "trades.csv": "863e02da67002ef30f7fb8e6ba75746f78a7ae57773d51bbd71f68dc0e5201b9",
+    },
+    "TZT": {
+        "summary.md": "a55539157180d833efdc24654faa64a093e3e2571159e431b2a531ce0b681f5e",
+        "tables.json": "5546342a72116656309599857904b98247e085020686e5c065b1a37da0713008",
+        "equity.csv": "2f17d7f2532f11ea0cde5cc825ae453be856ce5fc0c68f3ddc8ecbcbbf031eb1",
+        "picks.csv": "85e415cb3f018b98f0cbc969b7085745901c23cac17fd614ff074283ffa48f2d",
+        "trades.csv": "863e02da67002ef30f7fb8e6ba75746f78a7ae57773d51bbd71f68dc0e5201b9",
+    },
+}
+
+
+@pytest.mark.parametrize(("key", "days"), [("TZS", 3), ("TZT", 8)])
+def test_the_ended_zones_history_is_still_the_same(
+    late_copy, tmp_path, monkeypatch, capsys, key, days
+):
+    no_window(monkeypatch)
+    last, end = tmp_path / "last", ENDED[key][0].isoformat()
+    assert command(late_copy, key, last, "--cutoff", end) == 0
     tables = read_json(last / "tables.json")
-    assert (tables["cutoff"], tables["days"]) == ("2026-12-24", 3)
+    assert (tables["cutoff"], tables["days"]) == (end, days)
     assert tables["verdict"] == "樣本不足"
-    assert digests(last) == ENDED_DIGESTS
+    assert digests(last) == ENDED_DIGESTS[key]
     # no cutoff on a copy that stops there: the same run
     cut = edited(
         late_copy,
         tmp_path,
         "cut",
-        ("delete from market_bars where trading_date > ?", ("2026-12-24",)),
-        ("delete from chip_snapshots where trading_date > ?", ("2026-12-24",)),
+        ("delete from market_bars where trading_date > ?", (end,)),
+        ("delete from chip_snapshots where trading_date > ?", (end,)),
     )
-    assert command(cut, "TZS", tmp_path / "cut-out") == 0
+    assert command(cut, key, tmp_path / "cut-out") == 0
     assert normalized(tmp_path / "cut-out", copy=False) == normalized(last, copy=False)
