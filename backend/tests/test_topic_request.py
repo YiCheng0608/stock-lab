@@ -1658,3 +1658,47 @@ def test_a_state_kept_before_1991_wakes_no_second_time(desk: Desk) -> None:
     first = _woken(desk, 0)
     desk.listed(60)
     assert _woken(desk, 60) == first and len(first) == 1
+
+
+def test_a_request_not_seen_to_arrive_can_be_claimed(desk: Desk) -> None:
+    """PR #1992 review 8244140941: recorded, and exit 0."""
+    (desk.h.fake / "mode").write_text("deaf")
+    (desk.h.fake / "show_mode").write_text("fails")
+    assert desk.run("send").returncode == 4
+    rid = _records(desk)[-1]["request_id"]
+    args = ["claim", "--event", f"request:{rid}", "--owner", "A", "--note", "方向"]
+    out = desk.ok(*args, at=300)
+    assert f"領取成功 --request-id {rid}" in out and "照抄" not in out
+    assert desk.types() == ["sending", "accepted"]
+
+
+@pytest.mark.parametrize("basis", [[], ["--next-basis", "2026Q3 財報"]])
+def test_a_batch_taken_up_is_put_off_as_printed(desk: Desk, basis: list[str]) -> None:
+    """Longer than the reminder shows; only the time is changed."""
+    data, gap = "月檢資料" * 20, "月檢缺口" * 20
+    _round(desk, 0, "--blocked", "未公布", *_batch(data, HOUR, gap), *basis)
+    out = desk.ok("taken", "--note", "核對月檢", "--owner", "A", at=HOUR)
+    [line] = [x for x in out.splitlines() if "照抄" in x]
+    copied = shlex.split(line.split("）：")[1])
+    copied[copied.index("--next-at") + 1] = _stamp(DAY)
+    rid = _records(desk)[-1]["request_id"]
+    args = ["result", "--none", "--text", "x", "--searched-none", "--request-id", rid]
+    desk.ok(*args, "--blocked", "未公布", *copied, at=HOUR, plain=True)
+    batch = _records(desk)[-1]["next"]
+    assert (batch["data"], batch["gap"]) == (data, gap)
+    assert batch.get("basis") == (basis[1] if basis else None)
+
+
+def test_a_refused_proposal_wakes_once_more(desk: Desk) -> None:
+    """The round is over and a request can be made again; a 決定 more is nothing new."""
+    desk.listed()
+    assert len(_woken(desk, 0)) == 1
+    desk.ok("send", at=60)
+    desk.comment("決定：這一題不開")
+    desk.ok("result", "--proposal", "--text", "提了一題", at=120)
+    desk.listed(180)
+    [_, second] = _woken(desk, 180)
+    assert second.startswith("empty:")
+    desk.comment("決定：補充")
+    desk.listed(240)
+    assert len(_woken(desk, 240)) == 2

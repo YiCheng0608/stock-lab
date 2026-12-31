@@ -704,8 +704,9 @@ def wake(logs: str, now: int, held: bool) -> tuple[list[tuple[str, str]], str]:
     made again, the last thing here being of an earlier day; accept:<request_id>, sent and
     not accepted for ACCEPT; check:<request_id>, a claim with no result for ACCEPT.
     explore / unclaimed: local discovery or a missed handoff. empty:<Taipei day>:<since>:
-    <research Issues>, the list has no candidate; once while it stays so with the same
-    Issues ("seen" in STATE), whatever is decided meanwhile (#1991).
+    <request_id of the last round>:<research Issues>, the list has no candidate; once while
+    it stays so with the same Issues ("seen" in STATE), whatever is decided meanwhile, and
+    again after a round has ended (#1991).
     LIMIT does not hold back accept and check (it would be silent for the
     second request of the day): the coordinator takes up what was asked, and taken is no
     request. HELD: the daily window."""
@@ -777,7 +778,8 @@ def wake(logs: str, now: int, held: bool) -> tuple[list[tuple[str, str]], str]:
     if len(state["research"]) < slots.RESEARCH_LIMIT:
         research = "-".join(map(str, state["research"]))
         since = get(doc, "seen.since") or get(doc, "at")
-        return [(f"empty:{day}:{since}:{research}", line)], ""
+        ended = (last_round(requests) or {}).get("request_id", "")
+        return [(f"empty:{day}:{since}:{ended}:{research}", line)], ""
     return [], ""
 
 
@@ -974,6 +976,11 @@ def _copied(batch: dict) -> str:
     return " ".join(f"--next-{n} {shlex.quote(given[n])}" for n in names)
 
 
+def _say_carried(batch: dict) -> None:
+    print(f"接的是上一輪指定的{_plan(batch)}")
+    print(f"記結果要放回或順延這一批就照抄（順延只改 --next-at）：{_copied(batch)}")
+
+
 def acquire(log, event: str, owner: str, note: str) -> int:
     """Grant work once across chats, including duplicate deliveries after closure."""
     owner = _said(owner, "--owner")
@@ -983,7 +990,7 @@ def acquire(log, event: str, owner: str, note: str) -> int:
             "--event 請沿用巡查列的 explore 鍵或用 request:<請求 UUID>、item:<編號>@YYYY-MM-DDTHH:MM（台北）或 issue:<單號>@<通知的 UTC 關單時間>",
         )
     event, note = _said(event, "--event"), _said(note, "--note")
-    state, pending = live_state(log[0]), None
+    state, later = live_state(log[0]), None
     with commitments.locked(log[0], FILE):
         requests = usable(log[0])
         now = close_notify._now()
@@ -1021,7 +1028,7 @@ def acquire(log, event: str, owner: str, note: str) -> int:
                 if not local or local[0] != event:
                     raise Refused(3, "探索已失效，請重新巡查")
                 if not _come(plan, now):
-                    pending, plan = plan, None
+                    later, plan = plan, None
             carried = _carried(plan)
             write(
                 log,
@@ -1034,10 +1041,10 @@ def acquire(log, event: str, owner: str, note: str) -> int:
                 **carried,
             )
     print(f"領取成功 --request-id {rid}，本輪最多實查 {min(left, ROUND)} 類")
-    if pending:
-        print(f"原定的下一批還沒到期，記結果時照抄：{_copied(pending['next'])}")
+    if later:
+        print(f"原定的下一批還沒到期，記結果時照抄：{_copied(later['next'])}")
     if "batch" in carried:
-        print(f"接的是上一輪指定的{_plan(carried['batch'])}")
+        _say_carried(carried["batch"])
     return 0
 
 
@@ -1075,7 +1082,7 @@ def taken(log: tuple[str, str], note: str, owner: str | None = None) -> int:
         write(log, "taken", rid, state=state, note=note, **carried)
     print(f"已記下有人在找題：{note[:60]} --request-id {rid}")
     if "batch" in carried:
-        print(f"接的是上一輪指定的{_plan(carried['batch'])}")
+        _say_carried(carried["batch"])
     return 0
 
 
@@ -1281,7 +1288,7 @@ def result(log: tuple[str, str], args) -> int:
                 "blocked" in fields
                 and not fields["searched"]
                 and batch is not None
-                and "basis" not in following
+                and following.get("basis") in (None, batch.get("basis"))
                 and commitments._epoch(batch["at"]) <= now
                 and commitments._epoch(following["at"])
                 > commitments._epoch(batch["at"])
