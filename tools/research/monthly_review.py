@@ -57,7 +57,7 @@ import feature_evidence as fe  # noqa: E402
 import forward_watch as fw  # noqa: E402
 import portfolio_research as pr  # noqa: E402
 
-VERSION = 5
+VERSION = 6
 DESIGN = "1062"
 # What each VERSION changed in the lists (研究規則第 3 條)
 VERSION_NOTES = {
@@ -71,6 +71,8 @@ VERSION_NOTES = {
     5: "#1955：已結束的前瞻對象（`forward_watch.WATCHES` 有結束日的列）不跑、不列，兩張清單"
     "也不列；目前只有三區預覽的短線區（#1 決定 8133724328）。三區預覽的決策條件表改成"
     "趨勢、波段兩區都滿 60 日就列；變差、變強的規則不變",
+    6: "#1995：趨勢區併進波段區（#1 決定 8249839906），紀錄停在 2026-12-31，不跑、不列，兩張清單"
+    "也不列；三區預覽只剩波段區，不再列重疊率，滿 60 日就列決策條件表；變差、變強的規則不變",
 }
 # review.json's layout; a --previous of another layout is refused, not read
 REVIEW_FORMAT = 1
@@ -879,21 +881,19 @@ ZONE_TITLE = "三區預覽（研究預覽，未經驗證）"
 
 
 def zone_lines(status: dict[str, Any], out: Path) -> list[str]:
-    """三區預覽's section (#1712): the #699 comment of the zones still followed
-    (not the short zone, ended by #1955), a line each and one of the overlaps
-    (the short zone's names with the trend zone's too: the trend zone's 第 3
-    點), read from the zones' ``tables.json``; the merged decision table once
-    every one of them has its ``min_days`` sessions."""
+    """三區預覽's section (#1712): the #699 comment of the zone still followed,
+    the swing zone (the short zone ended by #1955, the trend zone merged into it
+    by #1995, so their overlaps are not listed), read from its ``tables.json``;
+    its decision table once it has its ``min_days`` sessions."""
 
     keys = [k for k in fw.active() if fw.WATCHES[k]["source"] == fw.TZ_SOURCE]
     if not keys:
         return []
-    count = "一兩三"[len(keys) - 1] + "區"
-    zones = "、".join(fw.tzp.ZONES[fw.TZ_ZONES[k]]["name"] for k in keys) + count
+    zones = "、".join(f"{fw.tzp.ZONES[fw.TZ_ZONES[k]]['name']}區" for k in keys)
     lines = [
         f"## {ZONE_TITLE}",
         "",
-        f"- {ZONE_TITLE}：`three_zone_preview` 第 1 版去重後的{zones}，基準是各區的同池全部；"
+        f"- {ZONE_TITLE}：`three_zone_preview` 第 1 版去重後的{zones}，基準是同池全部；"
         f"{fw.KIND_NOTES[fw.PREVIEW]}",
     ]
     tables: dict[str, dict[str, Any]] = {}
@@ -908,7 +908,7 @@ def zone_lines(status: dict[str, Any], out: Path) -> list[str]:
         verdict = (
             f"樣本不足（累積 {t['days']}／{t['min_days']} 日）"
             if t["days"] < t["min_days"]
-            else f"滿 {t['min_days']} 日（{count}都滿 {t['min_days']} 日才列決策條件表）"
+            else f"滿 {t['min_days']} 日"
         )
         lines.append(
             f"- {z['name']}（`{key}`，K＝{z['hold']}）：向前 {t['days']}／{t['min_days']} 日；"
@@ -920,13 +920,6 @@ def zone_lines(status: dict[str, Any], out: Path) -> list[str]:
             f"{lib.pct(curves[POPULATION].get('max_drawdown'), 2)}）；空缺 "
             f"{c['empty_days']} 天、不足 5 檔 {c['under_top_days']} 天；{verdict}"
         )
-    if tables:
-        overlaps = next(iter(tables.values()))["zone"]["overlaps"]
-        parts = [
-            f"{fw.OVERLAP_NAMES[name]} {lib.pct(o['mean'], 1)}（{o['days']} 天）"
-            for name, o in overlaps.items()
-        ]
-        lines.append(f"- 重疊（去重前、名單日平均）：{'；'.join(parts)}")
     if len(tables) == len(keys) and all(
         t["days"] >= t["min_days"] for t in tables.values()
     ):
@@ -936,13 +929,12 @@ def zone_lines(status: dict[str, Any], out: Path) -> list[str]:
             "| --- | --- | --- | --- | --- |",
         ]
         for key, t in tables.items():
-            points = t["decision"]["points"]
+            cells = [t["decision"]["points"][n]["status"] for n in ("1", "2", "3", "4")]
+            cells[2] += "（趨勢區已併入，這一點只當紀錄）"
             lines.append(
-                f"| {t['zone']['name']}（`{key}`） | "
-                + " | ".join(points[n]["status"] for n in ("1", "2", "3", "4"))
-                + " |"
+                f"| {t['zone']['name']}（`{key}`） | " + " | ".join(cells) + " |"
             )
-        lines += ["", f"{fw.TZ_PROPOSAL}。", ""]
+        lines += ["", "去留已決定，這張表只當紀錄。", ""]
     lines += [
         f"- 原始輸出：{'、'.join(f'`{key}/`' for key in keys)}"
         "（`pr-assets/699` 的 `run-<YYYYMMDD>/`）",

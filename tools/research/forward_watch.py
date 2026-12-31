@@ -79,8 +79,10 @@ of it, in ``simulate`` at K 10.
 An object the user ended keeps its row, with the last session it may be valued
 at (``ended``) and the decision (``ended_by``): a later cutoff is refused, an
 earlier one gives the same files as before it ended, and the monthly review
-neither runs nor lists it (``active``).  The short zone of
-three_zone_preview, ``TZS``, ended at 2026-12-24 (#1955).
+neither runs nor lists it (``active``).  Two zones of three_zone_preview
+have: the short zone, ``TZS``, at 2026-12-24 (#1955) and the trend zone,
+``TZT``, at 2026-12-31 (#1995, merged into the swing zone, whose names stay
+as they are).
 
 A next object registers its entry in ``WATCHES`` (its source tool, code,
 definition hash, since and kind), adds an engine to ``ENGINES`` if its tool's
@@ -139,8 +141,9 @@ KIND_NOTES = {
     "在 #1 的進產品提案補一則（是事實，不是下架提案），其餘判定只記錄",
     COMBO: "組合的對象：只當紀錄，不判下架，判到「輸給基準」也只記錄；"
     "要不要進產品由使用者決定，不在 #1 提案",
-    PREVIEW: "研究預覽（三區早報預覽）：只當紀錄，不判下架；提案由統籌看歷史回測在 #1 提，"
-    "不等滿 60 個交易日，只能寫併區、留在研究預覽或不做",
+    PREVIEW: "研究預覽（三區早報預覽）：只當紀錄，不判下架；去留使用者已決定：短線區結束，"
+    "趨勢區併進波段區、不再單獨列，波段區留在研究預覽"
+    "（https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-8249839906）",
 }
 
 # The frozen entries (#868).  ``definitions_sha256`` is the source tool's at the
@@ -352,12 +355,22 @@ WATCHES: dict[str, dict[str, Any]] = {
     },
 }
 # The user ended the short zone on 2026-12-28 (#1955): its last session is the
-# last one before the decision.  Its names are still rebuilt for the trend
-# zone's overlap (#1695 決策條件 第 3 點).
+# last one before the decision.  Its names are still rebuilt: a run of the
+# trend zone's history lists their overlap (#1695 決策條件 第 3 點).
 WATCHES["TZS"] |= {
     "ended": date(2026, 12, 24),
     "ended_by": (
         "https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-8133724328"
+    ),
+}
+# The user merged the trend zone into the swing zone on 2026-12-31 (#1995):
+# only its own row stops.  The swing zone takes no name from it (a name in both
+# was the swing zone's already), and its names before the de-duplication are
+# still rebuilt: the swing zone's overlap reads them.
+WATCHES["TZT"] |= {
+    "ended": date(2026, 12, 31),
+    "ended_by": (
+        "https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-8249839906"
     ),
 }
 # Not in an output's ``entry``: a run up to ``ended`` is what it was before
