@@ -419,6 +419,23 @@ def test_a_published_number_unlike_ours_stops_before_a_window(
     assert files(tmp_path / "a") == {}
 
 
+def test_a_published_figure_written_otherwise_stops_before_a_window(
+    args, tmp_path, capsys, monkeypatch
+):
+    """Every unrounded value is the same; only the figure as published is not."""
+
+    args[-1] = str(moved(tmp_path))
+    monkeypatch.setattr(tool, "PUBLISHED", {**tool.PUBLISHED, "win_rate": "99.9%"})
+    asked, real = [], tool.trade
+    monkeypatch.setattr(
+        tool, "trade", lambda *a: asked.append((a[2], len(a[1]))) or real(*a)
+    )
+    assert go(args, tmp_path / "a") == 3
+    assert "is not the published" in capsys.readouterr().out
+    assert asked == [("TZW", 2)]
+    assert files(tmp_path / "a") == {}
+
+
 def test_a_hash_that_is_not_the_frozen_one_is_refused(args, tmp_path, monkeypatch):
     args[-1] = str(moved(tmp_path))
     assert tool.source_problems() == []
