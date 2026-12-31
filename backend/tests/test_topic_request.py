@@ -199,6 +199,12 @@ def _dispatched(desk: Desk, research: list[int]) -> None:
     )
 
 
+def _explore(desk: Desk, at: int = 0) -> str:
+    [line] = desk.listed(at)
+    assert "claim --event explore:" in line and "send" not in line
+    return line.split("--event ")[1].split()[0]
+
+
 def _rejected(desk: Desk, edited: bool) -> None:
     """The last candidate is refused; EDITED: its row says so. Not EDITED is 2026-12-28:
     the topic never was a row, and only a 決定 more tells."""
@@ -209,7 +215,7 @@ def _rejected(desk: Desk, edited: bool) -> None:
     else:
         desk.ok("send")
         desk.ok("result", "--proposal", "--text", "提了一題")
-        assert desk.listed() == []
+        _explore(desk)
     desk.comment("決定：這一題不開")
 
 
@@ -308,7 +314,7 @@ def test_one_state_is_asked_for_once(desk: Desk) -> None:
     assert subject == "stock-lab #1314 請找下一批研究題目"
     assert f"{LIST_URL}700" in body and "進行中的研究單：沒有" in body
     desk.ok("result", "--none", "--text", "沒有合格的題目")
-    assert desk.listed(4 * HOUR - 1) == []
+    _explore(desk, 4 * HOUR - 1)
     assert "也有結果了" in desk.ok("send", at=4 * HOUR - 1)
     assert len(desk.messages()) == 1
     assert desk.listed(30 * HOUR) == [ASK]  # another day (#1969)
@@ -322,11 +328,11 @@ def test_only_the_three_parts_of_the_state_ask_again(desk: Desk) -> None:
     desk.comment("決定：沒有統籌標記的不算", mark="")
     desk.publish(body=desk.body + "\n補一句說明\n")
     (desk.h.data / "logs" / "no-topic.json").write_text("{}", "utf-8")
-    assert desk.listed() == []
+    event = _explore(desk)
     desk.publish(research=[30])
     assert desk.listed() == [ASK]
     desk.publish(research=[])
-    assert desk.listed() == []
+    assert _explore(desk) == event
     desk.comment("決定（補充）：下一題也不開")
     assert desk.listed() == [ASK]
 
@@ -340,7 +346,8 @@ def _decided_while_searching(desk: Desk) -> None:
 def test_found_nothing_covers_a_decision_made_while_searching(desk: Desk) -> None:
     _decided_while_searching(desk)
     desk.ok("result", "--none", "--text", "三類都沒有")
-    assert [desk.printed(), desk.listed(), desk.listed(30 * HOUR)] == [[], [], [ASK]]
+    assert _explore(desk) in desk.printed()[0]
+    assert desk.listed(30 * HOUR) == [ASK]
     assert "也有結果了" in desk.ok("send") and len(desk.messages()) == 1
     desk.comment("決定：之後另一題也不開")
     assert desk.listed() == [ASK]
@@ -365,7 +372,10 @@ def test_nothing_is_listed_until_the_result_is_recorded(
     desk.comment("決定：這一題不開；目前沒有可開的項目")
     assert desk.listed()[0].startswith(WAITS)
     desk.ok("result", outcome, "--text", "x")
-    assert desk.listed() == ([ASK] if outcome == "--proposal" else [])
+    if outcome == "--proposal":
+        assert desk.listed() == [ASK]
+    else:
+        _explore(desk)
     assert len(desk.messages()) == 1
 
 
@@ -660,7 +670,7 @@ def test_the_records_of_2026_12_29_are_asked_again_the_next_day(desk: Desk) -> N
         desk.ok("send", at=at)
         assert [ASK] not in [desk.listed(at + n) for n in range(5)]
         desk.ok("result", "--none", "--text", "沒有", at=at + HOUR)
-        assert [desk.listed(at + HOUR + n) for n in range(5)] == [[]] * 5
+        assert len({_explore(desk, at + HOUR + n) for n in range(5)}) == 1
     assert len(desk.messages()) == 2
 
 
@@ -934,7 +944,7 @@ def test_nobody_accepts_and_the_coordinator_takes_it_up(desk: Desk) -> None:
     assert desk.file.read_bytes() == before
     desk.ok("result", "--none", "--text", "沒有", at=late + 120)
     assert desk.run("accept", at=late + 180).returncode == 3
-    assert desk.listed(late + 180) == []  # the request sent is over as well
+    _explore(desk, late + 180)  # local work, no second message
     # A result recorded twice has nothing to end, and counts no class again.
     again = ["result", "--none", "--text", "x", *_classes("a", "b", "c")]
     before = desk.file.read_bytes()
@@ -959,12 +969,21 @@ def test_a_request_of_unknown_outcome_can_be_accepted(desk: Desk) -> None:
 
 def test_a_new_day_wakes_once(desk: Desk) -> None:
     _round(desk, 0)
-    assert desk.listed() == []
-    assert _woken(desk, 60, 4 * HOUR - 60) == []
+    local = _explore(desk)
+    assert _woken(desk, 60, 4 * HOUR - 60) == [local, f"unclaimed:{local}"]
     first = "day:2026-10-26"
-    assert _woken(desk, 4 * HOUR, 4 * HOUR + 60, 13 * HOUR) == [first]
+    assert _woken(desk, 4 * HOUR, 4 * HOUR + 60, 13 * HOUR) == [
+        local,
+        f"unclaimed:{local}",
+        first,
+    ]
     # Not acted on: the day after is another request.
-    assert _woken(desk, 28 * HOUR, 29 * HOUR) == [first, "day:2026-10-27"]
+    assert _woken(desk, 28 * HOUR, 29 * HOUR) == [
+        local,
+        f"unclaimed:{local}",
+        first,
+        "day:2026-10-27",
+    ]
 
 
 def test_a_batch_whose_time_has_come_wakes_once(desk: Desk) -> None:
@@ -1063,13 +1082,15 @@ def test_the_daily_window_holds_it_to_its_end(desk: Desk, kind: str) -> None:
     assert [k.split(":")[0] for k in _woken(desk, 3 * HOUR + 1800)] == [kind]
 
 
-def test_requests_used_up_hold_back_the_next_batch(desk: Desk) -> None:
+def test_requests_used_up_allow_only_local_exploration(desk: Desk) -> None:
     for n in range(2):
         desk.comment(f"決定：{n}")
         desk.ok("send", at=n * 60)
         desk.ok("result", "--none", "--text", "x", *_batch("丁", 600), at=n * 60)
     desk.listed(600)
-    assert "今天已請 2 次" in desk.listed(600)[0] and _woken(desk, 600) == []
+    assert "今天已請 2 次" in desk.listed(600)[0]
+    assert _woken(desk, 600) == [_explore(desk, 600)]
+    assert desk.run("send", at=600).returncode == 1
 
 
 def test_what_the_monitor_cannot_read_costs_no_other_event(desk: Desk) -> None:
@@ -1333,3 +1354,113 @@ def test_taken_owner_can_continue(desk: Desk) -> None:
     desk.ok(
         *args, "--request-id", rid, *_batch("乙", 6 * HOUR)[:-1], "now", at=4 * HOUR
     )
+
+
+def test_dec31_stall_unique_exploration_and_restart(desk: Desk) -> None:
+    """08:44 Taipei, #1314 8239658193 / 8239664175. No real GitHub or Orca."""
+    at = _then(31, 8) + 44 * 60
+    restart = at + 5 * DAY + 8 * HOUR + 16 * 60
+    for i in range(2):
+        desk.comment(f"決定：第 {i} 批")
+        desk.ok("send", at=at - 600 + i)
+        desk.ok(
+            "result",
+            "--none",
+            "--text",
+            "不開",
+            *_classes(*(["甲", "乙"] if i == 0 else ["丙"])),
+            at=at - 600 + i,
+        )
+    desk.publish(
+        comments=[
+            {"url": f"{LIST_URL}8239658193", "body": "決定：兩題不開" + MARK},
+            {"url": f"{LIST_URL}8239664175", "body": "回報：六處沒變" + MARK},
+        ]
+    )
+    monthly = _batch("#699 月檢", restart, "月檢新量測")
+    _round(desk, at - 1, *monthly)
+    event = _explore(desk, at)
+    [line] = desk.printed(at)
+    assert event in line and "還能實查 3 類" in line and "#699 月檢" in line
+    assert _woken(desk, at, at + 60, at + 2 * HOUR, at + 3 * HOUR) == [
+        event,
+        f"unclaimed:{event}",
+    ]
+    assert desk.run("send", at=at).returncode == 1
+
+    def claim(owner):
+        return desk.run(
+            "claim",
+            "--event",
+            event,
+            "--owner",
+            owner,
+            "--note",
+            "比對未覆蓋缺口",
+            at=at + 3 * HOUR,
+        ).returncode
+
+    with ThreadPoolExecutor(2) as pool:
+        assert sorted(pool.map(claim, ["A", "B"])) == [0, 3]
+    active = _records(desk)[-1]
+    assert "batch" not in active and len(desk.messages()) == 2
+    assert "找題中" in desk.listed(at + 3 * HOUR)[0]
+    finish = [
+        "result",
+        "--request-id",
+        active["request_id"],
+        "--none",
+        "--text",
+        "無新證據",
+    ]
+    end = at + 3 * HOUR + 60
+    assert desk.run(*finish, at=end).returncode == 64
+    desk.ok(*finish, "--blocked", "新來源缺歷史日期", *monthly, at=end)
+    blocked = _records(desk)[-1]
+    assert claim("C") == 3
+    assert "新來源缺歷史日期" in desk.listed(end + DAY)[0]
+    assert "沒有再送" in desk.ok("send", at=end + DAY)
+    assert len(_woken(desk, *range(end, end + DAY + 1, HOUR))) == 2
+    assert _woken(desk, restart, restart + 60, restart + HOUR) == [
+        event,
+        f"unclaimed:{event}",
+        f"next:{blocked['request_id']}",
+    ]
+    assert len(desk.messages()) == 2
+
+
+def test_blocked_autonomous_claim_needs_new_decision(desk: Desk) -> None:
+    _round(desk, 0, "--blocked", "新來源缺歷史日期", *_batch("新版日曆", 2 * DAY))
+    args = [
+        "claim",
+        "--event",
+        "item:80@2026-10-25T20:00",
+        "--owner",
+        "A",
+        "--note",
+        "方向",
+    ]
+    assert desk.run(*args).returncode == 3
+    assert desk.run("taken", "--note", "自主").returncode == 3
+    desk.comment("回報：六處沒變")
+    assert "找題阻塞" in desk.listed()[0]
+    assert _woken(desk, 0, DAY) == []
+    desk.comment("決定：新來源已補歷史日期")
+    assert "要請" in desk.listed()[0]
+    [event] = _woken(desk, 0, 60)
+    assert event.startswith("empty:")
+    desk.ok(*args)
+
+
+def test_exploration_rechecks_slots_and_daily(desk: Desk) -> None:
+    _round(desk, 0)
+    event = _explore(desk)
+    args = ["claim", "--event", event, "--owner", "A", "--note", "方向"]
+    assert desk.run(*args, at=2 * HOUR).returncode == 1
+    assert _woken(desk, 2 * HOUR) == []
+    desk.publish(research=[20, 21])
+    assert desk.run(*args).returncode == 3
+    assert _woken(desk, 0) == []
+    desk.publish(body=_body("候選"), research=[])
+    assert desk.run(*args).returncode == 1
+    assert _woken(desk, 0) == []

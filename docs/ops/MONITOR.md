@@ -61,7 +61,7 @@
   - 沒有到期時間的（只有 `--after`）不記，條件成立由 `patrol.sh` 列。
   - 承諾檔不在、讀不到，或某一列讀不懂時，其他事件照常，`monitor.log` 記一列 `commitments_failed`，同一個原因只記一次。讀不懂的那一列不知道何時到期，不會提醒，`patrol.sh` 每次都會列出它。
   - 讀法與哪些算未兌現用 `commitments.py`（和 `commit.sh list` 相同），判定在 `event_queue.py` 的 `commitment_events`。
-- **找題請求到期**（[#1969](https://github.com/YiCheng0608/stock-lab/issues/1969)）：每輪讀 `logs/topic-request.jsonl` 與 `logs/topic-state.json`（`topic_request.py` 最近一次讀到的 #1314 狀態；不打 gh），下面四種各記一則立即事件 `topic_due`。
+- **找題請求到期**（[#1969](https://github.com/YiCheng0608/stock-lab/issues/1969)）：每輪讀 `logs/topic-request.jsonl` 與 `logs/topic-state.json`（`topic_request.py` 最近一次讀到的 #1314 狀態；不打 gh），下面各種各記一則立即事件 `topic_due`。
 
   | 情況 | 去重鍵 |
   | --- | --- |
@@ -69,7 +69,11 @@
   | 下一批的接手時間到了沒人接 | `topic_due:next:<記下這一批的 request_id>` |
   | 請求送達滿 2 小時沒回接手 | `topic_due:accept:<request_id>` |
   | `claim` 或立即續領滿 2 小時未結束，核對是否中斷（#1981） | `topic_due:check:<request_id>` |
+  | 有研究空額且可請求，當天候選耗盡或狀態改變，沒有其他到期事件 | `topic_due:empty:<台北日>:<決定>:<在途單號>` |
+  | 當天已請過或通知滿額，改由統籌探索（#1989） | `topic_due:explore:<上輪編號>:<台北日>` |
+  | 上輪結束滿兩小時仍未領取探索，且非指定批次到期 | `topic_due:unclaimed:explore:<上輪編號>:<台北日>` |
 
+  - 新增三種不受名額提醒降頻影響，沿用相同的 `topic_due` 去重與叫醒。探索、補位共用領取鍵。阻塞期間、額度與接手條件見[找題請求](COORDINATOR_REFERENCE.md#找題請求)。
   - 前三種都不記：找題中、當天已實查 6 類、還有「候選」、最近一次沒讀到 GitHub、daily 時段[放行](COORDINATOR_REFERENCE.md#daily-時段的放行)前（之後第一輪補記）。當天已請 2 次只擋前兩種，沒回接手照樣記（[決定 8180890127](https://github.com/YiCheng0608/stock-lab/issues/1969#issuecomment-8180890127)）。
   - 第四種只提醒核對，已有候選、未讀到 GitHub、daily 時段或領取已失效時不記。補位見[找題請求](COORDINATOR_REFERENCE.md#找題請求)。
   - 一輪最多一則。接手時間到了的當天記第二種；那天沒記到，隔天記第一種。
