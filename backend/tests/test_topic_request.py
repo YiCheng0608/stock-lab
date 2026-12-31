@@ -1464,3 +1464,26 @@ def test_exploration_rechecks_slots_and_daily(desk: Desk) -> None:
     desk.publish(body=_body("候選"), research=[])
     assert desk.run(*args).returncode == 1
     assert _woken(desk, 0) == []
+
+
+def test_blocked_monthly_batch_can_be_postponed_only_unchanged(desk: Desk) -> None:
+    data, gap = "#699 2026-12 月檢", "月檢新量測"
+    blocked = ["--blocked", "月檢尚未公布"]
+    _round(desk, 0, *blocked, *_batch(data, HOUR, gap))
+    desk.ok("taken", "--note", "核對月檢", at=HOUR)
+    assert _records(desk)[-1]["batch"]["data"] == data
+    result = ["result", "--none", "--text", "尚未公布"]
+    same = _batch(data, DAY, gap)
+    for args in (
+        ["--searched-none", *same],
+        [*blocked, "--searched", "月檢文獻", *same],
+        [*blocked, "--searched-none", *_batch("資料", DAY, "缺口")],
+    ):
+        refused = desk.run(*result, *args, at=HOUR, plain=True)
+        assert refused.returncode == 64 and "以前查過" in refused.stderr
+    desk.ok(*result, *blocked, "--searched-none", *same, at=HOUR, plain=True)
+    ended = _records(desk)[-1]
+    assert ended["data"] == data and ended["gap"] == gap
+    assert ended["searched"] == [] and "basis" not in ended["next"]
+    assert _woken(desk, HOUR, DAY - 60) == []
+    assert _woken(desk, DAY, DAY + 60) == [f"next:{ended['request_id']}"]

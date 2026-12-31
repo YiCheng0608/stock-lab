@@ -1203,7 +1203,21 @@ def result(log: tuple[str, str], args) -> int:
         use["classes"] += len(fields["searched"])
         if "next" in fields:
             ended = [r for r in requests.values() if r["kind"] == "result"]
-            _refuse_repeat([*ended, {**request, **fields}], fields["next"])
+            # A missed publication can move the same pending check forward without
+            # pretending that a new source exists or that a search was performed.
+            batch = request.get("batch")
+            following = fields["next"]
+            postpone = (
+                "blocked" in fields
+                and not fields["searched"]
+                and batch is not None
+                and "basis" not in following
+                and commitments._epoch(following["at"])
+                > commitments._epoch(batch["at"])
+                and all(batch[k] == fields[k] == following[k] for k in ("data", "gap"))
+            )
+            if not postpone:
+                _refuse_repeat([*ended, {**request, **fields}], following)
             full = today(requests, now)["classes"]
             full += len(fields["searched"]) * (day == this_day)
             if full >= CLASSES and _taipei_day(fields["next"]["at"]) == this_day:
