@@ -108,7 +108,7 @@
 
 | 順位 | 項目 | 已有的 | 要補的 | 開始條件 |
 | --- | --- | --- | --- | --- |
-| P0 一 | 60／120 日歷史滾動回測，和前瞻驗證並行 | 滾動基線（[#1604](https://github.com/YiCheng0608/stock-lab/issues/1604)）、持有期網格（[#1697](https://github.com/YiCheng0608/stock-lab/issues/1697)）；三區向前紀錄從 2026-12-21 起（[#1712](https://github.com/YiCheng0608/stock-lab/issues/1712)）：短線區在 2026-12-28 結束，紀錄停在 2026-12-24（[#1955](https://github.com/YiCheng0608/stock-lab/issues/1955)）；趨勢、波段兩區照原計畫累積 60 個交易日，每月進 [#699](https://github.com/YiCheng0608/stock-lab/issues/699) | 已完成：互不重疊的窗、獨立樣本與資料缺口（[#1832](https://github.com/YiCheng0608/stock-lab/issues/1832)，[持有期配對比較](spec/backtest_data.md#持有期配對比較)） | 已完成 |
+| P0 一 | 60／120 日歷史滾動回測，和前瞻驗證並行 | 滾動基線（[#1604](https://github.com/YiCheng0608/stock-lab/issues/1604)）、持有期網格（[#1697](https://github.com/YiCheng0608/stock-lab/issues/1697)）；三區向前紀錄從 2026-12-21 起（[#1712](https://github.com/YiCheng0608/stock-lab/issues/1712)）：短線區在 2026-12-28 結束，紀錄停在 2026-12-24（[#1955](https://github.com/YiCheng0608/stock-lab/issues/1955)）；趨勢、波段兩區照舊每月進 [#699](https://github.com/YiCheng0608/stock-lab/issues/699)，但提案不等滿 60 個交易日，改看[歷史回測](spec/backtest_data.md#歷史回測)（[#1 決定 8248590933](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-8248590933)） | 已完成：互不重疊的窗、獨立樣本與資料缺口（[#1832](https://github.com/YiCheng0608/stock-lab/issues/1832)，[持有期配對比較](spec/backtest_data.md#持有期配對比較)） | 已完成 |
 | P0 二 | 同池比較持有 5、10、20 日與現行基準 | 勝率、扣成本含滑價的報酬、最大回撤、成交率（[#1697](https://github.com/YiCheng0608/stock-lab/issues/1697)）；AI、純量化、量化加 AI 複核的同池比較（[#1608](https://github.com/YiCheng0608/stock-lab/issues/1608)） | 已完成：持有期彼此的配對差（[#1832](https://github.com/YiCheng0608/stock-lab/issues/1832)，[持有期配對比較](spec/backtest_data.md#持有期配對比較)）；規則照 [#1695](https://github.com/YiCheng0608/stock-lab/issues/1695) | 已完成 |
 | P1 三 | 熱門族群命中率、漏選強勢股的原因與追蹤 | 族群覆蓋率與漏選原因的月報（[#1609](https://github.com/YiCheng0608/stock-lab/issues/1609)） | 已完成：熱門排名本身的命中率、每天的漏選追蹤（[#1833](https://github.com/YiCheng0608/stock-lab/issues/1833)，[熱門族群命中率](spec/group_hit_rate.md)）；樣本不足，還不能下結論，每月進 [#699](https://github.com/YiCheng0608/stock-lab/issues/699) | 已完成 |
 | P1 四 | V2 進出場、停損停利、資金配置分階段測試 | 出場規則（[#673](https://github.com/YiCheng0608/stock-lab/issues/673)）、組合回測（[#682](https://github.com/YiCheng0608/stock-lab/issues/682)）都沒有差異；張數換算（[#1508](https://github.com/YiCheng0608/stock-lab/issues/1508)） | 計畫與分期（[#1834](https://github.com/YiCheng0608/stock-lab/issues/1834)）；階段 1 只換進場已完成（[#1842](https://github.com/YiCheng0608/stock-lab/issues/1842)，[只換進場](spec/backtest_data.md#只換進場)）；階段 2 停損與目標價四個候選都量不出來，沒有登記（[#1855](https://github.com/YiCheng0608/stock-lab/issues/1855)，[第六十八輪](spec/evidence.md#第六十八輪沒有登記)） | [#1832](https://github.com/YiCheng0608/stock-lab/issues/1832) 結案，而且 [#1827](https://github.com/YiCheng0608/stock-lab/issues/1827) 的結果由使用者定案 |
@@ -179,7 +179,7 @@
 
 | 順位 | 項目 | 已有的 | 只補 | 開始條件 |
 | --- | --- | --- | --- | --- |
-| 一 | 兩個池的現行前 5 名在早年歷史（短線池 2012-05、候選池 2013-02 起，到 2014-12）有沒有賺、有沒有贏同池（[#1950](https://github.com/YiCheng0608/stock-lab/issues/1950)） | 上櫃三大法人早年（[#1755](https://github.com/YiCheng0608/stock-lab/issues/1755)）、動能差距（[#1896](https://github.com/YiCheng0608/stock-lab/issues/1896)）、60 日前瞻門檻（[#1897](https://github.com/YiCheng0608/stock-lab/issues/1897)） | 已完成：兩個池對同池都分不出來。短線池持有 5 日，平均是負的（每日 −0.038 個百分點，校正後 −0.101～+0.025），不支持決策條件第 4 點；候選池持有 20 日，平均為正（+0.015，−0.023～+0.053），但早年漲跌幅 7%，等於少一個選股來源。三區的決策條件不變。使用者決定（[#1 決定 8133724328](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-8133724328)）：短線區現在結束，定案不獨立推薦（[#1955](https://github.com/YiCheng0608/stock-lab/issues/1955)）；波段區照原計畫累積 60 個交易日，不用這段歷史代替（[結果](spec/backtest_data.md#早年段的結論)） | 已完成 |
+| 一 | 兩個池的現行前 5 名在早年歷史（短線池 2012-05、候選池 2013-02 起，到 2014-12）有沒有賺、有沒有贏同池（[#1950](https://github.com/YiCheng0608/stock-lab/issues/1950)） | 上櫃三大法人早年（[#1755](https://github.com/YiCheng0608/stock-lab/issues/1755)）、動能差距（[#1896](https://github.com/YiCheng0608/stock-lab/issues/1896)）、60 日前瞻門檻（[#1897](https://github.com/YiCheng0608/stock-lab/issues/1897)） | 已完成：兩個池對同池都分不出來。短線池持有 5 日，平均是負的（每日 −0.038 個百分點，校正後 −0.101～+0.025），不支持決策條件第 4 點；候選池持有 20 日，平均為正（+0.015，−0.023～+0.053），但早年漲跌幅 7%，等於少一個選股來源。三區的決策條件不變。使用者決定（[#1 決定 8133724328](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-8133724328)）：短線區現在結束，定案不獨立推薦（[#1955](https://github.com/YiCheng0608/stock-lab/issues/1955)）；波段區照原計畫累積 60 個交易日，不用這段歷史代替（[結果](spec/backtest_data.md#早年段的結論)）；等 60 日這一點之後改了，見下面 #1993 | 已完成 |
 
 這一項也有結論之後，再收一項（#1314 [決定 8231425291](https://github.com/YiCheng0608/stock-lab/issues/1314#issuecomment-8231425291)，2026-12-31）。照[研究規則](spec/evidence.md#研究規則)第 9 條做，只列不判：
 
@@ -187,7 +187,13 @@
 | --- | --- | --- | --- | --- |
 | 一 | 多個策略疊加，勝率會不會變高：五個策略等權並列，以及同一檔同時被別的策略持有或選到（[#1985](https://github.com/YiCheng0608/stock-lab/issues/1985)） | 組合 C1 的歷史段（[#1316](https://github.com/YiCheng0608/stock-lab/issues/1316)）、五個策略的前瞻紀錄 | 已完成：並列不提案，C1 照舊只當前瞻紀錄。20 日勝率比五個的平均高，探索段 +10.32 個百分點，已用段 +4.84，沒到事先定的 5，區間也含 0；而且只是和母體的差距比較穩，不是賺比較多，也不是比較不會跌。共振分不出來（探索段 +1.22、已用段 −1.67，區間都含 0）（[結果](spec/backtest_data.md#多策略疊加的結論)） | 已完成 |
 
-九批都守的規則：
+這一項也有結論之後，再收一項（[#1 決定 8248590933](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-8248590933)，2026-12-31）。照[研究規則](spec/evidence.md#研究規則)第 9 條做，只列不判：
+
+| 順位 | 項目 | 已有的 | 只補 | 開始條件 |
+| --- | --- | --- | --- | --- |
+| 一 | 趨勢（抱 10 日）、波段（抱 20 日）兩區不等未來 60 天，用歷史看該併區、留在研究預覽或不做（[#1993](https://github.com/YiCheng0608/stock-lab/issues/1993)） | 三區預覽的凍結規則（[#1707](https://github.com/YiCheng0608/stock-lab/issues/1707)）、持有期網格（[#1697](https://github.com/YiCheng0608/stock-lab/issues/1697)） | 已完成：照事先寫死的表，趨勢區落在併區（去重前和波段區的重疊，最近 60 個名單日 67.3%、整個已用段 77.5%，都 > 50%；每筆淨期望 −1.39%、−0.66%），波段區落在留在研究預覽（+1.81%、+2.65%；但整段的最大回撤比同池深 6.46 點，兩段不完全一致）。60 天只有約 3～6 個獨立樣本，又是看過的歷史，不能當成策略有效的證據。提案等使用者選（#1 [8249286379](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-8249286379)）（[結果](spec/backtest_data.md#歷史回測)） | 已完成 |
+
+十批都守的規則：
 
 - **用現有歷史資料驗收，不等新行情**：60／120 日窗、持有 5／10／20 日，用當時已知的資料重播，控制窗的重疊與偷看未來；資料有缺口先回補歷史，補不到才列為限制。
 - **比較對象**：同資金、同成交條件、同成本與滑價下，比現行名單、簡單動能、同池等權與加權指數。
