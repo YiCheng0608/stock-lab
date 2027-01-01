@@ -21,6 +21,13 @@
 #     what is under it, and $STOCK_DATA_DIR. Paths are compared as written and as
 #     resolved; one whose resolved form differs (a junction or symlink on the way, an
 #     8.3 short name) is refused outright. A failed orca, gh or git read refuses too;
+#   - every .git inside an --extra-dir is a clone with nothing to lose (extra_repos in
+#     coordinator_json.py, #2008: no uncommitted, untracked or ignored file, no stash, HEAD
+#     and every local branch in origin/master or the PR's merge commit), or a test's in the
+#     basetemp of a pytest run that was killed (pytest_repo there: conftest.py's marker,
+#     which nobody holds). Checked again, all of them, right before the first --extra-dir
+#     goes (exit 3 when the answer changed); what went are the steps
+#     extra_clone_removed:<dir>:<HEAD> and extra_pytest_repo_removed:<dir>;
 #   - no file under an --extra-dir, or under ~/t<issue> (the host sweep below deletes it in
 #     this run once the worktree is gone), is named by the docs on origin/<target> (git
 #     grep), the Issue's or the PR's body or their comments (the owner's, members' and
@@ -553,13 +560,31 @@ if [ -n "$wt_path" ]; then
   done < <(printf '%s' "$listing" | cj terminals "$wt_path")
 fi
 
+# has_repo REASON: guard_dir refuses only for a .git inside, its last check. The text is
+# guard's in coordinator_json.py; were it changed, the directory would be refused.
+has_repo() { case "$1" in "裡面有 .git（"*) return 0 ;; esac; return 1; }
+# extra_repos DIR: the repositories in it, a line each, or why one of them must stay (1).
+extra_repos() {
+  local d top out rc=0
+  d="$(native "$1")" && top="$(native "$repo_root")" || { echo "路徑轉不過來：$1"; return 1; }
+  out="$(cj extra-repos "$d" "$top" "$merge_sha")" || rc=1
+  out="$(printf '%s' "$out" | tr -d '\r')"
+  printf '%s' "${out:-沒有列出任何 repo}"
+  [ "$rc" = 0 ] && [ -n "$out" ]
+}
+
 # Read before anything is deleted: others_why is set when nothing says that what is named
 # for this task is this project's, or something says it is another's (#1948, #1973).
 others_why=""
 not_ours "$issue" docker && others_why="$other_why"
 extra_live=()
+declare -A repos_in=()
 for dir in "${extra[@]+"${extra[@]}"}"; do
   reason="$(guard_dir "$dir")"
+  if has_repo "$reason"; then
+    repos_in[$dir]="$(extra_repos "$dir")" || refuse "--extra-dir $dir 裡的 repo 不能刪：${repos_in[$dir]}"
+    reason=""
+  fi
   [ -z "$reason" ] || refuse "--extra-dir $dir $reason"
   # A file is not checked for references (evidence_check looks under directories), so it is
   # no --extra-dir (PR #1554 review).
@@ -638,10 +663,23 @@ if [ -n "$wt_branch" ] && git -C "$repo_root" show-ref --verify --quiet "refs/he
   fi
 fi
 other_task_branches
+# The repositories once more, in every directory before the first goes (#2008): closing the
+# terminals and the worktree took time, and an agent may have committed since.
+for dir in "${extra_live[@]+"${extra_live[@]}"}"; do
+  [ -n "${repos_in[$dir]:-}" ] || continue
+  reason="$(guard_dir "$dir")"
+  has_repo "$reason" || report 3 "--extra-dir $dir 刪除前再查不符，暫存目錄都沒刪：${reason:-裡面的 .git 不見了}"
+  again="$(extra_repos "$dir")" && [ "$again" = "${repos_in[$dir]}" ] \
+    || report 3 "--extra-dir $dir 裡的 repo 在核對後變了，暫存目錄都沒刪：$again"
+done
 for dir in "${extra_live[@]+"${extra_live[@]}"}"; do
   # Named by hand: one that cannot be listed goes all the same. A link's target stays.
   [ -L "$dir" ] || contents_step extra_contents "$dir" || steps+=("extra_contents:$dir:unreadable")
-  remove_tree "$dir" || report 3 "刪不掉 --extra-dir $dir"
+  # residual: guard_dir without its .git checks, made just above; every other one stands.
+  remove_tree "$dir" ${repos_in[$dir]:+residual} || report 3 "刪不掉 --extra-dir $dir"
+  while IFS=$'\t' read -r kind path head; do
+    [ -z "$kind" ] || steps+=("extra_${kind}_removed:$path${head:+:$head}")
+  done <<<"${repos_in[$dir]:-}"
   steps+=("extra_removed:$dir")
 done
 scratchpad_cleanup

@@ -106,6 +106,12 @@ value is missing or the condition is false, so a script can test the exit code.
                       or 8.3 short name on the way (no stdin)
   guard PATH [--residual] [--home H] [--data D]... [--root R]...
                       why close_task.sh must not delete PATH, or nothing (no stdin)
+  extra-repos DIR REPO MERGE
+                      every .git under DIR (an --extra-dir guard refuses only for having
+                      one, #2008): one line each when nothing in them would be lost
+                      (extra_repos), "clone<TAB>path<TAB>HEAD" or, of a pytest run that was
+                      killed, "pytest_repo<TAB>path"; else exit 1, why on stdout. REPO is
+                      the management checkout, MERGE the PR's merge commit (no stdin)
   cbm-result          the answer of one codebase-memory CLI call (stdin: its whole output,
                       log lines and all) as JSON: structuredContent, else the text; exit 1
                       with the reason on stderr when there is no JSON or isError (#704)
@@ -132,6 +138,7 @@ import importlib.util
 import json
 import os
 import re
+import subprocess
 import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import PurePosixPath
@@ -278,6 +285,246 @@ def guard(
     if found:
         return f"裡面有 .git（{found}）"
     return ""
+
+
+class RepoKept(Exception):
+    """A repository under an --extra-dir stays; str() names it and the check (#2008)."""
+
+
+def _repo_git(path: str, what: str, *args: str, ok=(0,), quiet=False):
+    """Run git for the checks below; a run that cannot be relied on is RepoKept. With
+    QUIET anything on stderr counts too: for-each-ref exits 0 past a broken ref."""
+    # GIT_DIR and the like of the caller would point git at another repository.
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    env.update(LC_ALL="C", GIT_NO_REPLACE_OBJECTS="1")
+    try:
+        run = subprocess.run(
+            ["git", "--no-optional-locks", "-c", "core.fsmonitor=false", *args],
+            env=env,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=300,
+        )
+    except (OSError, subprocess.SubprocessError) as error:
+        raise RepoKept(f"{path}：讀不到{what}（{error}）") from None
+    if run.returncode not in ok or (quiet and run.stderr.strip()):
+        why = one_line(run.stderr, 200) or f"git exit {run.returncode}"
+        raise RepoKept(f"{path}：讀不到{what}（{why}）")
+    return run
+
+
+def _git_dirs(top: str):
+    """Every .git under TOP (DirEntry), not entering them, a junction or a symlink. Unlike
+    _git_inside, a directory that cannot be read is an error: it may hide one."""
+    stack = [top]
+    while stack:
+        here = stack.pop()
+        try:
+            entries = sorted(os.scandir(here), key=lambda e: e.name, reverse=True)
+        except OSError as error:
+            raise RepoKept(f"{here}：讀不到目錄（{error.strerror}）") from None
+        for entry in entries:
+            if entry.name == ".git":
+                yield entry
+            elif entry.is_dir(follow_symlinks=False) and not entry.is_junction():
+                stack.append(entry.path)
+
+
+def clone_head(entry: os.DirEntry, repo: str, merge: str) -> str:
+    """The HEAD of the clone whose .git is ENTRY when deleting it loses nothing: no
+    uncommitted, untracked or ignored file, no stash, HEAD and every local branch in
+    origin/master of REPO or in MERGE. Else RepoKept."""
+    path = entry.path
+    if entry.is_symlink() or entry.is_junction():
+        raise RepoKept(f"{path}：.git 是連結，不是 clone")
+    if not entry.is_dir(follow_symlinks=False):
+        raise RepoKept(f"{path}：.git 是檔案（worktree 或 submodule），不是 clone")
+    # Another worktree's commits, or a submodule's, live in this .git.
+    for name, what in (("worktrees", "別的 worktree"), ("modules", "submodule")):
+        inner = os.path.join(path, name)
+        try:
+            used = os.path.lexists(inner) and bool(os.listdir(inner))
+        except OSError as error:
+            raise RepoKept(f"{path}：讀不到 {name}（{error.strerror}）") from None
+        if used:
+            raise RepoKept(f"{path}：有{what}（{inner}）")
+    # Both given: a core.worktree in its config would have git look at another directory.
+    at = ("--git-dir", path, "--work-tree", os.path.dirname(path))
+    head = _repo_git(
+        path, " HEAD", *at, "rev-parse", "--verify", "HEAD^{commit}"
+    ).stdout.strip()
+    status = _repo_git(
+        path,
+        "工作樹狀態",
+        *at,
+        *("-c", "core.fileMode=true", "-c", "core.ignoreStat=false"),
+        *("status", "--porcelain=v1", "-z", "--untracked-files=all"),
+        *("--ignored=traditional", "--ignore-submodules=none"),
+    ).stdout.split("\0")
+    for mark, what in (
+        ("", "未 commit 的改動"),
+        ("??", "未追蹤的檔"),
+        ("!!", "被忽略的檔"),
+    ):
+        found = [
+            line[3:]
+            for line in status
+            if line and (line[:2] == mark if mark else line[:2] not in ("??", "!!"))
+        ]
+        if found:
+            raise RepoKept(f"{path}：有{what}（{one_line(found[0])}）")
+    # status says nothing of a file marked assume-unchanged or skip-worktree.
+    for line in _repo_git(path, " index", *at, "ls-files", "-v", "-z").stdout.split(
+        "\0"
+    ):
+        if line and line[0] != "H":
+            raise RepoKept(
+                f"{path}：有 git status 不看的檔（assume-unchanged 或 skip-worktree："
+                f"{one_line(line[2:])}）"
+            )
+    refs = _repo_git(
+        path,
+        "本地 branch 與 stash",
+        *at,
+        *("for-each-ref", "--format=%(objectname) %(refname)"),
+        *("refs/heads", "refs/stash"),
+        quiet=True,
+    ).stdout
+    tips = [(head, "HEAD")]
+    for line in refs.splitlines():
+        sha, _, name = line.partition(" ")
+        if name == "refs/stash":
+            raise RepoKept(f"{path}：有 stash")
+        tips.append((sha, f"branch {name.removeprefix('refs/heads/')}"))
+    for sha, name in tips:
+        # 1: not an ancestor; 128: REPO does not have the commit at all. Neither passes.
+        if not any(
+            _repo_git(
+                path,
+                f" {name} 在不在 master",
+                *("-C", repo, "merge-base", "--is-ancestor", sha, target),
+                ok=(0, 1, 128),
+            ).returncode
+            == 0
+            for target in ("refs/remotes/origin/master", merge)
+        ):
+            raise RepoKept(
+                f"{path}：{name}（{sha[:9]}）不在 origin/master，也不在 PR 的 merge commit"
+            )
+    return head
+
+
+# The marker backend/tests/conftest.py keeps in the basetemp of a running session (_MARKER
+# and a uuid4 hex, #422); only a run that was killed leaves it, with the repository of the
+# test it was in. test_close_task.py fails when the two no longer agree.
+PYTEST_MARKER = re.compile(r"\.pytest-run-[0-9a-f]{32}")
+# What pytest names a tmp_path: the test's name, other characters as _, and a number.
+PYTEST_TMP_PATH = re.compile(r"test\w*\d")
+
+
+def _lock_free(path: str) -> bool:
+    """Nobody holds the marker at PATH, locked as conftest.py's _hold does. A session in a
+    container may hold one this host does not see."""
+    fd = os.open(path, os.O_RDWR)
+    try:
+        if os.name == "nt":
+            import msvcrt
+
+            msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+            msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        return False
+    finally:
+        os.close(fd)
+    return True
+
+
+def _pytest_basetemp(path: str, top: str) -> tuple[str, list[str]]:
+    """The nearest basetemp, TOP or under it, in whose test directory the .git at PATH is,
+    and the markers of every one (a test may run pytest itself); "" when there is none."""
+    nearest, markers = "", []
+    child = os.path.dirname(path)
+    while _inside(os.path.dirname(child), top):
+        here, name = os.path.split(child)
+        if PYTEST_TMP_PATH.fullmatch(name):
+            found = [
+                entry.path
+                for entry in os.scandir(here)
+                if PYTEST_MARKER.fullmatch(entry.name)
+                and entry.is_file(follow_symlinks=False)
+                and entry.stat(follow_symlinks=False).st_size == 0
+            ]
+            if found:
+                nearest, markers = nearest or here, markers + found
+        child = here
+    return nearest, markers
+
+
+def _network_remote(path: str) -> bool:
+    """The .git directory PATH has a remote that is not a local path: somebody's clone."""
+    config = os.path.join(path, "config")
+    if not os.path.lexists(config):
+        return False
+    urls = _repo_git(
+        path,
+        " config",
+        *("config", "--file", config, "--includes", "-z"),
+        *("--get-regexp", r"^remote\..*\.(url|pushurl)$"),
+        ok=(0, 1),
+    ).stdout
+    local = re.compile(r"file://|[A-Za-z]:[\\/]|[^:]*$|[./]")
+    return any(
+        not local.match(item.partition("\n")[2]) for item in urls.split("\0") if item
+    )
+
+
+def pytest_repo(entry: os.DirEntry, top: str) -> bool:
+    """ENTRY, a .git, is of a test whose pytest run was killed (decision 8274357725, its
+    five conditions). False sends it to the clone's checks; RepoKept stops the close."""
+    path = entry.path
+    try:
+        basetemp, markers = _pytest_basetemp(path, top)
+        if not basetemp:
+            return False
+        for marker in markers:
+            if not _lock_free(marker):
+                raise RepoKept(f"{path}：pytest 還在跑（{marker} 鎖著）")
+        if entry.is_symlink() or entry.is_junction():
+            raise RepoKept(f"{path}：.git 是連結")
+        if entry.is_dir(follow_symlinks=False):
+            return not _network_remote(path)
+        with open(path, encoding="utf-8") as stream:
+            found = re.fullmatch(r"gitdir: ([^\n]+)\n?", stream.read(4096))
+        if not found:
+            raise RepoKept(f"{path}：讀不懂 .git 檔")
+        target = os.path.join(os.path.dirname(path), found[1])
+        try:
+            os.stat(target)
+        except (FileNotFoundError, NotADirectoryError):
+            return True
+        if not _inside(os.path.realpath(target), os.path.realpath(basetemp)):
+            raise RepoKept(f"{path}：.git 檔指到 pytest 暫存以外（{target}）")
+        return True
+    except (OSError, ValueError) as error:
+        raise RepoKept(f"{path}：讀不到 pytest 暫存的狀態（{error}）") from None
+
+
+def extra_repos(top: str, repo: str, merge: str) -> list[str]:
+    """One line per .git under TOP, all of them fit to go; else RepoKept (#2008)."""
+    lines = []
+    for entry in _git_dirs(top):
+        where = os.path.dirname(entry.path)
+        if pytest_repo(entry, top):
+            lines.append(f"pytest_repo\t{where}")
+        else:
+            lines.append(f"clone\t{where}\t{clone_head(entry, repo, merge)}")
+    return lines
 
 
 def _guard_args(args: list[str]) -> int:
@@ -1815,6 +2062,14 @@ def main(argv: list[str]) -> int:
         return 0
     if command == "guard":
         return _guard_args(args)
+    if command == "extra-repos":
+        try:
+            for line in extra_repos(args[0], args[1], args[2]):
+                print(line)
+        except RepoKept as why:
+            print(why)
+            return 1
+        return 0
     if command in ("task-file", "contents"):
         try:
             if command == "task-file":

@@ -12,6 +12,7 @@ there: the scripts run from a copy in a sandbox repository and reach nothing rea
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
 import shutil
@@ -898,6 +899,431 @@ def test_close_task_refuses_an_extra_dir_it_must_not_delete(
     assert (close.other / "keep.txt").is_file()
     assert result.returncode == 1, result.stdout + result.stderr
     _assert_nothing_deleted(close)
+
+
+# --- close_task.sh: the repositories left in an --extra-dir (#2008) ------------------
+# #1950 and #2004: the clone a trial run was made from stopped the close, and each time a
+# person made the same checks by hand. The clones here are real, made by the real git; only
+# what extra_repos runs gets it (--no-optional-locks), the rest keeps the fake.
+REAL_GIT = shutil.which("git")
+
+
+def _real(cwd: Path, *args: str) -> str:
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
+    result = subprocess.run(
+        [REAL_GIT, "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args],
+        cwd=cwd,
+        env=env,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+    )
+    assert result.returncode == 0, f"git {args}: {result.stderr}"
+    return result.stdout.strip()
+
+
+def _commit(repo: Path, name: str) -> str:
+    (repo / name).write_text(name, encoding="utf-8")
+    _real(repo, "add", name)
+    _real(repo, "commit", "-q", "-m", name)
+    return _real(repo, "rev-parse", "HEAD")
+
+
+@pytest.fixture
+def cloned(close: Harness) -> Harness:
+    """close with a management checkout of real commits and a clean clone in t282/src."""
+    fake = close.bin / "git"
+    fake.rename(close.bin / "git-fake")
+    fake.write_text(
+        "#!/usr/bin/env bash\n"
+        f'[ "$1" = --no-optional-locks ] && exec "{Path(REAL_GIT).as_posix()}" "$@"\n'
+        'exec "$(dirname "${BASH_SOURCE[0]}")/git-fake" "$@"\n',
+        encoding="utf-8",
+        newline="\n",
+    )
+    fake.chmod(0o755)
+    _real(close.repo, "init", "-q", "-b", "master")
+    (close.repo / ".gitignore").write_text("*.log\n", encoding="utf-8")
+    _real(close.repo, "add", ".gitignore")
+    _real(close.repo, "commit", "-q", "-m", "ignore")
+    close.head = _commit(close.repo, "a.txt")
+    _real(close.repo, "update-ref", "refs/remotes/origin/master", close.head)
+    close.clone = close.extra / "src"
+    _real(close.root, "clone", "-q", str(close.repo), str(close.clone))
+    # A second clean one, sorted first: it must outlive a refusal of the other.
+    _real(close.root, "clone", "-q", str(close.repo), str(close.extra / "ok"))
+    return close
+
+
+def _clone_steps(result: subprocess.CompletedProcess) -> list[str]:
+    return [s for s in _json_line(result)["steps"] if s.startswith("extra_clone")]
+
+
+def test_close_task_deletes_clean_clones_and_names_their_heads(cloned: Harness) -> None:
+    # A merged branch besides HEAD, and a detached HEAD, lose nothing either.
+    _real(cloned.clone, "branch", "merged", "HEAD~1")
+    _real(cloned.clone, "checkout", "-q", "--detach", "HEAD~1")
+    older = _real(cloned.clone, "rev-parse", "HEAD")
+    result = cloned.close_task(cloned.extra)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert not cloned.extra.exists() and not cloned.wt.exists()
+    assert _clone_steps(result) == [
+        f"extra_clone_removed:{(cloned.extra / 'ok').as_posix()}:{cloned.head}",
+        f"extra_clone_removed:{cloned.clone.as_posix()}:{older}",
+    ]
+    assert (cloned.target / "keep.txt").is_file() and (cloned.repo / ".git").is_dir()
+
+
+def _edit(h: Harness) -> None:
+    (h.clone / "a.txt").write_text("changed", encoding="utf-8")
+
+
+def _stage(h: Harness) -> None:
+    _edit(h)
+    _real(h.clone, "add", "a.txt")
+
+
+def _stash(h: Harness) -> None:
+    _edit(h)
+    _real(h.clone, "stash")
+
+
+def _other_branch(h: Harness) -> None:
+    _real(h.clone, "checkout", "-q", "-b", "other")
+    _commit(h.clone, "other.txt")
+    _real(h.clone, "checkout", "-q", "master")
+
+
+def _known_not_merged(h: Harness) -> None:
+    """The management checkout has the commit, on a branch that is not merged."""
+    _commit(h.clone, "b.txt")
+    _real(h.repo, "fetch", "-q", str(h.clone), "HEAD:refs/heads/fetched")
+
+
+def _detached(h: Harness) -> None:
+    _real(h.clone, "checkout", "-q", "--detach")
+    _commit(h.clone, "b.txt")
+
+
+def _hide(flag: str):
+    def make(h: Harness) -> None:
+        _real(h.clone, "update-index", flag, "a.txt")
+        _edit(h)
+
+    return make
+
+
+def _elsewhere(h: Harness) -> None:
+    """core.worktree points at the clean clone beside it."""
+    _edit(h)
+    _real(h.clone, "config", "core.worktree", str(h.extra / "ok"))
+
+
+def _linked_worktree(h: Harness) -> None:
+    _real(h.clone, "worktree", "add", "-q", "--detach", str(h.root / "linked"))
+
+
+def _worktree_file(h: Harness) -> None:
+    _real(h.repo, "worktree", "add", "-q", "--detach", str(h.extra / "wt"))
+
+
+def _nested(h: Harness) -> None:
+    """A repository of its own inside the clone, in a directory git status names."""
+    _real(h.root, "init", "-q", str(h.clone / "inner"))
+    _commit(h.clone / "inner", "b.txt")
+
+
+def _put(name: str, text: str):
+    def make(h: Harness) -> None:
+        (h.clone / name).write_text(text, encoding="utf-8")
+
+    return make
+
+
+def _git_link(h: Harness) -> None:
+    (h.clone / ".git").rename(h.root / "moved.git")
+    _link(h.root / "moved.git", h.clone / ".git")
+
+
+NOT_CLEAN = {
+    "uncommitted": (_edit, "未 commit 的改動（a.txt）"),
+    "staged": (_stage, "未 commit 的改動（a.txt）"),
+    "untracked": (_put("new.txt", "x"), "未追蹤的檔（new.txt）"),
+    "ignored": (_put("run.log", "x"), "被忽略的檔（run.log）"),
+    "stash": (_stash, "有 stash"),
+    "head not pushed": (lambda h: _commit(h.clone, "b.txt"), "：HEAD（"),
+    "detached head not pushed": (_detached, "：HEAD（"),
+    "pushed, not merged": (_known_not_merged, "：HEAD（"),
+    "another branch not pushed": (_other_branch, "：branch other（"),
+    "no HEAD": (lambda h: (h.clone / ".git" / "HEAD").unlink(), "讀不到 HEAD"),
+    "broken index": (_put(".git/index", "junk"), "讀不到工作樹狀態"),
+    "broken branch": (_put(".git/refs/heads/x", "junk"), "讀不到本地 branch 與 stash"),
+    "broken stash": (_put(".git/refs/stash", "junk"), "讀不到本地 branch 與 stash"),
+    "worktree file": (_worktree_file, ".git 是檔案（worktree 或 submodule）"),
+    ".git is a link": (_git_link, ".git 是連結"),
+    "its worktree elsewhere": (_linked_worktree, "有別的 worktree"),
+    "assume-unchanged": (_hide("--assume-unchanged"), "git status 不看的檔"),
+    "skip-worktree": (_hide("--skip-worktree"), "git status 不看的檔"),
+    "core.worktree": (_elsewhere, "未 commit 的改動（a.txt）"),
+    "nested": (_nested, "未追蹤的檔（inner/）"),
+}
+
+
+@pytest.mark.parametrize("case", NOT_CLEAN)
+def test_close_task_deletes_nothing_when_a_clone_has_something_to_lose(
+    cloned: Harness, case: str
+) -> None:
+    make, expected = NOT_CLEAN[case]
+    make(cloned)
+    result = cloned.close_task(cloned.extra)
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert expected in result.stderr and "未刪除任何東西" in result.stderr
+    _assert_nothing_deleted(cloned)
+    assert (cloned.clone / "a.txt").is_file() and (cloned.clone / ".git").exists()
+    assert (cloned.extra / "ok" / ".git").is_dir()
+
+
+def test_close_task_takes_a_clone_whose_head_is_in_the_merge_commit(
+    cloned: Harness,
+) -> None:
+    """A PR merged into a long-lived branch: its merge commit is not in master."""
+    merge = _commit(cloned.repo, "merged.txt")
+    _real(cloned.clone, "pull", "-q", "--ff-only")
+    pr = json.loads((cloned.fake / "gh_pr_list.json").read_text("utf-8"))
+    pr[0]["mergeCommit"]["oid"] = merge
+    cloned.answer("gh_pr_list", pr)
+    run = {"headSha": merge, "status": "completed", "conclusion": "success"}
+    cloned.answer("gh_run_list", [run])
+    result = cloned.close_task(cloned.extra, FAKE_MERGE_SHA=merge)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert not cloned.extra.exists()
+    assert f"extra_clone_removed:{cloned.clone.as_posix()}:{merge}" in _clone_steps(
+        result
+    )
+
+
+def test_close_task_checks_every_extra_dir_for_clones_first(cloned: Harness) -> None:
+    second = cloned.root / "t282-more"
+    _real(cloned.root, "clone", "-q", str(cloned.repo), str(second / "src"))
+    (second / "src" / "new.txt").write_text("x", encoding="utf-8")
+    result = cloned.close_task(cloned.extra, second)
+    assert result.returncode == 1, result.stdout + result.stderr
+    _assert_nothing_deleted(cloned)
+    assert cloned.clone.is_dir() and (second / "src" / "new.txt").is_file()
+
+
+@pytest.mark.parametrize("how", ["edit", "commit-in-master", "git-gone"])
+def test_close_task_keeps_the_extra_dirs_when_a_clone_changed_after_the_check(
+    cloned: Harness, how: str
+) -> None:
+    """The worktree goes between the check and the --extra-dir: the clones are read again,
+    all of them before the first directory is deleted."""
+    second = cloned.root / "t282-more"
+    _real(cloned.root, "clone", "-q", str(cloned.repo), str(second / "src"))
+    src = f'"$SANDBOX/{second.name}/src"'
+    change = {
+        "edit": f"echo x >{src}/a.txt",
+        "commit-in-master": f'"{Path(REAL_GIT).as_posix()}" -C {src} reset -q --hard HEAD~1',
+        "git-gone": f"rm -rf {src}/.git",
+    }[how]
+    cloned.write("orca_worktree_rm.hook", change + "\n")
+    result = cloned.close_task(cloned.extra, second)
+    assert result.returncode == 3, result.stdout + result.stderr
+    assert "暫存目錄都沒刪" in result.stderr
+    assert (cloned.clone / "a.txt").is_file()
+    assert (second / "src" / ".gitignore").is_file()
+    assert not _clone_steps(result)
+
+
+def test_close_task_refuses_a_clone_under_a_directory_it_cannot_read(
+    cloned: Harness,
+) -> None:
+    if os.name == "nt" or os.geteuid() == 0:
+        pytest.skip("chmod does not stop this user")
+    hidden = cloned.extra / "zz"
+    hidden.mkdir(mode=0)
+    try:
+        result = cloned.close_task(cloned.extra)
+        assert result.returncode == 1, result.stdout + result.stderr
+        assert "讀不到目錄" in result.stderr
+        _assert_nothing_deleted(cloned)
+    finally:
+        hidden.chmod(0o700)
+
+
+# What a pytest run killed in a container leaves (#2004): its record went with the
+# container, so no later run clears the repository.
+TOKEN = "0123456789abcdef" * 2
+
+
+def _basetemp(h: Harness, test_dir: str = "test_it0") -> Path:
+    """t282/b1 with the marker; returns the .git (not made) of a test's repository."""
+    base = h.extra / "b1"
+    git = base / test_dir / "repo" / ".git"
+    git.parent.mkdir(parents=True)
+    (base / f".pytest-run-{TOKEN}").write_text("", encoding="utf-8")
+    return git
+
+
+def _config(url: str) -> str:
+    return f'[remote "origin"]\n\turl = {url}\n'
+
+
+def _fake_repo(git: Path, config: str | None = None) -> None:
+    git.mkdir()
+    if config is not None:
+        (git / "config").write_text(config, encoding="utf-8")
+
+
+def test_close_task_deletes_what_a_killed_pytest_run_left(cloned: Harness) -> None:
+    """The real conftest.py writes the marker here: one written another way leaves the
+    close refused, and this test red."""
+    temp, killed = _inner_pytest(cloned, fail=True, kill=True)
+    assert killed.returncode == 3, killed.stdout + killed.stderr
+    [left] = _repositories(temp)
+    temp.rename(cloned.extra / "pt")
+    result = cloned.close_task(cloned.extra)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert not cloned.extra.exists()
+    repo = (cloned.extra / "pt" / left).parent.as_posix()
+    steps = _json_line(result)["steps"]
+    assert f"extra_pytest_repo_removed:{repo}" in steps
+    assert len(_clone_steps(result)) == 2
+
+
+def test_the_pytest_marker_is_named_as_conftest_names_it(
+    request, tmp_path: Path
+) -> None:
+    run = _conftest(request)._register(tmp_path, tmp_path / "runs")
+    os.close(run.fd)
+    spec = importlib.util.spec_from_file_location("cj", OPS / "coordinator_json.py")
+    tool = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(tool)
+    assert tool.PYTEST_MARKER.fullmatch(run.marker.name), run.marker.name
+    assert run.marker.stat().st_size == 0
+    assert tool.PYTEST_TMP_PATH.fullmatch(tmp_path.name), tmp_path.name
+
+
+@pytest.mark.parametrize("case", ["empty", "local remote", "gone", "inside"])
+def test_close_task_deletes_a_fake_repository_in_a_basetemp(
+    cloned: Harness, case: str
+) -> None:
+    git = _basetemp(cloned)
+    if case == "gone":
+        git.write_text("gitdir: /nowhere/x\n", encoding="utf-8")
+    elif case == "inside":
+        (git.parent / "real").mkdir()
+        git.write_text("gitdir: real\n", encoding="utf-8")
+    else:
+        _fake_repo(git, _config("/srv/x.git") if case == "local remote" else None)
+    result = cloned.close_task(cloned.extra)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert not cloned.extra.exists()
+    step = f"extra_pytest_repo_removed:{git.parent.as_posix()}"
+    assert step in _json_line(result)["steps"]
+
+
+def _mark(change):
+    """A fake repository in a basetemp whose marker CHANGE alters."""
+
+    def make(h: Harness) -> None:
+        git = _basetemp(h)
+        _fake_repo(git)
+        change(h.extra / "b1" / f".pytest-run-{TOKEN}")
+
+    return make
+
+
+def _marker_link(marker: Path) -> None:
+    marker.unlink()
+    (marker.parent / "empty").write_text("", encoding="utf-8")
+    marker.symlink_to(marker.parent / "empty")
+
+
+def _in_basetemp(text: str | None = None, config: str | None = None):
+    """A test's .git: a file with TEXT, or a directory with CONFIG."""
+
+    def make(h: Harness) -> None:
+        git = _basetemp(h)
+        if text is None:
+            _fake_repo(git, config)
+        else:
+            git.write_text(text.format(outside=h.target), encoding="utf-8")
+
+    return make
+
+
+def _basetemp_git_link(h: Harness) -> None:
+    _link(h.target, _basetemp(h))
+
+
+def _outside_the_basetemp(h: Harness) -> None:
+    _basetemp(h)
+    (h.extra / "test_it0" / "repo" / ".git").mkdir(parents=True)
+
+
+NOT_PYTEST = {
+    "outside the basetemp": (_outside_the_basetemp, "讀不到 HEAD"),
+    "no marker": (_mark(Path.unlink), "讀不到 HEAD"),
+    "marker not empty": (_mark(lambda m: m.write_text("x")), "讀不到 HEAD"),
+    "another name": (_mark(lambda m: m.rename(f"{m}0")), "讀不到 HEAD"),
+    "marker is a link": (_mark(_marker_link), "讀不到 HEAD"),
+    "not a tmp_path": (lambda h: _fake_repo(_basetemp(h, "src")), "讀不到 HEAD"),
+    "https remote": (
+        _in_basetemp(config=_config("https://example.invalid/x")),
+        "讀不到 HEAD",
+    ),
+    "ssh remote": (
+        _in_basetemp(config=_config("git@example.invalid:x")),
+        "讀不到 HEAD",
+    ),
+    "broken config": (_in_basetemp(config="[remote"), "讀不到 config"),
+    "file pointing outside": (_in_basetemp("gitdir: {outside}\n"), "pytest 暫存以外"),
+    "file not understood": (_in_basetemp("junk"), "讀不懂 .git 檔"),
+    ".git is a link": (_basetemp_git_link, ".git 是連結"),
+}
+
+
+@pytest.mark.parametrize("case", NOT_PYTEST)
+def test_close_task_deletes_nothing_when_a_repository_may_not_be_pytests(
+    cloned: Harness, case: str
+) -> None:
+    make, expected = NOT_PYTEST[case]
+    make(cloned)
+    result = cloned.close_task(cloned.extra)
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert expected in result.stderr, result.stderr
+    _assert_nothing_deleted(cloned)
+    assert cloned.clone.is_dir() and (cloned.extra / "b1").is_dir()
+
+
+def test_close_task_deletes_nothing_while_the_pytest_run_is_going(
+    cloned: Harness, request
+) -> None:
+    _fake_repo(_basetemp(cloned))
+    marker = cloned.extra / "b1" / f".pytest-run-{TOKEN}"
+    held = _conftest(request)._hold(marker)
+    assert held is not None
+    try:
+        result = cloned.close_task(cloned.extra)
+    finally:
+        os.close(held)
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "pytest 還在跑" in result.stderr
+    _assert_nothing_deleted(cloned)
+
+
+def test_close_task_keeps_a_fake_repository_when_a_clone_is_refused(
+    cloned: Harness,
+) -> None:
+    git = _basetemp(cloned)
+    _fake_repo(git)
+    _edit(cloned)
+    result = cloned.close_task(cloned.extra)
+    assert result.returncode == 1, result.stdout + result.stderr
+    _assert_nothing_deleted(cloned)
+    assert git.is_dir() and cloned.clone.is_dir()
 
 
 # --- close_task.sh: files a doc or comment names stay (#1545) ----------------------
