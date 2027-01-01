@@ -144,6 +144,12 @@ def test_the_command_runs_as_a_script(rev_db, tmp_path, name, loads):
         (screen, "SWAP", 4, "first_screen's definitions_sha256"),
         (er, "VERSION", 3, "REV's base: explore_research is version 3"),
         (er, "MIN_LOTS", 1, "REV's base: explore_research's definitions_sha256"),
+        (
+            screen.features,
+            "SHARED_VERSION",
+            3,
+            "feature_evidence's shared version is 3",
+        ),
     ],
 )
 def test_a_changed_source_is_refused(
@@ -401,6 +407,12 @@ def test_rev_less_h2_is_the_hand_count(rev_run, h2_beside):
     against = base.read_json(rev_run / "tables.json")["against_base"]
     mine, theirs = returns(rev_run, "REV"), returns(h2_beside, "H2")
     daily = [a - b for a, b in zip(mine, theirs, strict=True)]
+    # the population it is judged against is H2's, from the same start
+    population = [
+        [row[tool.POPULATION] for row in base.read_csv(out / "equity.csv")]
+        for out in (rev_run, h2_beside)
+    ]
+    assert population[0] == population[1] and len(set(population[0])) > 1
     assert against["daily"]["days"] == len(daily)
     assert against["daily"]["mean"] == pytest.approx(statistics.fmean(daily), abs=1e-9)
     assert any(abs(d) > 1e-6 for d in daily)
@@ -430,6 +442,50 @@ def test_short_of_60_days_lists_numbers_and_no_verdict(rev_db, tmp_path):
     summary = (out / "summary.md").read_text(encoding="utf-8")
     assert "| 每日報酬 | 59 |" in summary and "還沒有區間（59／240 日）" in summary
     assert "| 每筆扣成本後（抱滿 60 日的名單日） | 0 | — | — | — |" in summary
+
+
+def test_the_60th_day_has_one_date_of_trades(rev_db, tmp_path):
+    """The first list's 60th session is the cutoff: judged, and one date."""
+
+    cut = DAYS[START + 60].isoformat()
+    out = ran(rev_db, tmp_path / "out", "--cutoff", cut)
+    tables = base.read_json(out / "tables.json")
+    assert tables["days"] == 60 and tables["verdict"] != "樣本不足"
+    trades = tables["against_base"]["trades"]
+    assert trades["dates"] == 1 and trades["overdue"] == 0
+    assert trades["mine"]["trades"] == trades["base"]["trades"] == 20
+    summary = (out / "summary.md").read_text(encoding="utf-8")
+    assert "| 每筆扣成本後（抱滿 60 日的名單日） | 1 |" in summary
+
+
+@pytest.mark.parametrize(
+    ("dates", "wide"), [(119, "還沒有區間（119／120 日）"), (120, None)]
+)
+def test_two_blocks_of_trades_print_an_interval(dates, wide):
+    """120 dates are two 60-session blocks; by hand: the mean is 2%; the
+    circular blocks' means run evenly between 1% and 3%, so their spread and the
+    error are 1% ÷ √3 = 0.577%; × t(1 df) 12.706 = 7.34."""
+
+    values = [0.01] * 60 + [0.03] * (dates - 60)
+    both = screen.mg.intervals(values, 60, 0.01)
+    one = {"net": 0.02, "win_rate": 0.5}
+    lines = tool.against_base_lines(
+        "REV",
+        {
+            "daily": {"days": 179, "mean": 0.0, "interval": both},
+            "trades": {
+                "dates": dates,
+                "overdue": 0,
+                "mine": one,
+                "base": one,
+                "gap": {"mean": statistics.fmean(values), "interval": both},
+            },
+        },
+    )
+    (line,) = [one for one in lines if one.startswith("| 每筆扣成本後")]
+    cells = [cell.strip() for cell in line.strip("|").split("|")]
+    assert cells[1] == str(dates) and cells[3] == f"還沒有區間（{dates}／240 日）"
+    assert cells[4] == (wide or "-5.34～+9.34")
 
 
 @pytest.mark.parametrize("ends", [START - 1, START])

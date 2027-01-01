@@ -851,7 +851,7 @@ python tools/research/stand_aside_power.py --evidence "$E" --simulate --out resu
 | TZS | 研究預覽（**2026-12-28 結束**，紀錄停在 2026-12-24，定案不獨立推薦：[#1 決定 8133724328](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-8133724328)） | `three_zone_preview` 第 1 版的短線區（[三區預覽](backtest_data.md#三區預覽)，短線池照池的名次前 5、K＝5），**去重後**的名單（被移到持有期較長的區的不算、不遞補，空的日子是現金）；判定的母體是同池全部（短線池，等權，同一引擎與 K）；去重前的名單（S0）只列出；決策條件表見 [backtest_data.md 向前紀錄](backtest_data.md#向前紀錄) | `3948584e8672cccbb95c8b9a402b191e394c5cc61331ec6d6086f04a24c0b7dc`（`three_zone_preview.FROZEN_SHA256`，凍結 commit `ab89a58c`） | 2026-12-21（PR #1708 合併日） | 2026-12-21 起第一個交易日 | [#1712 決定 7894941365](https://github.com/YiCheng0608/stock-lab/issues/1712#issuecomment-7894941365) |
 | TZT | 研究預覽（**2026-12-31 併進波段區**，紀錄停在 2026-12-31，不再單獨列：[#1 決定 8249839906](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-8249839906)） | 同 TZS，趨勢區（CC3 的前 5、K＝10）；母體是同池全部（候選池）；去重前的名單就是 CC3 的，只列出，數字和 `CC3` 那列相同 | 同 TZS | 2026-12-21 | 2026-12-21 起第一個交易日 | 同 TZS |
 | TZW | 研究預覽 | 同 TZS，波段區（候選池照池的名次前 5、K＝20）；母體是同池全部（候選池）；最長的一區，去重前與去重後相同 | 同 TZS | 2026-12-21 | 2026-12-21 起第一個交易日 | 同 TZS |
-| REV | 前瞻觀察（初篩提名） | `first_screen` 第 1 版的 `REV`（[第一批歷史初篩](backtest_data.md#第一批歷史初篩的定義)）：H2 前 20 名拿掉月營收年增率最低的 5 檔，由第 21～25 名遞補，K＝60；訊號讀 T 的前一根日線，缺值不排除，有值的不到 5 檔就拿掉幾檔補幾檔。判定的母體同 `H2` 那一列；REV 減 H2 只列出。見 [REV 的登記](#rev-的登記) | `bdf92f1b5a36f7fa841a70381e0ca97481b4b63fbb41aa5c7b90c0b375b92166`；底名單 `H2` 那一列的來源不符也拒絕 | 2027-01-01（登記日，休市） | 2027-01-01 起第一個交易日 | [#2007 決定 8273321354](https://github.com/YiCheng0608/stock-lab/issues/2007#issuecomment-8273321354)；提名 [#2004 8272301696](https://github.com/YiCheng0608/stock-lab/issues/2004#issuecomment-8272301696) |
+| REV | 前瞻觀察（初篩提名） | `first_screen` 第 1 版的 `REV`（[第一批歷史初篩](backtest_data.md#第一批歷史初篩的定義)）：H2 前 20 名拿掉月營收年增率最低的 5 檔，由第 21～25 名遞補，K＝60；訊號讀 T 的前一根日線，缺值不排除，有值的不到 5 檔就拿掉幾檔補幾檔。判定的母體同 `H2` 那一列；REV 減 H2 只列出。見 [REV 的登記](#rev-的登記) | `bdf92f1b5a36f7fa841a70381e0ca97481b4b63fbb41aa5c7b90c0b375b92166`；底名單 `H2` 那一列的來源不符，或 `feature_evidence.SHARED_VERSION`（登記時是 2）改了也拒絕 | 2027-01-01（登記日，休市） | 2027-01-01 起第一個交易日 | [#2007 決定 8273321354](https://github.com/YiCheng0608/stock-lab/issues/2007#issuecomment-8273321354)；提名 [#2004 8272301696](https://github.com/YiCheng0608/stock-lab/issues/2004#issuecomment-8272301696) |
 
 **前瞻入口**：`tools/research/forward_watch.py`（[#868](https://github.com/YiCheng0608/stock-lab/issues/868)）
 - **凍結**：每個對象在 `WATCHES` 登記來源工具、代號、來源工具的版本與 `definitions_sha256`、前瞻起日、類別與 M＝60；命令列沒有改參數、起日或 M 的旗標。定義從來源工具 import，不另寫一份；來源工具的版本或 `definitions_sha256` 和登記的不同就拒絕（exit 2），所以來源工具改了定義，入口就停下來，要另登記新的對象。金樣測試（`backend/tests/test_forward_watch.py`，含 P2、X4-product 與 C1（`summary.md`、`tables.json`、`equity.csv` 三個檔）；F2 的在 `backend/tests/test_forward_watch_f2.py`，A1 的在 `backend/tests/test_forward_watch_a1.py`，BZ1 的在 `backend/tests/test_forward_watch_bz1.py`，CC3 的在 `backend/tests/test_forward_watch_cc3.py`，TZS、TZT、TZW 的在 `backend/tests/test_forward_watch_tz.py`，REV 的在 `backend/tests/test_forward_watch_rev.py`）鎖住五個輸出檔。三區的來源 `three_zone_preview` 另檢查它自己的 `source_problems()`（`backtest_baseline`、`round60_research` 的版本與 `round60_research` 的雜湊、`FROZEN_SHA256`），任一不符也拒絕。
@@ -901,7 +901,7 @@ python tools/research/stand_aside_power.py --evidence "$E" --simulate --out resu
 
 所以滿 60 日的判定回答的是 REV 有沒有贏過母體，不是 REV 有沒有比 H2 好；REV 減 H2 短期內只能看有沒有明顯變壞。
 
-**被拿掉的股票在哪些產業**（探索段，只描述）：換出的檔次占比／H2 前 20 名的占比。
+**被拿掉的股票在哪些產業**（探索段，只描述，都沒有算區間）：換出的檔次占比／H2 前 20 名的占比。
 
 | 產業 | 前半 | 後半 | 全期 |
 | --- | --- | --- | --- |
@@ -914,7 +914,7 @@ python tools/research/stand_aside_power.py --evidence "$E" --simulate --out resu
 | 油電燃氣 | 3.8%／1.0% | 0.2%／0.6% | 2.0%／0.8% |
 
 - 金融保險最多，但占比和 H2 相同；通信網路前後半都偏多，半導體前後半都偏少。
-- 同一天換出的 5 檔，任兩檔同產業的比例：前半 9.9%（隨機拿 5 檔是 9.8%），後半 18.9%（16.0%）；沒有算區間。
+- 同一天換出的 5 檔，任兩檔同產業的比例：前半 9.9%（隨機拿 5 檔是 9.8%），後半 18.9%（16.0%）。
 - 分類是研究 DB 的[官方產業的逐月成員表](../ops/RESEARCH_DB.md#官方產業的逐月成員表)，取名單日當天或之前最近的月底。上櫃是當時的分類，上市（H2 檔次的 83%）是用現在或下市前最後的分類回填。H2 的 25,240 檔次中有 310 檔次（1.2%）是 2023-07 才有的四個新類別，沒有照[第三輪](#第三輪m1m2)「第三次更正」放回原產業；63 檔次（0.2%）查不到分類。
 
 #### 第 2 步的工具

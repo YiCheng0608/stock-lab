@@ -406,6 +406,7 @@ COMBO_SOURCE = "forward_watch"
 TZ_SOURCE = "three_zone_preview"
 SCREEN_SOURCE = "first_screen"  # read by ``source_tool``, not in ``SOURCES``
 SCREEN_BASE = "H2"  # the row whose frozen list a screened definition changes
+SCREEN_SHARED = 2  # feature_evidence.SHARED_VERSION at the registration: revenue_yoy
 # A three-zone row's zone (three_zone_preview's ``ORDER``)
 TZ_ZONES = {"TZS": tzp.SHORT, "TZT": tzp.TREND_ZONE, "TZW": tzp.SWING}
 # The combinations' rules (#1316 決定 7451814057); a component's own
@@ -600,8 +601,18 @@ def source_problems(name: str) -> list[str]:
         )
     if entry["source"] == TZ_SOURCE:  # its own sources (backtest_baseline, round60)
         problems += tzp.source_problems()
-    if entry["source"] == SCREEN_SOURCE:  # its hash does not cover the ranking
+    if entry["source"] == SCREEN_SOURCE:
+        # first_screen's hash has its own functions, not H2's definition and
+        # constants: those are in the base row's hash.  Neither has the source of
+        # explore_research's ranking (the golden sample is what holds it) nor of
+        # feature_evidence.revenue_yoy, whose version is compared here.
         problems += [f"{name}'s base: {p}" for p in source_problems(SCREEN_BASE)]
+        shared = source.features.SHARED_VERSION
+        if shared != SCREEN_SHARED:
+            problems.append(
+                f"feature_evidence's shared version is {shared}, "
+                f"{name} was registered by version {SCREEN_SHARED}"
+            )
     return problems
 
 

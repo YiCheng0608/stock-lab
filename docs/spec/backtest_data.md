@@ -2467,7 +2467,7 @@ python tools/research/strategy_stack.py --db <研究 DB> --source <存證> --out
 
 ## 第一批歷史初篩
 
-**初篩，不是策略有效的證據，也沒有登記。** 同樣買 20 檔，把 H2 名單裡的幾檔換掉，每筆扣成本後能不能賺得比較多（[#2004](https://github.com/YiCheng0608/stock-lab/issues/2004)，#1314 第 170 項）。規則是 #1 [決定 8270763259](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-8270763259) 與 [補充 8271346031](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-8271346031)：只讀探索段，一批最多提名一個，不判定、不改正式名單。定義在讀報酬之前凍結：[送審](https://github.com/YiCheng0608/stock-lab/issues/2004#issuecomment-8271211932)、[決定](https://github.com/YiCheng0608/stock-lab/issues/2004#issuecomment-8271350567)、[凍結紀錄](https://github.com/YiCheng0608/stock-lab/issues/2004#issuecomment-8271378803)。
+**初篩，不是策略有效的證據。** 初篩當時沒有登記；提名的 REV 後來在 [#2007](https://github.com/YiCheng0608/stock-lab/issues/2007) 登記成前瞻觀察（初篩提名），沒有跑過驗證段（[REV 的登記](evidence.md#rev-的登記)）。同樣買 20 檔，把 H2 名單裡的幾檔換掉，每筆扣成本後能不能賺得比較多（[#2004](https://github.com/YiCheng0608/stock-lab/issues/2004)，#1314 第 170 項）。規則是 #1 [決定 8270763259](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-8270763259) 與 [補充 8271346031](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-8271346031)：只讀探索段，一批最多提名一個，不判定、不改正式名單。定義在讀報酬之前凍結：[送審](https://github.com/YiCheng0608/stock-lab/issues/2004#issuecomment-8271211932)、[決定](https://github.com/YiCheng0608/stock-lab/issues/2004#issuecomment-8271350567)、[凍結紀錄](https://github.com/YiCheng0608/stock-lab/issues/2004#issuecomment-8271378803)。
 
 ### 第一批歷史初篩的跑法
 
