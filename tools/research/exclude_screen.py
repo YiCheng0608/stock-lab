@@ -19,7 +19,8 @@ read.  At most one definition is nominated, and at most for forward watching.
   from all 20 are listed beside it: they also take out financial companies, which
   the warning never can.
 
-Scores, threshold, nomination, a trade's net return and the reconciliation with
+The score is the lower of ``first_screen``'s and the same one discounted for how long
+a warning keeps one name out (``DISCOUNT``).  Threshold, nomination, a trade's net return and the reconciliation with
 #864, which comes before any definition is measured (exit 3), are
 ``first_screen``'s, imported.  ``--inventory`` stops at names and dates: no bar
 after T is asked for and no return is computed.
@@ -86,6 +87,12 @@ RECOUNT = {"DIR": 3882, "NOTE": 3229, "FINO": 4997, "ACCR": 5484}
 # (REV; stock-lab-data/evidence/2004/out/run1/report.json), to size this batch's
 KNOWN_STDEV, KNOWN_OUT = 0.001311622691039667, 5
 KNOWN_BAR = 2.27
+
+# A warning that keeps the same name out for months rests on fewer names than its
+# twins drawn by the year, so its score is divided by the root of (dates out a name
+# and year, the warning's ÷ the twins'), never by less than 1.  From the names alone
+# (the inventory of c63871e1), fixed before any return; counted again in every run.
+DISCOUNT = {"DIR": 1.0, "NOTE": 1.0, "FINO": 1.267, "ACCR": 1.0754}
 
 ScreenError = fs.ScreenError
 
@@ -267,6 +274,16 @@ def warn(days: Sequence[Day], facts: Facts) -> None:
             d.made[code] = exclude(d.ranked, lambda n, mine=mine: mine[n][0] is True)
 
 
+def same_sessions(sessions: Sequence[date], listed: Sequence[date], first: int) -> None:
+    """H2 has a list every session: the market's sessions, from the longest look
+    back of the first signal date (``first``) to the last list, are its dates."""
+
+    start, end = sessions[first - OFFICER_SESSIONS], min(listed[-1], LAST)
+    mine = [d for d in sessions if start <= d <= end]
+    if mine != [d for d in listed if start <= d <= end]:
+        raise ScreenError("the list dates are not the market's sessions")
+
+
 def build(
     ctx: er.Context, db: Path, source: Path
 ) -> tuple[list[Day], list[Day], Facts]:
@@ -282,6 +299,7 @@ def build(
         for d in sorted(stored["H2"])
         if d <= LAST and all(len(stored[k].get(d, ())) == TOP for k in fs.LISTS)
     ]
+    same_sessions(panel.sessions, sorted(stored["H2"]), first)
     spec = er.HYPOTHESES["X2"]
     days = []
     for at in range(first, last + 1):
@@ -395,6 +413,13 @@ def visible(days: Sequence[Day], code: str) -> dict[str, float]:
     }
 
 
+def discount_of(block: Mapping[str, Any]) -> float:
+    """``DISCOUNT`` from a definition's counts."""
+
+    theirs = block["random_year"]["dates_out_a_name_a_year"]
+    return round(max(1.0, math.sqrt(block["dates_out_a_name_a_year"] / theirs)), 4)
+
+
 def report_gaps(days: Sequence[Day], facts: Facts) -> dict[str, int]:
     """Places of H2's 20 whose newest two reports are not of two months in a row,
     or whose newest one is of a month more than two before T's."""
@@ -464,6 +489,7 @@ def inventory(
                 "days_out_in_a_row": statistics.fmean(rows),
                 "dates_out_a_name_a_year": statistics.fmean(each),
             }
+        block["discount"] = discount_of(block)
         result["definitions"][code] = block
     why = Counter(d.answers["DIR"][n][1] for d in days for n in d.made["DIR"].out)
     result["directors_out"] = dict(why)
@@ -492,6 +518,11 @@ def stopped_by(found: Mapping[str, Any]) -> list[str]:
     dropped = [c for c in CODES if not found["definitions"][c]["kept"]]
     if dropped:
         problems.append(f"{dropped} must be dropped first")
+    problems += [
+        f"{c}: discount {found['definitions'][c]['discount']}, frozen {DISCOUNT[c]}"
+        for c in CODES
+        if found["definitions"][c]["discount"] != DISCOUNT[c]
+    ]
     short = [c for c in CODES if found["definitions"][c]["dates_under_20"]]
     if short:
         problems.append(f"{short} leave a place empty")
@@ -678,6 +709,12 @@ CHANGE: dict[str, Callable[[fs.Net | None], float | None]] = {
 }
 
 
+def lower(raw: float, discount: float) -> float:
+    """The score as it is or discounted, the lower: a negative one stays."""
+
+    return min(raw, raw / discount)
+
+
 def measured(
     ctx: er.Context, days: Sequence[Day], progress: Callable[[str], None]
 ) -> tuple[dict[str, Any], dict[str, Any], list[fs.Nets]]:
@@ -769,7 +806,13 @@ def measured(
         blocks[code]["parts_all_20"] = parts_of(code, days, nets, True)
     bar = max(one["threshold"] for one in twins.values())
     for code in CODES:
-        results[code]["score"] = min(t["each"][code]["score"] for t in twins.values())
+        raw = min(t["each"][code]["score"] for t in twins.values())
+        results[code]["score"] = lower(raw, DISCOUNT[code])
+        blocks[code]["scores"] = {
+            "raw": raw,
+            "discount": DISCOUNT[code],
+            "discounted": raw / DISCOUNT[code],
+        }
     order = {code: results[code] for code in sorted(CODES, reverse=True)}
     return (
         {"best_random_p95": bar, "results": results},
@@ -799,7 +842,7 @@ def definitions_sha256() -> str:
 
     mine = (
         Quarter, Facts, since, directors, noticed, officer, accruals, read_facts, Day,
-        exclude, warn, build, pool_of, drawn, twin_deltas, counted, rated, added,
+        exclude, warn, same_sessions, build, discount_of, lower, pool_of, drawn, twin_deltas, counted, rated, added,
         expected, between, parts_of, groups_of, who, curve, measured,
     )  # fmt: skip
     theirs = (
@@ -809,6 +852,7 @@ def definitions_sha256() -> str:
     )  # fmt: skip
     body = {
         "version": VERSION, "names": NAMES, "codes": CODES, "also_all": ALSO_ALL,
+        "discount": DISCOUNT,
         "compared": COMPARED, "officers": OFFICERS, "financial": r23.FINANCIAL_CODES,
         "numbers": [TOP, HOLD, LAST, fs.FIRST, DEEP, NOTE_SESSIONS, OFFICER_SESSIONS,
                     STALE_DAYS, FEWEST, MOST, MIN_DEFINITIONS, SEEDS, fs.KINDS,
@@ -847,7 +891,10 @@ def frozen() -> dict[str, Any]:
             f"H2 原名單；同一天從 H2 的 20 檔裡有值的股票隨機拿掉同樣檔數、補進和定義當天相同的股票，"
             f"{SEEDS} 個種子，兩種抽法：" + "、".join(fs.KIND_NAMES.values())
             + "；差減自己隨機名單的平均、除以標準差成分數，門檻是每個種子整批最高分的第 95 百分位；"
-            "兩種抽法取較低的分數比較高的門檻；前半、後半照名單日個數對切"
+            "兩種抽法取較低的分數比較高的門檻；分數再除以集中程度的折扣（"
+            + "、".join(f"{code} {DISCOUNT[code]}" for code in CODES)
+            + "；同一檔一年內被拿掉的名單日數，實際除以每年重抽，開平方，小於 1 當 1），"
+            "取原本的與打過折的較低的一個；前半、後半照名單日個數對切"
         ),
         "validation_seen": True,
         "definitions": [
@@ -970,7 +1017,9 @@ def summary_lines(report: Mapping[str, Any]) -> list[str]:
         main.append(
             [code, NAMES[code], f"{report['inventory']['definitions'][code]['a_day']:.2f}",
              *ranges(b["gaps"]["all"]), pct(r["win_rate"], 1), pct(r["drawdown"]),
-             f"{r['turnover']:.2f}", pct(r["coverage"], 1), pct(r["beat_20d"], 1)]
+             f"{r['turnover']:.2f}", pct(r["coverage"], 1), pct(r["beat_20d"], 1),
+             f"{b['scores']['raw']:.2f}／{b['scores']['discounted']:.2f}"
+             f"（÷ {b['scores']['discount']:.2f}）", f"{r['score']:.2f}"]
             + [f"{points(t['each'][code]['mean'])}／{points(t['each'][code]['stdev'])}"
                f"／{t['each'][code]['score']:.2f}" for t in twins.values()]
         )  # fmt: skip
@@ -1004,13 +1053,16 @@ def summary_lines(report: Mapping[str, Any]) -> list[str]:
           f"{pct(lines[h]['max_drawdown'])}，年換手 {lines[h]['turnover']:.2f}" for h, name in HALF.items()),
         f"- 提名門檻 {report['best_random_p95']:.2f}（"
         + "、".join(f"{fs.KIND_NAMES[k]} {v['threshold']:.2f}" for k, v in twins.items())
-        + "）；分數取兩種抽法較低的，門檻取較高的",
+        + "）；分數取兩種抽法較低的，再和打過折的取較低的；門檻取較高的",
         f"- 提名：{report['nominated'] or '沒有，整批停'}",
         f"- 只列出：隨機名單改從全部 20 檔抽的分數 {beside}",
         "- 「20 日視窗贏 H2」是每個 20 個交易日的窗裡報酬高於 H2 的比例，不是贏過大盤或母體，也不是每筆的勝率",
+        "- 讀報酬前寫死：提名用的分數沒過就不提名，和 H2 的差再大也一樣；DIR 只能寫「持股比例下降」，"
+        "不能寫「董監賣股」；ACCR 與 DIR 都過線時只提名差最大的一個，另一個不能當成第二個支持",
         "- 前半、後半的回撤與換手各用自己的帳戶，從空手開始，抱到該半段最後一份名單到期", "",
         "## 和 H2 比，每筆扣成本後", "",
         *hp.table(["代號", "定義", "每天拿掉", *heads, "勝率", "最大回撤", "年換手", "買到的席次", "20 日視窗贏 H2",
+                   "分數：原本／打過折", "提名用的分數",
                    *(f"隨機（{fs.KIND_NAMES[k]}）平均／標準差／分數" for k in twins)], main),
         "", "## 前半與後半", "",
         *hp.table(["代號", "段", "筆數", "每筆", *heads, "勝率", "勝率" + heads[0], *heads[1:], "最大回撤", "年換手"], halves),

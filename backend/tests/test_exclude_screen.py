@@ -291,6 +291,51 @@ def test_the_two_parts_add_up_to_the_difference():
     assert tool.rated(tool.added(mine)) == pytest.approx(fs.centred(mine))
 
 
+# --- the discount ---------------------------------------------------------------------------
+
+
+def test_the_discount_by_hand_and_never_below_one():
+    def block(mine, theirs):
+        return {
+            "dates_out_a_name_a_year": mine,
+            "random_year": {"dates_out_a_name_a_year": theirs},
+        }
+
+    assert tool.discount_of(block(9.0, 4.0)) == 1.5
+    assert tool.discount_of(block(4.0, 9.0)) == 1.0
+    assert set(tool.DISCOUNT) == set(tool.CODES) and min(tool.DISCOUNT.values()) == 1
+
+
+def test_the_lower_of_the_two_scores_counts():
+    assert tool.lower(3.0, 1.5) == 2.0
+    assert tool.lower(3.0, 1.0) == 3.0
+    assert tool.lower(-3.0, 1.5) == -3.0  # dividing would raise it
+
+
+def test_the_discount_is_in_the_frozen_file(monkeypatch):
+    before = tool.frozen(), tool.definitions_sha256()
+    assert f"FINO {tool.DISCOUNT['FINO']}" in before[0]["control"]
+    monkeypatch.setitem(tool.DISCOUNT, "FINO", 1.0)
+    assert tool.frozen()["control"] != before[0]["control"]
+    assert tool.definitions_sha256() != before[1]
+
+
+# --- the calendar ------------------------------------------------------------------------------
+
+
+def test_the_list_dates_are_the_sessions_from_the_first_look_back():
+    first = AT
+    start = first - tool.OFFICER_SESSIONS
+    tool.same_sessions(SESSIONS, SESSIONS[:-1], first)  # no list on the last session
+    tool.same_sessions(SESSIONS, SESSIONS[start:], first)  # before it: not read
+    for gone in (start, first - 1, first, len(SESSIONS) - 5):
+        listed = [d for d in SESSIONS if d != SESSIONS[gone]]
+        with pytest.raises(tool.ScreenError, match="sessions"):
+            tool.same_sessions(SESSIONS, listed, first)
+        with pytest.raises(tool.ScreenError, match="sessions"):
+            tool.same_sessions(listed, SESSIONS, first - (gone < first))
+
+
 # --- the inventory ------------------------------------------------------------------------
 
 
@@ -320,7 +365,7 @@ def good_counts():
     return {
         "recount_dates": tool.RECOUNT_DATES,
         "recount": {c: {"out": n} for c, n in tool.RECOUNT.items()},
-        "definitions": {c: dict(one) for c in tool.CODES},
+        "definitions": {c: {**one, "discount": tool.DISCOUNT[c]} for c in tool.CODES},
     }
 
 
@@ -330,7 +375,8 @@ def test_another_count_or_too_few_names_stop_the_run():
     other["recount"]["NOTE"]["out"] += 1
     other["definitions"]["DIR"]["kept"] = False
     other["definitions"]["FINO"]["dates_under_20"] = 1
-    assert len(tool.stopped_by(other)) == 3
+    other["definitions"]["ACCR"]["discount"] += 0.0001
+    assert len(tool.stopped_by(other)) == 4
 
 
 # --- what is frozen, and the gate ------------------------------------------------------------
@@ -407,7 +453,10 @@ def test_the_whole_report_from_lists_and_prices(monkeypatch, tmp_path):
     fields, blocks, nets = tool.measured(ctx, days, lambda _text: None)
     for code, one in fields["results"].items():
         each = [t["each"][code]["score"] for t in blocks["twins"].values()]
-        assert len(each) == 2 and one["score"] == min(each)
+        raw = min(each)
+        assert len(each) == 2
+        assert one["score"] == min(raw, raw / tool.DISCOUNT[code])
+        assert blocks["definitions"][code]["scores"]["raw"] == raw
         swapped = fs.swapped_block(code, days, nets)["all"]  # the same two groups
         groups = blocks["definitions"][code]["who"]["all"]["groups"]
         assert (groups["out"], groups["in"]) == (swapped["out"], swapped["in"])
