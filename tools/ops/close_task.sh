@@ -16,11 +16,19 @@
 #     --idle-seconds), and none is the caller's own;
 #   - no --extra-dir is protected (guard_dir in coordinator_lib.sh): the repo root and
 #     every worktree `git worktree list` names (the task's own worktree goes through
-#     `orca worktree rm`, never --extra-dir), anything inside a git repo or holding a
-#     .git, $HOME and its parents, / and drive roots, any <data_dir_name> directory and
-#     what is under it, and $STOCK_DATA_DIR. Paths are compared as written and as
-#     resolved; one whose resolved form differs (a junction or symlink on the way, an
-#     8.3 short name) is refused outright. A failed orca, gh or git read refuses too;
+#     `orca worktree rm`, never --extra-dir), anything inside a git repo,
+#     $HOME and its parents, / and drive roots, any <data_dir_name> directory and what is
+#     under it, and $STOCK_DATA_DIR. Paths are compared as written and as resolved; one
+#     whose resolved form differs (a junction or symlink on the way, an 8.3 short name) is
+#     refused outright. A failed orca, gh or git read refuses too;
+#   - every .git inside an --extra-dir is a clone with nothing to lose (extra_repos in
+#     coordinator_json.py, #2008: no uncommitted, untracked or ignored file, no stash, HEAD
+#     and every ref but refs/remotes in origin/master or the PR's merge commit, or a tag
+#     this checkout has too), or a test's in the basetemp of a pytest run that was killed
+#     (pytest_repo there: conftest.py's marker, which nobody holds). Checked again, all of
+#     them, right before the first --extra-dir goes, and each directory's before it goes
+#     (exit 3 when the answer changed); what went are the steps
+#     extra_clone_removed:<dir>:<HEAD> and extra_pytest_repo_removed:<dir>;
 #   - no file under an --extra-dir, or under ~/t<issue> (the host sweep below deletes it in
 #     this run once the worktree is gone), is named by the docs on origin/<target> (git
 #     grep), the Issue's or the PR's body or their comments (the owner's, members' and
@@ -32,7 +40,8 @@
 #     (evidence/<issue>/<first-level name>); a read that fails refuses too, and
 #     so does an --extra-dir that is a file (nothing under it to look for).
 # Deleting checks guard_dir again (remove_tree), so one broken check is not enough to
-# delete a protected path.
+# delete a protected path; for a directory whose repositories were checked that is without
+# the .git checks (residual), and same_repos makes those again instead.
 # Then, for a PR into a branch other than master, close the Issue (`gh issue close`):
 # GitHub acts on `Closes #<issue>` only in a PR into the default branch (#332). An Issue
 # already closed (a rerun) is left as it is; a failed close of an open Issue stops here,
@@ -553,13 +562,42 @@ if [ -n "$wt_path" ]; then
   done < <(printf '%s' "$listing" | cj terminals "$wt_path")
 fi
 
+# has_repo REASON: guard_dir refuses only for a .git inside, its last check. The text is
+# guard's in coordinator_json.py; were it changed, the directory would be refused.
+has_repo() { case "$1" in "裡面有 .git（"*) return 0 ;; esac; return 1; }
+# extra_repos DIR: the repositories in it, a line each, or why one of them must stay (1).
+extra_repos() {
+  local d top out rc=0
+  d="$(native "$1")" && top="$(native "$repo_root")" || { echo "路徑轉不過來：$1"; return 1; }
+  out="$(cj extra-repos "$d" "$top" "$merge_sha")" || rc=1
+  out="$(printf '%s' "$out" | tr -d '\r')"
+  printf '%s' "${out:-沒有列出任何 repo}"
+  [ "$rc" = 0 ] && [ -n "$out" ]
+}
+# same_repos DIR: nothing in it changed since the first check; else repos_why says what.
+same_repos() {
+  local again
+  [ -n "${repos_in[$1]:-}" ] || return 0
+  repos_why="$(guard_dir "$1")"
+  has_repo "$repos_why" || { repos_why="${repos_why:-裡面的 .git 不見了}"; return 1; }
+  again="$(extra_repos "$1")" && [ "$again" = "${repos_in[$1]}" ] && return 0
+  repos_why="$again"
+  return 1
+}
+
 # Read before anything is deleted: others_why is set when nothing says that what is named
 # for this task is this project's, or something says it is another's (#1948, #1973).
 others_why=""
 not_ours "$issue" docker && others_why="$other_why"
 extra_live=()
+declare -A repos_in=()
+repos_why=""
 for dir in "${extra[@]+"${extra[@]}"}"; do
   reason="$(guard_dir "$dir")"
+  if has_repo "$reason"; then
+    repos_in[$dir]="$(extra_repos "$dir")" || refuse "--extra-dir $dir 裡的 repo 不能刪：${repos_in[$dir]}"
+    reason=""
+  fi
   [ -z "$reason" ] || refuse "--extra-dir $dir $reason"
   # A file is not checked for references (evidence_check looks under directories), so it is
   # no --extra-dir (PR #1554 review).
@@ -638,10 +676,21 @@ if [ -n "$wt_branch" ] && git -C "$repo_root" show-ref --verify --quiet "refs/he
   fi
 fi
 other_task_branches
+# The repositories once more, in every directory before the first goes (#2008): closing the
+# terminals and the worktree took time, and an agent may have committed since.
+for dir in "${extra_live[@]+"${extra_live[@]}"}"; do
+  same_repos "$dir" || report 3 "--extra-dir $dir 裡的 repo 在核對後變了，暫存目錄都沒刪：$repos_why"
+done
 for dir in "${extra_live[@]+"${extra_live[@]}"}"; do
   # Named by hand: one that cannot be listed goes all the same. A link's target stays.
   [ -L "$dir" ] || contents_step extra_contents "$dir" || steps+=("extra_contents:$dir:unreadable")
-  remove_tree "$dir" || report 3 "刪不掉 --extra-dir $dir"
+  # Deleting the ones before took time too.
+  same_repos "$dir" || report 3 "--extra-dir $dir 裡的 repo 在核對後變了，這個目錄沒刪：$repos_why"
+  # residual: guard_dir without its .git checks, made just above; every other one stands.
+  remove_tree "$dir" ${repos_in[$dir]:+residual} || report 3 "刪不掉 --extra-dir $dir"
+  while IFS=$'\t' read -r kind path head; do
+    [ -z "$kind" ] || steps+=("extra_${kind}_removed:$path${head:+:$head}")
+  done <<<"${repos_in[$dir]:-}"
   steps+=("extra_removed:$dir")
 done
 scratchpad_cleanup

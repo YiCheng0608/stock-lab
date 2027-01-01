@@ -189,7 +189,9 @@ within() {
 
 # guard_dir PATH [residual]: why PATH must not be deleted, or nothing; the comparison is
 # `guard` in coordinator_json.py. "residual" is a worktree directory git no longer lists:
-# its own .git file does not count. Fails closed: an error is a reason.
+# its own .git file does not count; or an --extra-dir whose repositories close_task.sh has
+# just checked itself (same_repos there, #2008). It leaves out the .git checks (inside a
+# repo, holding one) and no other. Fails closed: an error is a reason.
 guard_dir() {
   local p roots root x out args=()
   p="$(native "$1")" || { echo "不是本機的絕對路徑（UNC、裝置路徑或相對路徑），請改用 C:/… 或 /… 的實際路徑"; return 0; }
