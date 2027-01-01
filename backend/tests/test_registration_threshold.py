@@ -20,7 +20,9 @@ def _last_registered(text: str) -> tuple[int, str]:
 
     section = re.search(r"^### 多重比較\n(.*?)(?=^#{1,6} |\Z)", text, re.M | re.S)
     assert section, "evidence.md: no section 多重比較"
-    lines = [x for x in section[1].splitlines() if x.startswith("- 報告寫明「本輪 m 個")]
+    lines = [
+        x for x in section[1].splitlines() if x.startswith("- 報告寫明「本輪 m 個")
+    ]
     assert len(lines) == 1, f"evidence.md 多重比較: {len(lines)} lines of counts, not 1"
     # Loose on what follows the number, so a new wording is not skipped for an older count.
     counts = list(re.finditer(r"累計[^\d。（）]*(\d+)", lines[0]))
