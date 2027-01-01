@@ -1511,7 +1511,13 @@ def result(log: tuple[str, str], args) -> int:
     print(_plan(plan) if plan else f"沒有下一批：{fields['no_next']}")
     left = not plan and pending and "batch" not in request
     if left and commitments._epoch(pending["at"]) > now:
-        print(f"原定的下一批沒有帶下去，不會再提醒：{_plan(pending)}", file=sys.stderr)
+        # A separate direction takes nothing up (planned() passes it over).
+        if request.get("separate"):
+            print(f"原定的下一批照舊，到時會提醒：{_plan(pending)}")
+        else:
+            print(
+                f"原定的下一批沒有帶下去，不會再提醒：{_plan(pending)}", file=sys.stderr
+            )
     return 0
 
 
