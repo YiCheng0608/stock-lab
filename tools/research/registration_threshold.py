@@ -9,7 +9,9 @@ docs/spec/evidence.md 判定 that holding uses.  Closed form (t is normal with v
 the segments are independent), the t conditions only: 「絕對報酬日均 > 0」 needs the
 population's return and is not computed.  Reads no database and no return.
 
-``--sim-1827`` and ``--sim-1852`` compare one cell each with the stored simulations.
+The table is for the next hypothesis, one more than ``CURRENT_REGISTERED``.
+``--sim-1827`` and ``--sim-1852`` compare one cell each with the stored simulations and
+repeat the published report: everything then counts from ``PUBLISHED_REGISTERED``.
 """
 
 from __future__ import annotations
@@ -27,7 +29,10 @@ import explore_research as ex  # noqa: E402
 import same_pool_compare as spc  # noqa: E402
 
 TARGET = 0.20  # research-loop 第 6 處: at least this to register
-REGISTERED = 116  # evidence.md 第六十六輪; the next one is 1 more
+# The last count in evidence.md 多重比較; each registration changes both (a test compares).
+CURRENT_REGISTERED = 121
+# The count when #1827, #1852, #1916 and #1921 were published; never changes.
+PUBLISHED_REGISTERED = 116
 EXPLORATION_DAYS = {"不用訓練": 1227, "先訓練兩年": 735}  # #1827; AV2, 2017～2019
 VALIDATION_DAYS = 1153
 HOLDS = (5, 10, 20)
@@ -117,7 +122,7 @@ def assess(
     hold: int,
     n1: int | None,
     n2: int | None,
-    cumulative: int = REGISTERED + 1,
+    cumulative: int = CURRENT_REGISTERED + 1,
 ) -> dict:
     """The verdict on one hypothesis.  Missing or too few days: 無法判定."""
 
@@ -134,11 +139,11 @@ def assess(
     return {"version": judge, "chance": chance, "verdict": decide(chance)}
 
 
-def table() -> list[dict]:
+def table(cumulative: int = CURRENT_REGISTERED + 1) -> list[dict]:
     rows = []
     for hold in HOLDS:
         for kind, n1 in EXPLORATION_DAYS.items():
-            judge, cumulative = version(hold), REGISTERED + 1
+            judge = version(hold)
             rows.append(
                 {
                     "hold": hold,
@@ -152,7 +157,9 @@ def table() -> list[dict]:
                         independent(VALIDATION_DAYS, hold),
                     ],
                     "needed_ir": needed_ir(n1, VALIDATION_DAYS, cumulative, judge),
-                    "verdict": assess(None, hold, n1, VALIDATION_DAYS)["verdict"],
+                    "verdict": assess(None, hold, n1, VALIDATION_DAYS, cumulative)[
+                        "verdict"
+                    ],
                 }
             )
     return rows
@@ -165,7 +172,7 @@ def compare(sim_1827: dict | None, sim_1852: dict | None) -> list[dict]:
     phi = sim_1827["daily"]["A1227"]["process"].get("phi", 0) if sim_1827 else None
 
     def cell(name: str, stored: float, judge: int) -> dict:
-        args = (1.0, 1227, VALIDATION_DAYS, REGISTERED, judge)
+        args = (1.0, 1227, VALIDATION_DAYS, PUBLISHED_REGISTERED, judge)
         sd = None if phi is None else math.sqrt((1 + phi) / (1 - phi))
         same = None if sd is None else both_pass(*args, sd)
         return {"cell": name, "stored": stored, "here": both_pass(*args), "same": same}
@@ -208,11 +215,12 @@ def markdown(rows: list[dict], cells: list[dict]) -> str:
             f"| {r['min_t']:.3f} | {days} | {free} | {r['needed_ir']:.2f} "
             f"| 沒有算 | {r['verdict']} |"
         )
+    cumulative = rows[0]["cumulative"]
     out += [
         "",
         f"5 日、t 的標準差 {WIDE_SD}（隨機名單實測的上緣）時，剛好 20% 要的 IR："
         + "、".join(
-            f"{kind} {needed_ir(n1, VALIDATION_DAYS, REGISTERED + 1, 1, WIDE_SD):.2f}"
+            f"{kind} {needed_ir(n1, VALIDATION_DAYS, cumulative, 1, WIDE_SD):.2f}"
             for kind, n1 in EXPLORATION_DAYS.items()
         ),
     ]
@@ -241,7 +249,8 @@ def main(argv: list[str] | None = None) -> int:
         json.loads(p.read_text(encoding="utf-8")) if p else None
         for p in (args.sim_1827, args.sim_1852)
     ]
-    print(markdown(table(), compare(*stored)))
+    registered = PUBLISHED_REGISTERED if any(stored) else CURRENT_REGISTERED
+    print(markdown(table(registered + 1), compare(*stored)))
     return 0
 
 
