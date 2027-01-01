@@ -74,8 +74,8 @@ FLOOR = 1_000 * LOTS  # LIQ: mean shares a day
 MIN_SHARE = 0.10  # of all seats: fewer swaps drop the definition
 MIN_DEFINITIONS = 2
 SEEDS = 1_000
-KINDS = ("batch", "day")
-KIND_NAMES = {"batch": "每批各自抽", "day": "同一天同一檔共用亂數"}
+KINDS = fs.KINDS  # day, year
+KIND_NAMES = fs.KIND_NAMES
 BACK = 5  # sessions after a trigger in which it may undo itself
 CODES = ("SUP", "MARG", "LIQ")
 NAMES = {"SUP": "失去另一榜支持", "MARG": "融資擁擠", "LIQ": "流動性跌破 1,000 張"}
@@ -339,10 +339,13 @@ def batches_of(
     return axis, h2, others, batches
 
 
-def read_tapes(con, axis: Sequence[date], names: Iterable[int]) -> dict[int, Tape]:
-    """Volumes, margin balances and the official reasons.  No price column."""
+def read_tapes(
+    con, axis: Sequence[date], names: Iterable[int], since: date
+) -> dict[int, Tape]:
+    """Volumes, margin balances and the official reasons from ``since`` on, the
+    first day any window asks for.  No price column."""
 
-    span = (axis[0].isoformat(), axis[-1].isoformat())
+    span = (since.isoformat(), axis[-1].isoformat())
     day = date.fromisoformat
 
     def rows(sql: str, *values):
@@ -381,7 +384,8 @@ def build(db: Path, source: Path) -> Book:
             )
         }
         axis, h2, others, batches = batches_of(fs.stored_lists(source, symbols))
-        tapes = read_tapes(con, axis, {n for b in batches for n in b.names})
+        since = axis[max(0, batches[0].at - 1 - WINDOW)]
+        tapes = read_tapes(con, axis, {n for b in batches for n in b.names}, since)
     finally:
         con.close()
     return watched(Book(axis, h2, others, batches, tapes, {}))
@@ -426,33 +430,39 @@ def watched(book: Book) -> Book:
 
 
 class Draws:
-    """Random scores for ``SEEDS`` seeds at once.  ``batch``: each batch its own.
-    ``day``: a name has one score a decision day, whichever batch holds it, as a
-    signal strikes every batch that holds the name."""
+    """Random scores for ``SEEDS`` seeds at once, whichever batch holds the name: a
+    signal strikes every batch that holds it.  ``day``: a new score each decision
+    day.  ``year``: one score for the calendar year, which takes the same names out
+    of batch after batch, as the signals do (an inventory without prices showed the
+    daily draws only half as concentrated)."""
 
     def __init__(self, code: str, kind: str, seeds: int):
         self.key, self.kind, self.seeds = f"{DESIGN}:{code}:{kind}", kind, seeds
-        self.known: dict[tuple[int, int], array] = {}
+        self.known: dict[tuple[int, date], array] = {}
 
-    def of(self, batch: int, name: int, day: int) -> array:
-        key = (name, day) if self.kind == "day" else (name, day, batch)
+    def _from(self, day: date) -> date:
+        return day if self.kind == "day" else day.replace(month=1, day=1)
+
+    def of(self, name: int, day: date) -> array:
+        key = name, self._from(day)
         found = self.known.get(key)
         if found is None:
-            draw = random.Random(":".join(map(str, (self.key, *key)))).random
+            draw = random.Random(f"{self.key}:{name}:{key[1]}").random
             found = self.known[key] = array("d", (draw() for _ in range(self.seeds)))
         return found
 
-    def forget(self, day: int) -> None:
+    def forget(self, day: date) -> None:
         """Nothing before ``day`` is asked for again."""
 
-        self.known = {k: v for k, v in self.known.items() if k[1] >= day}
+        low = self._from(day)
+        self.known = {k: v for k, v in self.known.items() if k[1] >= low}
 
 
 Orders = tuple[tuple[int, tuple[int, ...]], ...]
 
 
 def twins_of(
-    b: Batch, code: str, bought: Sequence[bool], draws: Draws
+    b: Batch, code: str, bought: Sequence[bool], draws: Draws, axis: Sequence[date]
 ) -> tuple[list[Orders], int]:
     """Each seed's orders of one batch, and the seats no seed could draw: as many
     a day as the definition's own orders, from the seats bought, not yet drawn and
@@ -465,7 +475,7 @@ def twins_of(
     }
     pools = {
         j: [
-            (s, draws.of(b.at, b.names[s], b.at + j))
+            (s, draws.of(b.names[s], axis[b.at + j]))
             for s, one in enumerate(b.watches[code])
             if bought[s] and one.seen >> j & 1
         ]
@@ -646,8 +656,8 @@ def _at_risk(one: Watch, j: int) -> bool:
 def _twin_counts(book: Book, code: str, kind: str, seeds: int = 20) -> dict[str, Any]:
     draws, struck, drawn, short = Draws(code, kind, seeds), Counter(), 0, 0
     for b in book.batches:
-        draws.forget(b.at)
-        found, missed = twins_of(b, code, [True] * TOP, draws)
+        draws.forget(b.day)
+        found, missed = twins_of(b, code, [True] * TOP, draws, book.axis)
         short += missed
         for seed, orders in enumerate(found):
             for j, seats in orders:
@@ -987,8 +997,8 @@ def measured(
             draws, missed = Draws(code, kind, SEEDS), 0
             totals = {h: [0.0] * SEEDS for h in ("first", "second")}
             for at, p in enumerate(priced):
-                draws.forget(p.b.at)
-                found, lost = twins_of(p.b, code, p.bought, draws)
+                draws.forget(p.b.day)
+                found, lost = twins_of(p.b, code, p.bought, draws, book.axis)
                 missed += lost
                 into = totals["first" if at < halves["first"].stop else "second"]
                 for seed, orders in enumerate(found):

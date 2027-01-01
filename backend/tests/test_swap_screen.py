@@ -246,7 +246,7 @@ def seeded_batch(at=0, hidden=()):
 def test_a_twin_leaves_as_many_seats_on_the_same_evenings(kind):
     b = seeded_batch(hidden=[10])
     bought = [n != 15 for n in range(20)]
-    found, short = tool.twins_of(b, "LIQ", bought, tool.Draws("LIQ", kind, 200))
+    found, short = tool.twins_of(b, "LIQ", bought, tool.Draws("LIQ", kind, 200), AXIS)
     assert short == 0 and len(set(found)) > 100
     for orders in found:
         assert [(j, len(seats)) for j, seats in orders] == [(5, 2), (9, 1)]
@@ -254,34 +254,42 @@ def test_a_twin_leaves_as_many_seats_on_the_same_evenings(kind):
         assert len(set(drawn)) == 3 and 15 not in drawn
         assert 10 not in orders[1][1]  # not observable any more on session 9
     assert any(10 in orders[0][1] for orders in found)
-    again, _ = tool.twins_of(b, "LIQ", bought, tool.Draws("LIQ", kind, 200))
+    again, _ = tool.twins_of(b, "LIQ", bought, tool.Draws("LIQ", kind, 200), AXIS)
     assert again == found
 
 
 def test_a_seat_that_was_not_bought_gives_no_signal_to_match():
     b = seeded_batch()
     bought = [n != 0 for n in range(20)]
-    found, _ = tool.twins_of(b, "LIQ", bought, tool.Draws("LIQ", "day", 20))
+    found, _ = tool.twins_of(b, "LIQ", bought, tool.Draws("LIQ", "day", 20), AXIS)
     assert all([len(seats) for _, seats in orders] == [1, 1] for orders in found)
 
 
 def test_seats_that_cannot_be_drawn_are_counted():
     b = seeded_batch(hidden=range(3, 20))
-    found, short = tool.twins_of(b, "LIQ", YES, tool.Draws("LIQ", "day", 30))
+    found, short = tool.twins_of(b, "LIQ", YES, tool.Draws("LIQ", "day", 30), AXIS)
     assert short == 0  # three seats are left and three are wanted
     bought = [n in (0, 1) or n == 2 for n in range(20)]
     b.watches["LIQ"][2] = tool.Watch("swap", 9, True, False, 1 << 5)
-    found, short = tool.twins_of(b, "LIQ", bought, tool.Draws("LIQ", "day", 30))
+    found, short = tool.twins_of(b, "LIQ", bought, tool.Draws("LIQ", "day", 30), AXIS)
     assert short == sum(len(orders[1][1]) == 0 for orders in found) > 0
 
 
-def test_a_day_score_is_shared_by_the_batches_and_a_batch_score_is_not():
-    day, own = (tool.Draws("LIQ", kind, 5) for kind in ("day", "batch"))
-    assert day.of(1, 7, 30) == day.of(2, 7, 30) != day.of(1, 7, 31)
-    assert own.of(1, 7, 30) != own.of(2, 7, 30)
-    kept = day.of(1, 7, 31)
-    day.forget(31)
-    assert set(day.known) == {(7, 31)} and day.of(9, 7, 31) is kept
+def test_a_score_is_shared_by_the_batches_for_a_day_or_a_year():
+    day, year = (tool.Draws("LIQ", kind, 5) for kind in ("day", "year"))
+    first, second, other = date(2016, 3, 1), date(2016, 3, 2), date(2017, 1, 3)
+    kept = day.of(7, second)
+    assert day.of(7, first) != kept and len(kept) == 5
+    assert year.of(7, first) is year.of(7, second)
+    assert year.of(7, first) != year.of(7, other) and year.of(7, first) != year.of(
+        8, first
+    )
+    day.forget(second)
+    assert list(day.known) == [(7, second)] and day.of(7, second) is kept
+    year.forget(second)
+    assert len(year.known) == 3
+    year.forget(other)
+    assert len(year.known) == 1
 
 
 # --- money -----------------------------------------------------------------------------------------------
