@@ -760,6 +760,11 @@ class Priced:
             )
         return self._gain[orders]
 
+    def forget(self) -> None:
+        """A thousand seeds' orders of every batch would not fit in memory."""
+
+        self._gain.clear()
+
 
 def own_orders(one: Priced, code: str) -> dict[int, list[int]]:
     """The definition's orders on the seats that were bought."""
@@ -1007,6 +1012,7 @@ def measured(
                 into = totals["first" if at < halves["first"].stop else "second"]
                 for seed, orders in enumerate(found):
                     into[seed] += p.gain(orders)
+                p.forget()
             batch[code] = [
                 (a + b) / places["all"] for a, b in zip(*totals.values(), strict=True)
             ]
