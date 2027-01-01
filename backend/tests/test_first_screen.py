@@ -20,7 +20,7 @@ import evidence_lib as lib  # noqa: E402
 import first_screen as tool  # noqa: E402
 import portfolio_research as pr  # noqa: E402
 
-DEFINITIONS_SHA256 = "07317b2603c33583d1cc75b0e16b8292df66e2fe5028ad597bdc764f2d236ac0"
+DEFINITIONS_SHA256 = "bdf92f1b5a36f7fa841a70381e0ca97481b4b63fbb41aa5c7b90c0b375b92166"
 
 DAY = date(2016, 3, 1)
 H2 = list(range(1, 26))  # ranks 1 to 25
@@ -184,7 +184,8 @@ def test_no_option_changes_a_definition():
     assert options == {"db", "source", "out", "inventory", "min_free_gb"}
 
 
-def test_without_the_approval_only_the_inventory_runs(tmp_path, capsys):
+def test_without_the_approval_only_the_inventory_runs(tmp_path, capsys, monkeypatch):
+    monkeypatch.setattr(tool, "DECISION", "")
     assert (
         tool.main(
             [
@@ -276,6 +277,23 @@ def test_the_best_of_the_batch_by_hand():
     assert tool.percentile_95([3, 1, 2]) == 3
 
 
+def test_the_bar_is_in_each_definitions_own_noise():
+    """By hand: SEAT swaps more and its twins spread ten times as wide, yet both
+    have the same scores, -1, 0 and 1, and the same chance to pass."""
+
+    batch = {"SEAT": [0.0, 0.1, 0.2], "PB": [0.02, 0.0, 0.01]}
+    found = tool.standardised(batch, {"SEAT": 0.15, "PB": 0.03})
+    assert found["each"]["SEAT"]["stdev"] == pytest.approx(0.1)
+    assert found["each"]["PB"]["stdev"] == pytest.approx(0.01)
+    # best a seed: max(-1, 1), max(0, -1), max(1, 0) = 1, 0, 1
+    assert found["threshold"] == pytest.approx(1.0)
+    assert found["each"]["SEAT"]["score"] == pytest.approx(0.5)
+    assert found["each"]["PB"]["score"] == pytest.approx(2.0)
+    assert found["best_points_p95"] == pytest.approx(0.2)  # SEAT's alone: listed
+    with pytest.raises(tool.ScreenError):
+        tool.standardised({"PB": [0.1, 0.1]}, {"PB": 0.2})
+
+
 def screen_days(count, signal_out=None):
     """Signal dates with fixed lists; REV swaps H2's ``signal_out``."""
 
@@ -311,19 +329,25 @@ def test_a_twins_mean_is_the_list_it_drew(monkeypatch):
                 assert found[seed] == pytest.approx(wanted - 0.01)
 
 
-def result(first, second, mean):
-    return {"first_delta": first, "second_delta": second, "mean_delta": mean}
+def result(first, second, mean, score):
+    return {
+        "first_delta": first,
+        "second_delta": second,
+        "mean_delta": mean,
+        "score": score,
+    }
 
 
 def test_at_most_one_is_nominated_and_never_the_control():
-    good, better = result(0.01, 0.01, 0.01), result(0.02, 0.02, 0.02)
+    good, better = result(0.01, 0.01, 0.01, 4.0), result(0.02, 0.02, 0.02, 3.0)
+    # both pass: the larger difference, not the larger score
     assert (
-        tool.nominate({"SEAT": good, "REV": better, "TAIL": result(1, 1, 1)}, 0.005)
+        tool.nominate({"SEAT": good, "REV": better, "TAIL": result(1, 1, 1, 9)}, 2.3)
         == "REV"
     )
-    assert tool.nominate({"TAIL": better}, 0.005) is None
-    assert tool.nominate({"REV": better}, 0.02) is None  # as good as luck: not better
-    assert tool.nominate({"REV": result(-0.001, 0.05, 0.02)}, 0.0) is None
+    assert tool.nominate({"TAIL": better}, 2.3) is None
+    assert tool.nominate({"REV": better}, 3.0) is None  # as good as luck: not better
+    assert tool.nominate({"REV": result(-0.001, 0.05, 0.02, 5.0)}, 2.3) is None
 
 
 def test_who_leaves_and_who_comes_in():
@@ -423,10 +447,10 @@ def test_the_whole_report_from_lists_and_prices(monkeypatch, tmp_path):
     for one in fields["results"].values():
         assert set(one) == {
             "first_delta", "second_delta", "mean_delta", "win_rate", "drawdown",
-            "turnover", "coverage", "beat_20d",
+            "turnover", "coverage", "beat_20d", "score",
         }  # fmt: skip
     assert fields["best_random_p95"] == max(
-        t["best_p95"] for t in blocks["twins"].values()
+        t["threshold"] for t in blocks["twins"].values()
     )
     head = {"tool_commit": "x", "definitions_sha256": "y", "h2_again": {"days": 1}}
     text = "\n".join(tool.summary_lines({**head, **fields, **blocks}))

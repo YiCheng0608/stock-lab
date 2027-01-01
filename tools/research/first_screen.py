@@ -20,8 +20,11 @@ have all read the validation segment.
   name keeps for the calendar year, as a slow signal does.
 
 A definition is nominated on one thing only (``RULES`` 第 4 點): the mean net
-return a trade is above H2's in both halves, and above the 95th percentile of
-the batch's best random twin, with the kind of score that makes it higher.  How
+return a trade is above H2's in both halves, and its score is above the 95th
+percentile of the batch's best (``BAR``).  A score is a difference to H2 less the
+mean of the definition's own twins, over their standard deviation, so that a
+definition swapping 12 names does not set the bar for one swapping 5.  With two
+kinds of twins the lower score must pass the higher bar.  How
 the seats' sources lose together is described next to it and nominates nothing.
 
 Before a new list is traded, H2's whole exploration segment must come out of the
@@ -68,7 +71,8 @@ DESIGN = "2004"
 TOOL = "first_screen"
 _ISSUE = "https://github.com/YiCheng0608/stock-lab/issues/"
 RULES = _ISSUE + "1#issuecomment-8270763259"
-DECISION = ""  # the approval of the definitions; empty: --inventory only
+DECISION = _ISSUE + "2004#issuecomment-8271350567"  # empty: --inventory only
+BAR = _ISSUE + "1#issuecomment-8271346031"  # the scores and their threshold
 LABEL = "初篩，只讀探索段：不是策略有效的證據，沒有登記"
 
 TOP = 20
@@ -101,6 +105,7 @@ NAMES = {
 }
 
 
+KIND_NAMES = {"day": "每天重抽", "year": "每年重抽"}
 LAYERS = ((1, 3), (4, 7), (8, 20))  # ranks; SEAT gives each list six or seven seats
 HIGH_LOSS = 0.8  # a source's high-loss date: its loss share at this quantile or more
 SHIFTS = 10_000
@@ -578,6 +583,37 @@ def best_of(batch: Mapping[str, Sequence[float]]) -> list[float]:
     return [max(column) for column in zip(*batch.values(), strict=True)]
 
 
+def standardised(
+    batch: Mapping[str, Sequence[float]], actual: Mapping[str, float]
+) -> dict[str, Any]:
+    """One kind of twins: each definition's score, and the 95th percentile of
+    the best score of the batch a seed, each twin scored by the same mean and
+    deviation as its definition."""
+
+    centre = {code: statistics.fmean(values) for code, values in batch.items()}
+    spread = {code: statistics.stdev(values) for code, values in batch.items()}
+    if not all(spread.values()):
+        raise ScreenError("a definition's random twins are all the same")
+    scored = {
+        code: [(v - centre[code]) / spread[code] for v in values]
+        for code, values in batch.items()
+    }
+    return {
+        "threshold": percentile_95(best_of(scored)),
+        "best_points_p95": percentile_95(best_of(batch)),  # listed only
+        "each": {
+            code: {
+                "mean": centre[code],
+                "stdev": spread[code],
+                "p95": percentile_95(values),
+                "score": (actual[code] - centre[code]) / spread[code],
+                "at_least": sum(v >= actual[code] for v in values) / len(values),
+            }
+            for code, values in batch.items()
+        },
+    }
+
+
 def twin_deltas(
     code: str, kind: str, days: Sequence[Day], nets: Sequence[Nets], base: float
 ) -> list[float]:
@@ -622,7 +658,7 @@ def nominate(
         if code not in CONTROLS
         and one["first_delta"] > 0
         and one["second_delta"] > 0
-        and one["mean_delta"] > best_random_p95
+        and one["score"] > best_random_p95
     ]
     return max(passed, key=lambda code: results[code]["mean_delta"], default=None)
 
@@ -822,7 +858,7 @@ def definitions_sha256() -> str:
         for f in (
             rotate, exclude, replace_names, _swapped, pools_of, twin, Scores, signal,
             price_to_book, build_days, window, net_of, pooled, centred, gap, group,
-            percentile_95, best_of, twin_deltas, nominate, halves, swapped_block,
+            percentile_95, best_of, standardised, twin_deltas, nominate, halves, swapped_block,
             rank_block, loss_shares, high_loss, lagged, far, together, curves,
         )
     ]  # fmt: skip
@@ -861,7 +897,8 @@ def frozen() -> dict[str, Any]:
         "seed": int(DESIGN),
         "control": (
             f"H2 原名單；同一天換同樣檔數的隨機名單 {SEEDS} 個種子，"
-            "每天重抽與每年重抽兩種，取整批最大值，用較高的那條 95% 線"
+            "每天重抽與每年重抽兩種；差減自己隨機名單的平均、除以標準差成分數，"
+            "門檻是每個種子整批最高分的第 95 百分位；兩種抽法取較低的分數比較高的門檻"
         ),
         "validation_seen": True,
         "definitions": [
@@ -989,22 +1026,13 @@ def measured(
         for code in CODES:
             batch[code] = twin_deltas(code, kind, days, nets, base_mean)
             progress(f"twins-{kind}-{code}")
-        best = best_of(batch)
-        twins[kind] = {
-            "best_p95": percentile_95(best),
-            "best_mean": statistics.fmean(best),
-            "each": {
-                code: {
-                    "mean": statistics.fmean(values),
-                    "stdev": statistics.stdev(values),
-                    "p95": percentile_95(values),
-                    "at_least": sum(v >= results[code]["mean_delta"] for v in values)
-                    / len(values),
-                }
-                for code, values in batch.items()
-            },
-        }
-    bar = max(one["best_p95"] for one in twins.values())
+        actual = {code: results[code]["mean_delta"] for code in CODES}
+        twins[kind] = standardised(batch, actual)
+    bar = max(one["threshold"] for one in twins.values())
+    for code in CODES:
+        results[code]["score"] = min(
+            one["each"][code]["score"] for one in twins.values()
+        )
     shares = loss_shares(days, nets)
     return (
         {"best_random_p95": bar, "results": results},
@@ -1137,7 +1165,8 @@ def summary_lines(report: Mapping[str, Any]) -> list[str]:
         main.append(
             [code, NAMES[code], *_ranges(b["gaps"]["all"]), _points(r["first_delta"]),
              _points(r["second_delta"]), _pct(r["win_rate"], 1), _pct(r["drawdown"]),
-             f"{r['turnover']:.2f}", _pct(r["coverage"], 1), _pct(r["beat_20d"], 1)]
+             f"{r['turnover']:.2f}", _pct(r["coverage"], 1), _pct(r["beat_20d"], 1),
+             "／".join(f"{t['each'][code]['score']:.2f}" for t in report["twins"].values())]
             + [f"{_points(t['each'][code]['p95'])}／{_pct(t['each'][code]['at_least'], 1)}"
                for t in report["twins"].values()]
         )  # fmt: skip
@@ -1184,12 +1213,19 @@ def summary_lines(report: Mapping[str, Any]) -> list[str]:
         f"{_pct(base['groups']['first']['net'])}、後半 {_pct(base['groups']['second']['net'])}），"
         f"勝率 {_pct(base['groups']['all']['win_rate'], 1)}，最大回撤 "
         f"{_pct(base['curve']['max_drawdown'])}，年換手 {base['curve']['turnover']:.2f}",
-        f"- 整批最好的隨機名單的 95% 線：{_points(report['best_random_p95'])} 個百分點（"
-        + "、".join(f"{k} {_points(v['best_p95'])}" for k, v in report["twins"].items()) + "）",
-        f"- 提名：{nominated or '沒有，整批停'}", "",
+        f"- 提名門檻（[標準化的分數]({BAR})）：{report['best_random_p95']:.2f}（"
+        + "、".join(f"{KIND_NAMES[k]} {v['threshold']:.2f}" for k, v in report["twins"].items())
+        + "）；分數取兩種抽法較低的，門檻取較高的",
+        "- 百分點的線只列出、不參與提名：整批最好的隨機名單 95% 線 "
+        + "、".join(f"{KIND_NAMES[k]} {_points(v['best_points_p95'])}"
+                   for k, v in report["twins"].items()),
+        f"- 提名：{nominated or '沒有，整批停'}",
+        "- 以前的反例：BZ5 把趨勢、估值、法人、營收四個面向合起來排序，探索段 t 2.93、驗證段 −0.33（反轉）。"
+        "這一批就算有提名，也可能一樣只在探索段有效",
+        "- 「20 日視窗贏 H2」是每個 20 個交易日的窗裡報酬高於 H2 的比例，不是贏過大盤或母體，也不是每筆的勝率", "",
         "## 和 H2 比，每筆扣成本後", "",
         *hp.table(["代號", "定義", *range_heads, "前半", "後半", "勝率", "最大回撤", "年換手",
-                   "買到的席次", "20 日窗贏 H2", "隨機（每天重抽）95% 線／≥ 實際的比例",
+                   "買到的席次", "20 日視窗贏 H2 的比例", "分數（每天重抽／每年重抽）", "隨機（每天重抽）95% 線／≥ 實際的比例",
                    "隨機（每年重抽）95% 線／≥ 實際的比例"], main),
         "", "## ① 換出與換入", "",
         *hp.table(["代號", "段", "換出筆數", "換出每筆", "換出勝率", "換入筆數", "換入每筆",
