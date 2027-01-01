@@ -1826,7 +1826,7 @@ def test_separate_direction_keeps_blocked_restart(desk, cmd):
     )
     desk.ok(*cmd, "--note", "另查", "--data", "新表", "--gap", "覆蓋")
     rid = _records(desk)[-1]["request_id"]
-    desk.ok(
+    done = desk.run(
         "result",
         "--request-id",
         rid,
@@ -1838,6 +1838,9 @@ def test_separate_direction_keeps_blocked_restart(desk, cmd):
         "--gap",
         "覆蓋",
     )
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "沒有帶下去" not in done.stderr
+    assert "原定的下一批照舊" in done.stdout
     assert _woken(desk, DAY) == [f"next:{original}"]
 
 
