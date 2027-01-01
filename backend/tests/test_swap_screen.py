@@ -107,6 +107,22 @@ def test_support_is_lost_on_the_evening_neither_list_has_it():
     assert fourth.seen >> 30 & 1
 
 
+def test_the_seats_are_watched_with_that_lag():
+    """The same through the batch: day 60 changes, session 21 of T = 40 decides."""
+
+    names = list(range(1, 21))
+    tapes = {n: tape() for n in names}
+    tapes[1] = tape(margin=lambda t: 5_000.0 * (t >= 60))
+    tapes[2] = tape(lambda t: 1_000.0 - (t >= 60))
+    found = book_of([names] * SIZE, [set()] * SIZE, tapes, batches=(40,))
+    b = found.batches[0]
+    assert b.orders("MARG") == {21: [0]} and b.orders("LIQ") == {21: [1]}
+    assert tool.state_of(found, "MARG", b, 0)(20) is False
+    assert tool.state_of(found, "MARG", b, 0)(21) is True
+    assert tool.margin_step(found, b, 0, 21) == "up"
+    assert tool.margin_step(found, b, 0, 22) == "flat"
+
+
 # --- why a volume is missing ------------------------------------------------------------------
 
 
@@ -140,6 +156,13 @@ def test_shares_before_and_after_a_halt_are_never_one_window():
     assert watch(tool.thin, lower).how == "already_after_halt"
     falls = tape(lambda t: 2_000.0 if t < 50 else 1_000.0 - (t >= 80), halts=[(50, 55)])
     assert (watch(tool.thin, falls).how, watch(tool.thin, falls).day) == ("swap", 41)
+
+
+def test_a_halt_with_bars_on_its_days_still_parts_the_shares():
+    bars = {d: 2_000.0 * LOT for d in AXIS}
+    one = tool.tape(AXIS, bars, {}, [], [(AXIS[50], AXIS[52])], AXIS[-1])
+    assert tool.thin(one, 51) is False  # a bar outranks the halt
+    assert [tool.thin(one, u) for u in (52, 70, 71)] == ["halt", "halt", False]
 
 
 def test_after_the_last_bar_and_without_a_reason_the_watch_ends():
