@@ -24,7 +24,8 @@ be so, never taken as fine nor as over.
   handoffs          coordinator sessions retired, 24 hours
   schedule_overlap  Orca automations that start in the hours of the scheduled jobs
                     (commitments.AVOID): those that repeat, by their hours and minutes, and
-                    those that run once at a time. One that only waits for an event is unread
+                    those that run once, at a set time. One an event may start is unread, with
+                    a time of its own or without
 
 Outside calls a day: gh 1 (the newest 100 PR runs of ci.yml), orca 1 (automations list), ps 1.
 
@@ -400,14 +401,17 @@ def schedule_overlap(x: Inputs, limit: float):
     try:
         doc = json.loads(call(x.orca, "automations", "list", "--json"))
         rows = [
-            (a["name"], a["rrule"], a["timezone"], a.get("once"))
+            (a["name"], a["rrule"], a["timezone"], a.get("once"), a.get("on"))
             for a in doc["result"]["automations"]
             if a["enabled"]
         ]
     except (ValueError, KeyError, TypeError):
         raise Unread("orca automations list 的輸出讀不懂") from None
     hits, unknown = [], []
-    for name, rule, zone, once in rows:
+    for name, rule, zone, once, events in rows:
+        if events:  # one of them may start it at any time
+            unknown.append(name)
+            continue
         at = None if rule else once_at(once)
         if at:  # a moment, whatever the zone
             day, starts = f"{at:%Y-%m-%d} ", [60 * at.hour + at.minute]

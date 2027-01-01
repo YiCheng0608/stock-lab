@@ -421,6 +421,25 @@ def test_a_one_time_automation_with_no_sure_time_is_unread(world: World, once) -
     assert row["state"] == "unread" and "核對" in row["text"]
 
 
+@pytest.mark.parametrize(
+    ("change", "state"),
+    [
+        ({"on": [{"event": "slack.message"}]}, "unread"),
+        ({"on": [{"event": "slack.message"}], "once": {}}, "unread"),
+        ({"on": [{"event": "slack.message"}], "rrule": "0 17 * * *"}, "unread"),
+        ({"on": []}, "ok"),
+        ({"on": None}, "ok"),
+    ],
+)
+def test_an_automation_an_event_may_start_is_unread(
+    world: World, change, state
+) -> None:
+    once = {"rrule": None, "once": {"by": ONCE}, **change}
+    world.automations.append(world.automation("核對", 0, 0, **once))
+    row = world.result("schedule_overlap")
+    assert row["state"] == state and ("核對" in row["text"]) is (state == "unread")
+
+
 # --- once a day, and told once a week ------------------------------------------------------
 
 
