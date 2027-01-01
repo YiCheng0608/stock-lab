@@ -8,6 +8,7 @@ import math
 import random
 import sqlite3
 import statistics
+import subprocess
 import sys
 from array import array
 from collections import Counter
@@ -563,6 +564,23 @@ def test_without_the_approval_or_its_freeze_no_return_is_read(tmp_path, monkeypa
     assert kept["count"] == 2 and tool.freeze_problems(path) == []
     monkeypatch.setattr(tool, "SEEDS", 999)
     assert "not the freeze" in tool.freeze_problems(path)[0]
+
+
+def test_run_as_a_script_it_takes_the_same_freeze(tmp_path):
+    """As ``__main__`` the definitions are the imported module's (2027-01-01 the
+    first run refused its own freeze)."""
+
+    tool.topic_index.screen(tmp_path, "freeze", tool.frozen())
+    done = subprocess.run(
+        [sys.executable, "-B", tool.__file__, "--db", str(tmp_path / "none.db"),
+         "--source", str(tmp_path), "--out", str(tmp_path / "out"),
+         "--freeze", str(tmp_path / "freeze.json")],
+        capture_output=True, text=True, check=False,
+    )  # fmt: skip
+    assert done.returncode == 2, done.stderr
+    refused = json.loads(done.stdout)["refused"]
+    assert any("does not exist" in one for one in refused)
+    assert not any("freeze" in one for one in refused)
 
 
 # --- the whole report -----------------------------------------------------------------------

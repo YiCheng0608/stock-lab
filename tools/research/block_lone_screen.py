@@ -688,7 +688,8 @@ def covered(roots: Iterable[str] = ("build", "measured", "discount_of", "stopped
                 return  # the standard library's
         elif getattr(type(thing), "__module__", "") in ("typing", "__future__"):
             return
-        key = f"{module.__name__}.{name}"
+        # run as a script this file is ``__main__``: the same key either way
+        key = f"{TOOL if module is here else module.__name__}.{name}"
         if key in found:
             return
         found[key] = ""
