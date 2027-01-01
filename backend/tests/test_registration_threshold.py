@@ -66,16 +66,20 @@ def test_a_count_in_another_wording_is_still_the_last_one():
     assert _last_registered(text) == (123, "3.536")
 
 
-def test_the_next_hypothesis_is_judged_as_number_122():
-    # By hand: 0.025 / 122 = 0.00020492 in one tail is t = 3.5337; 117 would be 3.5226.
-    assert (rt.CURRENT_REGISTERED, rt.PUBLISHED_REGISTERED) == (121, 116)
-    rows = rt.table()
-    assert {r["cumulative"] for r in rows} == {122}
+def test_the_next_hypothesis_is_one_more_than_the_current_count():
+    nth = rt.CURRENT_REGISTERED + 1
+    assert rt.PUBLISHED_REGISTERED == 116
+    assert {r["cumulative"] for r in rt.table()} == {nth}
+    ir = rt.needed_ir(1227, 1153, nth, 1)
+    assert rt.assess(ir, 5, 1227, 1153)["chance"] == pytest.approx(0.20, abs=1e-9)
+
+
+def test_the_threshold_of_number_122_by_hand():
+    # 0.025 / 122 = 0.00020492 in one tail is t = 3.5337; number 117 had 3.5226.
+    rows = rt.table(122)
     assert all(r["min_t"] == pytest.approx(3.5337, abs=5e-5) for r in rows)
     tail = math.erfc(rows[0]["min_t"] / math.sqrt(2)) / 2
     assert tail == pytest.approx(0.025 / 122, rel=1e-9)
-    ir = rt.needed_ir(1227, 1153, 122, 1)
-    assert rt.assess(ir, 5, 1227, 1153)["chance"] == pytest.approx(0.20, abs=1e-9)
 
 
 def test_the_cost_is_the_round_trip_spread_over_the_holding():
@@ -131,7 +135,7 @@ def test_exactly_20_percent_goes_to_the_coordinator_and_just_below_stops():
 
 
 def test_the_two_sides_of_the_needed_ir_are_judged_differently():
-    ir = rt.needed_ir(1227, 1153, 122, 1)
+    ir = rt.needed_ir(1227, 1153, rt.CURRENT_REGISTERED + 1, 1)
     assert rt.assess(ir - 1e-6, 5, 1227, 1153)["verdict"] == rt.STOP
     assert rt.assess(ir + 1e-6, 5, 1227, 1153)["verdict"] == rt.ASK
 
@@ -156,7 +160,7 @@ def test_the_table_says_what_was_not_computed(capsys):
     assert rt.main([]) == 0
     lines = [x for x in capsys.readouterr().out.splitlines() if "第 " in x]
     assert len(lines) == 6
-    assert all("| 122 | 3.534 |" in x for x in lines)
+    assert all(f"| {rt.CURRENT_REGISTERED + 1} | " in x for x in lines)
     assert all("沒有算" in x and rt.UNKNOWN in x for x in lines)
     assert [("第 1 版" in x) for x in lines] == [True, True] + [False] * 4
 
