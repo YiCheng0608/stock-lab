@@ -804,12 +804,15 @@ def matches(topic: dict, entries: list[dict], lexicon: dict) -> list[dict]:
                 prior = next(
                     (r for r in ROLES if e["mechanism"].startswith(f"【{r}】")), None
                 )
-                if prior is None and e["kind"] == HYPOTHESIS:
-                    prior = (
-                        "進出場"
-                        if e["id"] in {"S3", "C4", "CP1", "CP2", "CP3", "CP4"}
-                        else "排序"
-                    )
+                if prior is None:
+                    if (e["kind"], e["id"]) in {
+                        (HYPOTHESIS, "S3"),
+                        (HYPOTHESIS, "C4"),
+                        (CANDIDATE, "CP1～CP4"),
+                    }:
+                        prior = "進出場"
+                    elif e["kind"] == HYPOTHESIS:
+                        prior = "排序"
                 if e["kind"] == ROW and (
                     not prior or e["data"] in ("工具", "資料", "資料回補", "資料評估")
                 ):

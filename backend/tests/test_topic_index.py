@@ -1248,3 +1248,16 @@ def test_screen_score_boundary(tmp_path, change, expected):
     else:
         result = ti.screen(tmp_path, "results", payload)
         assert result["nominee"] == expected and result["forward_only"] is False
+
+
+@pytest.mark.parametrize("code", ["CP1～CP4", "S3", "C4"])
+def test_screen_exit_roles_in_full_index(code):
+    entries = ti.load(ti.INDEX)
+    original = next(e for e in entries if e["id"] == code)
+    topic = about("持有期間", "換股條件", kind="初篩", mechanism=original["mechanism"])
+    for role, verdict in (("進出場", ti.REPEAT), ("排序", ti.SUSPECT)):
+        found = ti.matches(
+            dict(topic, role=role), ti.comparable("初篩", entries), LEXICON
+        )
+        match = next(m for m in found if m["entry"]["id"] == code)
+        assert match["verdict"] == verdict

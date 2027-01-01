@@ -1845,3 +1845,12 @@ def test_screen_exhaustion_with_one_candidate(desk):
     desk.publish(body=_body("候選").replace("工具", "初篩"))
     assert "缺可區別" in desk.listed()[0]
     assert _woken(desk, 0, 60, DAY) == ["exhausted:2026-10-25", "exhausted:2026-10-26"]
+
+
+@pytest.mark.parametrize(
+    "cmd", [["taken"], ["claim", "--owner", "B", "--event", "item:80@2026-10-25T20:00"]]
+)
+def test_no_blocker_explains_unused_direction(desk, cmd):
+    output = desk.ok(*cmd, "--note", "盤點", "--data", "新表", "--gap", "覆蓋")
+    assert "未採用 --data、--gap" in output
+    assert "separate" not in _records(desk)[-1]

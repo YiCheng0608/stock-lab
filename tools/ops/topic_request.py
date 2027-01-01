@@ -1098,8 +1098,14 @@ def _say_carried(batch: dict) -> None:
     print(f"記結果要放回或順延這一批就照抄（順延只改 --next-at）：{_copied(batch)}")
 
 
+def _unused_direction(data, gap):
+    if data is not None or gap is not None:
+        print("本次未另領阻塞以外的方向，未採用 --data、--gap。")
+
+
 def separate(plan, state, now, data, gap):
     if not _blocked(plan, state, now):
+        _unused_direction(data, gap)
         return {}
     if (
         not data
@@ -1151,6 +1157,7 @@ def acquire(log, event: str, owner: str, note: str, data=None, gap=None) -> int:
                 or target["kind"] not in ("sent", "sending")
             ):
                 raise Refused(3, "請求已結束、有人接手或編號不符")
+            _unused_direction(data, gap)
             carried = {"batch": target["batch"]} if "batch" in target else {}
             write(log, "accepted", rid, event=event, owner=owner, note=note)
         else:
