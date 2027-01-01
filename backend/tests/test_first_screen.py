@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import random
+import sqlite3
 import statistics
 import sys
 from array import array
@@ -119,6 +120,67 @@ def test_a_signal_reads_nothing_of_the_signal_date():
     for name in tool.SIGNALS:  # the same functions at the bar itself see it
         assert tool.SIGNALS[name](item, 29) > 0
     assert tool.signal("revenue_yoy", item, 0) is None
+
+
+def test_price_to_book_is_the_bar_before_the_signal_date(monkeypatch, tmp_path):
+    """Whatever the signal date's own row says, or without one, the same five
+    leave; the row of each name's bar before it decides.  Name 3 did not trade
+    the session before, so its bar is one earlier."""
+
+    sessions = [DAY + timedelta(days=n) for n in range(31)]
+    today, before, earlier = sessions[29], sessions[28], sessions[27]
+    items = {n: series([]) for n in H2}
+    halted = items[3] = lib.Series(3)
+    for at, day in enumerate(d for d in sessions[:30] if d != before):
+        halted.position[day] = at
+        halted.dates.append(day)
+        halted.volume.append(1000.0)
+        halted.close.append(10.0)
+    halted.revenues = []
+    halted.chips = {k: array("d", [0.0] * 29) for k in items[1].chips}
+    panel = SimpleNamespace(
+        sessions=sessions, symbols={n: ("TWSE", str(n), "") for n in H2}, series=items
+    )
+    ctx = SimpleNamespace(market=SimpleNamespace(panel=panel))
+    rows = [(n, {"high_gap_240": 0.0}) for n in H2]
+    stored = {"H2": {today: H2[:20]}, "X4": {today: X4}, "F2": {today: F2}}
+    monkeypatch.setattr(tool, "stored_lists", lambda *_args: stored)
+    monkeypatch.setattr(tool, "window", lambda _sessions: (29, 29))
+    monkeypatch.setattr(tool.er, "start_index", lambda *_args: 0)
+    monkeypatch.setattr(tool.er, "_rank", lambda *_args: (rows, None))
+    monkeypatch.setattr(tool.lib, "universe", lambda *_args: [])
+
+    def made(name, todays, top):
+        """PB's list; ``top``: the names dearest at the bar before."""
+
+        db = tmp_path / f"{name}.sqlite"
+        with sqlite3.connect(db) as con:
+            con.execute(
+                "create table valuation_daily (instrument_id, data_as_of, "
+                f"trading_date, {tool.r23.PB_COLUMN}, source)"
+            )
+            known = {n: 9.0 if n in top else 1.0 for n in H2}
+            # the session before, name 3 has a row but no bar: not its bar's
+            old = [(n, before, v if n != 3 else 50.0) for n, v in known.items()]
+            old.append((3, earlier, known[3]))
+            new = [(n, today, v) for n, v in todays.items()]
+            con.executemany(
+                "insert into valuation_daily values (?, ?, ?, ?, ?)",
+                [
+                    (n, str(day), str(day), v, tool.r23.PB_SOURCES["TWSE"])
+                    for n, day, v in old + new
+                ],
+            )
+        con.close()
+        (one,) = tool.build_days(ctx, db, tmp_path)
+        assert one.signals["pb"] == {n: known[n] for n in H2[:20]}
+        return one.made["PB"]
+
+    top = [6, 7, 8, 9, 10]
+    left = made("none", {}, top)
+    assert left == made("cheap", {n: 0.5 if n in top else 99.0 for n in H2}, top)
+    assert left == made("dear", {n: 99.0 for n in H2[10:20]}, top)
+    assert left != made("other", {}, [11, 12, 13, 14, 15])  # the bar before decides
 
 
 # --- the random twins --------------------------------------------------------------------
@@ -454,6 +516,9 @@ def test_the_whole_report_from_lists_and_prices(monkeypatch, tmp_path):
     assert fields["best_random_p95"] == max(
         t["threshold"] for t in blocks["twins"].values()
     )
+    for code, one in fields["results"].items():  # the lower of the two, by kind
+        by_kind = [t["each"][code]["score"] for t in blocks["twins"].values()]
+        assert len(by_kind) == 2 and one["score"] == min(by_kind) < max(by_kind)
     head = {"tool_commit": "x", "definitions_sha256": "y", "h2_again": {"days": 1}}
     text = "\n".join(tool.summary_lines({**head, **fields, **blocks}))
     assert all(tool.NAMES[code] in text for code in tool.CODES)
