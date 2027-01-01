@@ -72,6 +72,7 @@ def test_f2_is_the_frozen_entry():
         "TZS",  # #1712
         "TZT",
         "TZW",
+        "REV",  # #2007
     ]
     assert tool.WATCHES["F2"] == {
         "kind": "前瞻觀察",

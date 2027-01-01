@@ -79,7 +79,7 @@ SINCE = DAYS[START]
 
 
 def test_the_three_zones_are_the_frozen_entries():
-    assert list(tool.WATCHES)[-3:] == ["TZS", "TZT", "TZW"]
+    assert list(tool.WATCHES)[-4:-1] == ["TZS", "TZT", "TZW"]
     for key, zone in ZONES.items():
         assert tool.WATCHES[key] == {
             "kind": "研究預覽",
@@ -117,7 +117,7 @@ def test_the_three_zones_are_the_frozen_entries():
 def test_every_other_entry_is_unchanged():
     """The rows before the three zones and their sources as registered."""
 
-    assert list(tool.WATCHES)[:-3] == [
+    assert list(tool.WATCHES)[:-4] == [
         "X4",
         "H2",
         "H2-product",
