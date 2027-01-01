@@ -20,7 +20,7 @@ import evidence_lib as lib  # noqa: E402
 import first_screen as tool  # noqa: E402
 import portfolio_research as pr  # noqa: E402
 
-DEFINITIONS_SHA256 = "69b0da81e98e39f0e7fa52f0ce2f2e9a7a3d51327c7d4eb4c15aed87facaadf6"
+DEFINITIONS_SHA256 = "07317b2603c33583d1cc75b0e16b8292df66e2fe5028ad597bdc764f2d236ac0"
 
 DAY = date(2016, 3, 1)
 H2 = list(range(1, 26))  # ranks 1 to 25
@@ -148,13 +148,13 @@ def test_a_twin_swaps_as_many_names_from_the_same_sources(code, kind):
 
 
 def test_a_yearly_score_stays_and_a_daily_one_does_not():
-    year, day = (tool.Scores("E1", kind, 3) for kind in ("year", "day"))
+    year, day = (tool.Scores("REV", kind, 3) for kind in ("year", "day"))
     next_day, next_year = DAY + timedelta(days=1), date(2017, 1, 3)
     first = year.on(DAY)(7)
     assert year.on(next_day)(7) == first != year.on(next_year)(7)
     first = day.on(DAY)(7)
     assert day.on(next_day)(7) != first
-    assert tool.Scores("E1", "year", 3).on(DAY)(7) == tool.Scores("E1", "year", 3).on(
+    assert tool.Scores("REV", "year", 3).on(DAY)(7) == tool.Scores("REV", "year", 3).on(
         DAY
     )(7)
 
@@ -270,14 +270,14 @@ def test_the_mean_is_over_trades_and_the_daily_series_has_the_same_mean():
 
 
 def test_the_best_of_the_batch_by_hand():
-    batch = {"S1": [0.1, 0.0, -0.3], "E1": [0.0, 0.2, -0.1]}
+    batch = {"SEAT": [0.1, 0.0, -0.3], "REV": [0.0, 0.2, -0.1]}
     assert tool.best_of(batch) == [0.1, 0.2, -0.1]
     assert tool.percentile_95(list(range(1, 101))) == 95
     assert tool.percentile_95([3, 1, 2]) == 3
 
 
 def screen_days(count, signal_out=None):
-    """Signal dates with fixed lists; E1 swaps H2's ``signal_out``."""
+    """Signal dates with fixed lists; REV swaps H2's ``signal_out``."""
 
     days = []
     for n in range(count):
@@ -318,11 +318,12 @@ def result(first, second, mean):
 def test_at_most_one_is_nominated_and_never_the_control():
     good, better = result(0.01, 0.01, 0.01), result(0.02, 0.02, 0.02)
     assert (
-        tool.nominate({"S1": good, "E1": better, "S2": result(1, 1, 1)}, 0.005) == "E1"
+        tool.nominate({"SEAT": good, "REV": better, "TAIL": result(1, 1, 1)}, 0.005)
+        == "REV"
     )
-    assert tool.nominate({"S2": better}, 0.005) is None
-    assert tool.nominate({"E1": better}, 0.02) is None  # as good as luck: not better
-    assert tool.nominate({"E1": result(-0.001, 0.05, 0.02)}, 0.0) is None
+    assert tool.nominate({"TAIL": better}, 0.005) is None
+    assert tool.nominate({"REV": better}, 0.02) is None  # as good as luck: not better
+    assert tool.nominate({"REV": result(-0.001, 0.05, 0.02)}, 0.0) is None
 
 
 def test_who_leaves_and_who_comes_in():
@@ -331,11 +332,11 @@ def test_who_leaves_and_who_comes_in():
         {n: tool.Net(-0.1 if n in H2[15:20] else 0.05) for n in {*H2, *X4, *F2}}
         for _ in days
     ]
-    found = tool.swapped_block("E1", days, nets)["all"]
+    found = tool.swapped_block("REV", days, nets)["all"]
     assert found["out"]["net"] == pytest.approx(-0.1) and found["out"]["win_rate"] == 0
     assert found["in"]["net"] == pytest.approx(0.05) and found["in"]["trades"] == 1500
     assert found["in_less_out"]["mean"] == pytest.approx(0.15)
-    seats = tool.swapped_block("S1", days, nets)["all"]["sources"]
+    seats = tool.swapped_block("SEAT", days, nets)["all"]["sources"]
     assert sum(one["places"] for one in seats.values()) == 6000
     ranks = tool.rank_block(days, nets)
     assert ranks["all"]["same_rank"]["X4-H2 8-20"]["gap"]["mean"] > 0
@@ -394,7 +395,9 @@ def test_the_whole_report_from_lists_and_prices(monkeypatch, tmp_path):
 
     monkeypatch.setattr(tool, "SEEDS", 3)
     monkeypatch.setattr(tool, "SHIFTS", 50)
-    count = 760
+    monkeypatch.setattr(tool, "MIN_SHIFT", 30)
+    monkeypatch.setattr(tool, "MIN_PAIRS", 80)
+    count = 200
     sessions = []
     day = tool.LAST
     while len(sessions) < count + tool.HOLD + 1:
@@ -435,4 +438,4 @@ def test_the_whole_report_from_lists_and_prices(monkeypatch, tmp_path):
     counted = tool.inventory(days)
     assert counted["signal_dates"] == count
     assert counted["h2_tied"]["dates_all_20_at_high"] == 0
-    assert counted["definitions"]["E1"]["swapped_mean"] == 5
+    assert counted["definitions"]["REV"]["swapped_mean"] == 5

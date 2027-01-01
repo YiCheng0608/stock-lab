@@ -6,11 +6,11 @@ one definition is nominated, and at most for forward watching: H2, X4 and F2
 have all read the validation segment.
 
 - **Base**: the frozen H2 (``explore_research``'s X2), 20 names, 60 sessions.
-- **Seats** (``S1``, ``S2``): H2, X4 and F2 take one name in turn until there
+- **Seats** (``SEAT``, ``TAIL``): H2, X4 and F2 take one name in turn until there
   are 20; the list that starts moves on by one each signal date, a name already
-  taken sends its list to the next one.  ``S2`` does the same from each list's
+  taken sends its list to the next one.  ``TAIL`` does the same from each list's
   ranks 11～20: the control for "the heads are better".
-- **Exclusions** (``E1``～``E3``): of H2's 20, the ``SWAP`` worst by one signal of
+- **Exclusions** (``REV``, ``PB``, ``INST``): of H2's 20, the ``SWAP`` worst by one signal of
   another kind of data leave and H2's ranks 21～25 come in.  The signal is read
   at the bar *before* T: institutional flows and price-to-book of T are
   published after T's close.  A missing value never excludes.
@@ -75,33 +75,33 @@ TOP = 20
 HOLD = 60
 SWAP = 5
 LISTS = ("H2", "X4", "F2")
-TAIL_FROM = 11  # S2: the first rank a list may give
+TAIL_FROM = 11  # TAIL: the first rank a list may give
 LAST = er.SEGMENTS[er.EXPLORATION][1]  # 2019-12-31
 FIRST = date(2014, 8, 14)  # the first date all three have a list
 # Institutional flows start on 2014-12-01 for both exchanges (TWSE alone before):
-# 20 bars and the one-bar lag.  Before it E3 swaps nobody.
+# 20 bars and the one-bar lag.  Before it INST swaps nobody.
 SIGNAL_START = {"institutional_flow_20": ("session", date(2014, 12, 1), 21)}
 SEEDS = 1_000
 KINDS = ("day", "year")  # how long a random score stays
-SEATS = {"S1": 1, "S2": TAIL_FROM}
+SEATS = {"SEAT": 1, "TAIL": TAIL_FROM}
 # definition: (signal, +1 when the largest leaves, -1 when the smallest leaves)
 EXCLUSIONS = {
-    "E1": ("revenue_yoy", -1),
-    "E2": ("pb", +1),
-    "E3": ("institutional_flow_20", -1),
+    "REV": ("revenue_yoy", -1),
+    "PB": ("pb", +1),
+    "INST": ("institutional_flow_20", -1),
 }
 CODES = (*SEATS, *EXCLUSIONS)
-CONTROLS = ("S2",)  # listed and counted in the batch, never nominated
+CONTROLS = ("TAIL",)  # listed and counted in the batch, never nominated
 NAMES = {
-    "S1": "三榜輪流",
-    "S2": "三榜輪流，只取第 11～20 名（對照）",
-    "E1": "排除月營收年增率最低的 5 檔",
-    "E2": "排除股價淨值比最高的 5 檔",
-    "E3": "排除法人 20 日淨買超最少的 5 檔",
+    "SEAT": "三榜輪流",
+    "TAIL": "三榜輪流，只取第 11～20 名（對照）",
+    "REV": "排除月營收年增率最低的 5 檔",
+    "PB": "排除股價淨值比最高的 5 檔",
+    "INST": "排除法人 20 日淨買超最少的 5 檔",
 }
 
 
-LAYERS = ((1, 3), (4, 7), (8, 20))  # ranks; S1 gives each list six or seven seats
+LAYERS = ((1, 3), (4, 7), (8, 20))  # ranks; SEAT gives each list six or seven seats
 HIGH_LOSS = 0.8  # a source's high-loss date: its loss share at this quantile or more
 SHIFTS = 10_000
 MIN_SHIFT = 120  # signal dates between any two sources' starts, both ways round
@@ -714,11 +714,11 @@ def rank_block(days: Sequence[Day], nets: Sequence[Nets]) -> dict[str, Any]:
 
 
 def loss_shares(days: Sequence[Day], nets: Sequence[Nets]) -> dict[str, list[float]]:
-    """Each source's seats of S1 a date: the share that lost (0 without one)."""
+    """Each source's seats of SEAT a date: the share that lost (0 without one)."""
 
     out: dict[str, list[float]] = {key: [] for key in LISTS}
     for d, known in zip(days, nets, strict=True):
-        made = d.made["S1"]
+        made = d.made["SEAT"]
         for key in LISTS:
             held = [
                 v
@@ -845,12 +845,12 @@ def frozen() -> dict[str, Any]:
 
     tail = "；訊號算到 T−1，缺值不排除，由 H2 第 21～25 名遞補"
     signals = {
-        "S1": "H2、X4、F2 輪流各取一檔，先取的榜每個名單日往後移一個，重複的往下一名",
-        "S2": "同 S1，但每榜只取第 11～20 名（對照，不提名）",
-        "E1": "feature_evidence.revenue_yoy 最小的 5 檔離開" + tail,
-        "E2": "valuation_daily 股價淨值比最大的 5 檔離開（round23_research 的讀法）"
+        "SEAT": "H2、X4、F2 輪流各取一檔，先取的榜每個名單日往後移一個，重複的往下一名",
+        "TAIL": "同 SEAT，但每榜只取第 11～20 名（對照，不提名）",
+        "REV": "feature_evidence.revenue_yoy 最小的 5 檔離開" + tail,
+        "PB": "valuation_daily 股價淨值比最大的 5 檔離開（round23_research 的讀法）"
         + tail,
-        "E3": "institutional_flow_20 最小的 5 檔離開" + tail,
+        "INST": "institutional_flow_20 最小的 5 檔離開" + tail,
     }
     return {
         "batch": f"{DESIGN}-1",
@@ -872,7 +872,7 @@ def frozen() -> dict[str, Any]:
                 f"{definitions_sha256()[:8]}",
                 "direction": "每筆扣成本後平均比 H2 高"
                 if code not in CONTROLS
-                else "對照：名次靠後的應該比 S1 差",
+                else "對照：名次靠後的應該比 SEAT 差",
             }
             for code in CODES
         ],
