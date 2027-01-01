@@ -1702,3 +1702,155 @@ def test_a_refused_proposal_wakes_once_more(desk: Desk) -> None:
     desk.comment("決定：補充")
     desk.listed(240)
     assert len(_woken(desk, 240)) == 2
+
+
+def _frozen(*states):
+    return _body("完成 #1985", *states).replace(
+        "題目 1", "已凍結的五個策略（H2、X4、F2、P2、A1）等權並列"
+    )
+
+
+def _offer(desk, at=0):
+    line = desk.listed(at)[0]
+    assert (
+        "初篩" in line
+        and "H2" in line
+        and ("研究等待中" in line or "有研究單在途" in line)
+    )
+    return line.split("--event ")[1].split()[0]
+
+
+def _screen_claim(desk, key, owner, at=0):
+    return desk.run(
+        "claim", "--event", key, "--owner", owner, "--note", "先數共同日", at=at
+    ).returncode
+
+
+def test_screen_replay_empty_rejections_no_paper_no_new_data(desk):
+    # #1985 and #1989: 0/2, the 1/5 checkpoint is for the old mechanism only.
+    desk.publish(body=_frozen())
+    _round(desk, 0, "--blocked", "月檢未公布", *_batch("月檢", 5 * DAY))
+    original = _records(desk)[-1]["request_id"]
+    keys = set()
+    for n in range(11):
+        key = _offer(desk, n)
+        assert key not in keys
+        keys.add(key)
+        assert _screen_claim(desk, key, "A", n) == 0
+        rid = _records(desk)[-1]["request_id"]
+        args = [
+            "result",
+            "--request-id",
+            rid,
+            "--none",
+            "--text",
+            "沒有可區別的機制，缺文獻",
+        ]
+        assert desk.run(*args, "--searched", "公告", at=n).returncode == 64
+        desk.ok(*args, at=n)
+    assert "月檢未公布" in desk.listed(DAY)[0]
+    assert _woken(desk, DAY, 5 * DAY) == ["exhausted:2026-10-26", f"next:{original}"]
+    assert not desk.messages()
+
+
+def test_screen_one_left_unclaimed_cross_chat_expiry(desk):
+    desk.publish(body=_frozen("候選"), research=[2004])
+    key = _offer(desk)
+    assert _woken(desk, 0, 1)[0].startswith(key + ":")
+    assert _screen_claim(desk, key, "A") == 0
+    assert _screen_claim(desk, key, "B") == 3
+    old = _records(desk)[-1]["request_id"]
+    late = 2 * HOUR
+    args = ["result", "--request-id", old, "--none", "--text", "舊回報"]
+    assert desk.run(*args, at=late).returncode == 3
+    assert not desk.listed(late)  # daily
+    late = 4 * HOUR
+    retry = _offer(desk, late)
+    assert retry == key + ":retry"
+    assert _screen_claim(desk, retry, "B", late) == 0
+    assert desk.run(*args, at=late).returncode == 3
+    assert _offer(desk, 2 * late) != key
+    desk.publish(body=_frozen("候選", "候選"))
+    assert not desk.listed(2 * late)
+    desk.publish(body=_frozen("候選"), research=[2004, 2005])
+    assert not desk.listed(2 * late)
+
+
+def test_screen_no_owner_and_exhausted_external_budget(desk):
+    desk.publish(body=_frozen())
+    for n in range(2):
+        _round(desk, n - 4 * HOUR, *_classes("a", "b", "c"))
+    key = _offer(desk, -4 * HOUR + 2)
+    first, late = _woken(desk, -4 * HOUR + 2, 0, 1)
+    assert first.startswith(key + ":") and late == "unclaimed:" + first
+    assert _screen_claim(desk, key, "owner") == 0
+    assert not desk.messages()
+
+
+def test_screen_one_candidate_does_not_mask_refill_when_another_batch_is_due(desk):
+    _round(desk, 0, "--blocked", "待月檢", *_batch("月檢", HOUR))
+    desk.publish(body=_frozen("候選"))
+    assert _offer(desk, HOUR).startswith("screen:")
+
+
+def test_screen_daily_and_refilled(desk):
+    desk.publish(body=_frozen("候選"))
+    key = _offer(desk)
+    assert len(_woken(desk, *[i * DAY for i in range(5)])) == 5
+    desk.publish(body=_frozen("候選", "候選"))
+    desk.listed(4 * DAY + 1)
+    desk.publish(body=_frozen())
+    assert _offer(desk, 4 * DAY + 2) == key
+    assert len(_woken(desk, 4 * DAY + 2)) == 6
+    assert _screen_claim(desk, key, "A", at=4 * DAY + 2) == 0
+    retry = _offer(desk, 4 * DAY + 4 * HOUR)
+    assert _woken(desk, 4 * DAY + 6 * HOUR + 3)[-1].startswith(
+        "unclaimed:" + retry + ":"
+    )
+
+
+@pytest.mark.parametrize(
+    "cmd",
+    [
+        ["taken"],
+        ["claim", "--owner", "B", "--event", "item:80@2026-10-25T20:00"],
+        ["claim", "--owner", "C", "--event", "issue:1916@2026-10-25T11:50:00Z"],
+    ],
+)
+def test_separate_direction_keeps_blocked_restart(desk, cmd):
+    _round(desk, 0, "--blocked", "缺日期", *_batch("舊表", DAY, "日期"))
+    original = _records(desk)[-1]["request_id"]
+    assert (
+        desk.run(*cmd, "--note", "另查", "--data", "舊表", "--gap", "日期").returncode
+        == 3
+    )
+    desk.ok(*cmd, "--note", "另查", "--data", "新表", "--gap", "覆蓋")
+    rid = _records(desk)[-1]["request_id"]
+    desk.ok(
+        "result",
+        "--request-id",
+        rid,
+        "--none",
+        "--text",
+        "不足",
+        "--data",
+        "新表",
+        "--gap",
+        "覆蓋",
+    )
+    assert _woken(desk, DAY) == [f"next:{original}"]
+
+
+def test_screen_exhaustion_with_one_candidate(desk):
+    desk.publish(body=_body("候選").replace("工具", "初篩"))
+    assert "缺可區別" in desk.listed()[0]
+    assert _woken(desk, 0, 60, DAY) == ["exhausted:2026-10-25", "exhausted:2026-10-26"]
+
+
+@pytest.mark.parametrize(
+    "cmd", [["taken"], ["claim", "--owner", "B", "--event", "item:80@2026-10-25T20:00"]]
+)
+def test_no_blocker_explains_unused_direction(desk, cmd):
+    output = desk.ok(*cmd, "--note", "盤點", "--data", "新表", "--gap", "覆蓋")
+    assert "未採用 --data、--gap" in output
+    assert "separate" not in _records(desk)[-1]

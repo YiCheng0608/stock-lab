@@ -3,6 +3,8 @@
     python3.12 tools/research/topic_index.py build [--refresh] [--check]
     python3.12 tools/research/topic_index.py check TOPIC.json [--input ANSWER.json | --offline]
     python3.12 tools/research/topic_index.py next [--input ANSWER.json]
+    python3.12 tools/research/topic_index.py coverage SOURCE
+    python3.12 tools/research/topic_index.py screen freeze|results DIRECTORY PAYLOAD.json
     python3.12 tools/research/topic_index.py week [2026-W52]
 
 build    writes topic_index.json from the registration tables, the 狀態紀錄 table and the
@@ -33,6 +35,7 @@ Only the standard library: the repository job has nothing installed.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
 import re
@@ -67,7 +70,8 @@ FIELDS = (
     "id kind round mechanism data params issues state segments reopen no_reopen hours "
     "conclusion date papers source"
 ).split()
-TOPIC_KINDS = (HYPOTHESIS, DATA, "工具", "診斷")
+ROLES = ("排除", "補席", "排序", "部位", "進出場")
+TOPIC_KINDS = (HYPOTHESIS, DATA, "工具", "診斷", "初篩")
 SEGMENTS = {"探索段": "exploration", "驗證段": "validation"}
 PLACES = (
     "研究 DB 沒有的資料（evidence.md 各輪「研究 DB 沒有的」）",
@@ -748,11 +752,18 @@ def comparable(kind: str, entries: list[dict], row: int | None = None) -> list[d
     kept = []
     for e in entries:
         if e["kind"] == ROW:
-            if e["id"] == f"#{LIST_ISSUE} 第 {row} 項" or _row_kind(e) != (
-                "工具" if tool else kind
+            if e["id"] == f"#{LIST_ISSUE} 第 {row} 項" or (
+                kind != "初篩"
+                and not (kind == HYPOTHESIS and e["data"] == "初篩")
+                and _row_kind(e) != ("工具" if tool else kind)
             ):
                 continue
-            if not tool and e["issues"] and set(e["issues"]) <= told:
+            if (
+                not tool
+                and e["data"] != "初篩"
+                and e["issues"]
+                and set(e["issues"]) <= told
+            ):
                 continue
         elif kind == DATA and e["kind"] != DATA:
             continue
@@ -782,9 +793,32 @@ def matches(topic: dict, entries: list[dict], lexicon: dict) -> list[dict]:
         same = wide & has[id(e)]
         rare = {c for c in same if spread[c] <= RARE}
         paper = cited & set(e["papers"])
-        if core and core <= has[id(e)]:
+        original = re.sub(r"^【[^】]+】", "", e["mechanism"]).strip()
+        if (core and core <= has[id(e)]) or (
+            topic.get("role") and main.strip() == original
+        ):
             # A tool or a diagnosis registers nothing: at most 疑似 with a hypothesis.
             verdict = REPEAT if e["kind"] == ROW or not tool else SUSPECT
+            if topic.get("role"):
+                # Rows encode the role in the item, preserved by build and live refresh.
+                prior = next(
+                    (r for r in ROLES if e["mechanism"].startswith(f"【{r}】")), None
+                )
+                if prior is None:
+                    if (e["kind"], e["id"]) in {
+                        (HYPOTHESIS, "S3"),
+                        (HYPOTHESIS, "C4"),
+                        (CANDIDATE, "CP1～CP4"),
+                    }:
+                        prior = "進出場"
+                    elif e["kind"] == HYPOTHESIS:
+                        prior = "排序"
+                if e["kind"] == ROW and (
+                    not prior or e["data"] in ("工具", "資料", "資料回補", "資料評估")
+                ):
+                    verdict = SUSPECT
+                elif prior:
+                    verdict = REPEAT if prior == topic["role"] else SUSPECT
         elif rare or len(same) >= SHARED or paper:
             verdict = SUSPECT
         else:
@@ -1005,6 +1039,7 @@ _NEEDED = {
     ),
 }
 _OPTIONAL = {
+    "role": (lambda r: r in ROLES, "、".join(ROLES)),
     "params": (lambda v: isinstance(v, str), "字串"),
     "literature": (
         lambda v: _words(v) and all(map(papers, v)),
@@ -1038,6 +1073,8 @@ def unjudged(topic) -> list[str]:
     name nobody reads (a misspelt one would be ignored in silence)."""
     if not isinstance(topic, dict):
         return ["不是 JSON 物件"]
+    if topic.get("kind") == "初篩" and topic.get("role") not in ROLES:
+        return ["初篩要有角色"]
     wrong = [f"缺 {name}" for name in _NEEDED if name not in topic]
     for name, value in topic.items():
         good, what = (_NEEDED | _OPTIONAL).get(name, (None, ""))
@@ -1369,6 +1406,78 @@ def barren(entries: list[dict]) -> list[int]:
     return found
 
 
+# Each action needs an observable input and a falsifiable contrast. Do not fill the
+# Cartesian product with parameter variants. A completed frozen comparison supplies
+# the inputs, never its returns. The list itself records occupied cells.
+ACTIONS = {
+    "補席": "三榜輪流取未選股，檢查共同日能否滿席及換股數",
+    "排除": "排除另榜末位交集，對照同日同數隨機排除，先數交集",
+    "排序": "依兩榜較差的名次優先取最小值，先數共同入榜與順位變動",
+    "部位": "依入選來源均分席次權重，先數各榜獨有席次與集中度",
+    "進出場": "另一榜接續入選才續持，先數到期日有無接續訊號",
+}
+
+
+def directions(rows: list[dict]) -> dict[str, str]:
+    """Cross available frozen lists with roles, excluding occupied cells."""
+    groups = {}
+    occupied = set()
+    for row in rows:
+        item = row["item"]
+        if row["state"] == "完成":
+            # #1985: these three, unlike the other two, share the 60-day horizon.
+            if "凍結" in item and all(n in item for n in ("H2", "X4", "F2")):
+                groups.setdefault("H2/X4/F2", row["row"])
+            for group in re.findall(
+                r"【同持期三榜：([A-Z]+\d+/[A-Z]+\d+/[A-Z]+\d+)】", item
+            ):
+                if len(set(group.split("/"))) == 3:
+                    groups.setdefault(group, row["row"])
+        for role in ROLES:
+            for group in re.findall(
+                rf"【{role}】([A-Z]+\d+/[A-Z]+\d+/[A-Z]+\d+)", item
+            ):
+                occupied.add((role, group))
+            # First batch predates the structured tags.
+            if (
+                "初篩" in item
+                and all(n in item for n in ("H2", "X4", "F2"))
+                and ("輪流取榜" if role == "補席" else role) in item
+            ):
+                occupied.add((role, "H2/X4/F2"))
+    # Previously evaluated signals retain their role even before structured tags.
+    used = {("排除", "融資"), ("進出場", "月營收")}
+    if any(
+        2004 in row.get("issues", []) or "第一批歷史初篩" in row["item"] for row in rows
+    ):
+        used.update(("排除", name) for name in ("月營收", "股價淨值比", "三大法人"))
+    signals = {
+        "月營收": "年增轉負",
+        "股價淨值比": "高於同業中位數",
+        "三大法人": "合計淨賣超",
+        "融資": "餘額增加",
+        "董監持股": "持股比例下降",
+    }
+    cells = {}
+    for group, source in groups.items():
+        for role, action in ACTIONS.items():
+            tag = f"【{role}】{group}"
+            if role in ("排除", "進出場"):
+                for name, condition in signals.items():
+                    key = f"{tag}【{name}】"
+                    if (role, name) in used or any(key in r["item"] for r in rows):
+                        continue
+                    step = "跳過並遞補" if role == "排除" else "提前換股"
+                    cells[hashlib.sha256(key.encode()).hexdigest()[:16]] = (
+                        f"{key} 已公布資料{condition}才{step}，先數觸發席次；對照同日同數隨機{step}，無差異就停，來源第 {source} 項"
+                    )
+            elif (role, group) not in occupied:
+                cells[hashlib.sha256(tag.encode()).hexdigest()[:16]] = (
+                    f"{tag} {action}；對 {group.split('/')[0]} 同日同檔數，來源第 {source} 項"
+                )
+    return cells
+
+
 def next_step(doc: dict, entries: list[dict]) -> tuple[int, list[str]]:
     repo = doc["data"]["repository"]
     if doc.get("errors"):
@@ -1396,7 +1505,10 @@ def next_step(doc: dict, entries: list[dict]) -> tuple[int, list[str]]:
     unread = board["totalCount"] - len(board["nodes"])
     lines = [f"（看板另有 {unread} 張待辦沒讀到）"] if unread > 0 else []
     lines.append(f"產品單沒有可派的，研究單 {count}／{RESEARCH_LIMIT} 張")
-    open_rows = [r for r in list_rows(repo["list"]["body"]) if r["state"] == "候選"]
+    rows = list_rows(repo["list"]["body"])
+    open_rows = [r for r in rows if r["state"] == "候選"]
+    if len(open_rows) < 2:
+        lines.append("初篩候補請看 patrol.sh 的即時領取命令（含歷次退題）")
     streak = barren(entries)
     stop = len(streak) >= 2
     if stop:
@@ -1465,9 +1577,189 @@ def weeks(snapshot: dict, only: str | None = None) -> list[str]:
 # --- command line -----------------------------------------------------------------------
 
 
+def coverage(source: Path) -> dict:
+    """#1985 frozen 60-session lists. Only the four leading fields are inputs."""
+    lists = []
+    digest = hashlib.sha256()
+    for folder in ("864/exploration/X2", "867/explore-x/X4", "944/exploration/F2"):
+        picks = source / folder / "picks.csv"
+        if not picks.resolve().is_relative_to(source.resolve()) or picks.is_symlink():
+            raise SourceError("名單路徑超出來源")
+        days = {}
+        digest.update(folder.encode())
+        with picks.open(encoding="utf-8-sig") as handle:
+            if handle.readline().strip().split(",")[:4] != [
+                "signal_date",
+                "rank",
+                "exchange",
+                "symbol",
+            ]:
+                raise SourceError("名單欄位不符")
+            for line in handle:
+                day, rank, exchange, symbol = line.strip().split(",", 4)[:4]
+                if datetime.strptime(day, "%Y-%m-%d").date().isoformat() > "2019-12-31":
+                    raise SourceError("超出探索段")
+                stock = exchange, symbol
+                order = days.setdefault(day, {})
+                if (
+                    not exchange
+                    or not symbol
+                    or int(rank) <= 0
+                    or int(rank) in order
+                    or stock in order.values()
+                ):
+                    raise SourceError("名單缺值或排名、標的重複")
+                order[int(rank)] = stock
+                digest.update(f"{day},{rank},{exchange},{symbol}\n".encode())
+        lists.append(days)
+    common = set.intersection(*(set(days) for days in lists))
+    full = changed = 0
+    for day in common:
+        ranks = [sorted(days[day].items()) for days in lists]
+        seats = list(
+            dict.fromkeys(
+                stock
+                for _, _, stock in sorted(
+                    (rank, i, stock)
+                    for i, order in enumerate(ranks)
+                    for rank, stock in order
+                )
+            )
+        )[:20]
+        if len(seats) == 20 and len(ranks[0]) >= 20:
+            full += 1
+            changed += len(set(seats) - {stock for _, stock in ranks[0][:20]})
+    return {
+        "scope": "名單盤點",
+        "first_signal": min(common, default=None),
+        "last_signal": max(common, default=None),
+        "source_sha256": digest.hexdigest(),
+        "common_days": len(common),
+        "paired_days": full,
+        "changed_seats": changed,
+    }
+
+
+def definition_hash(batch: dict) -> str:
+    """Validate the complete precommitment, including the random control."""
+
+    def positive(n):
+        return _whole(n) and n > 0
+
+    if not _item(
+        batch,
+        batch=_text,
+        decision=_text,
+        base=_text,
+        seed=_whole,
+        control=_text,
+        size=positive,
+        days=positive,
+        validation_seen=lambda x: type(x) is bool,
+        definitions=lambda ds: isinstance(ds, list)
+        and all(
+            isinstance(d, dict)
+            and _item(
+                {"control_only": False, **d},
+                id=_text,
+                signal=_text,
+                direction=_text,
+                role=lambda r: r in ROLES,
+                control_only=lambda x: type(x) is bool,
+            )
+            for d in ds
+        ),
+    ) or not decided(batch):
+        raise SourceError("初篩缺定義、對照或統籌決定")
+    ds = batch["definitions"]
+    if (
+        not 1 <= len(ds) <= 8
+        or len({d["id"] for d in ds}) != len(ds)
+        or len({(d["role"], d["signal"].strip(), d["direction"].strip()) for d in ds})
+        != len(ds)
+    ):
+        raise SourceError("初篩每批 1～8 個不同定義，代號不可重複")
+    return hashlib.sha256(
+        json.dumps(batch, sort_keys=True, ensure_ascii=False).encode()
+    ).hexdigest()
+
+
+def screen(directory: Path, stage: str, payload: dict) -> dict:
+    """One exclusive freeze and one complete report per batch directory, never a verdict."""
+    frozen = directory / "freeze.json"
+    if stage not in ("freeze", "results"):
+        raise SourceError("只接受初篩凍結或整批結果")
+    if stage == "freeze":
+        record = {
+            "definition": payload,
+            "sha256": definition_hash(payload),
+            "count": len(payload["definitions"]),
+        }
+        target = frozen
+    else:
+        manifest = json.loads(frozen.read_text(encoding="utf-8"))
+        batch = manifest["definition"]
+        digest = definition_hash(batch)
+        ids = {d["id"] for d in batch["definitions"]}
+        if (
+            manifest["sha256"] != digest
+            or manifest["count"] != len(ids)
+            or not _item(
+                payload,
+                batch=_text,
+                sha256=_text,
+                segment=lambda x: x == "探索段",
+                best_random_p95=_finite,
+                results=lambda x: isinstance(x, dict),
+            )
+            or payload["batch"] != batch["batch"]
+            or payload["sha256"] != digest
+            or set(payload["results"]) != ids
+        ):
+            raise SourceError("只收與凍結雜湊相符、完整的探索段初篩結果")
+        controls = {d["id"] for d in batch["definitions"] if d.get("control_only")}
+        eligible = []
+        for key, row in payload["results"].items():
+            if not _item(
+                row,
+                score=_finite,
+                first_delta=_finite,
+                second_delta=_finite,
+                mean_delta=_finite,
+                win_rate=_finite,
+                drawdown=_finite,
+                turnover=_finite,
+                coverage=_finite,
+                beat_20d=lambda x: x is None or _finite(x),
+            ):
+                raise SourceError(f"{key} 初篩欄位不符，不接受正式判定")
+            if (
+                min(row["first_delta"], row["second_delta"]) > 0
+                and key not in controls
+                and row["score"] > payload["best_random_p95"]
+            ):
+                eligible.append((row["mean_delta"], key))
+        record = {
+            **payload,
+            "nominee": max(eligible)[1] if eligible else None,
+            "forward_only": batch["validation_seen"],
+        }
+        target = directory / "results.json"
+    with target.open("x", encoding="utf-8") as handle:
+        json.dump(record, handle, ensure_ascii=False, indent=2)
+        handle.write("\n")
+    return record
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="研究題目索引（#1876）")
     commands = parser.add_subparsers(dest="command", required=True)
+    sub = commands.add_parser("coverage", help="盤點 #1985 探索段凍結名單")
+    sub.add_argument("source", type=Path)
+    sub = commands.add_parser("screen", help="凍結或記錄一批歷史初篩")
+    sub.add_argument("stage", choices=["freeze", "results"])
+    sub.add_argument("directory", type=Path)
+    sub.add_argument("payload", type=Path)
     sub = commands.add_parser("build", help="重建索引")
     sub.add_argument("--refresh", action="store_true", help="先重讀 GitHub")
     sub.add_argument("--check", action="store_true", help="只比對，不寫檔")
@@ -1491,6 +1783,24 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _run(args) -> int:
+    if args.command == "coverage":
+        print(json.dumps(coverage(args.source), ensure_ascii=False))
+        return NEW
+    if args.command == "screen":
+        try:
+            print(
+                json.dumps(
+                    screen(
+                        args.directory,
+                        args.stage,
+                        json.loads(args.payload.read_text(encoding="utf-8")),
+                    ),
+                    ensure_ascii=False,
+                )
+            )
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            raise SourceError(f"初篩紀錄失敗：{exc}") from exc
+        return NEW
     if args.command == "build":
         if args.check:
             errors = index_errors()
