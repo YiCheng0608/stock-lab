@@ -136,6 +136,22 @@ def test_a_no_trade_day_counts_zero_and_is_watched_on():
     assert watch(tool.crowded, tape(2_000.0, no_trade=[60])).how == "never"
 
 
+def test_a_balance_missing_on_a_no_trade_day_is_passed_over_not_filled():
+    """Nothing is decided that evening nor twenty days later; the watch goes on and
+    a rise that came meanwhile is the next day's signal."""
+
+    def margin(t):
+        return None if t == 60 else 9_000.0 * (t >= rise)
+
+    rise = 999
+    quiet = watch(tool.crowded, tape(margin=margin, no_trade=[60]))
+    assert quiet.how == "never" and not quiet.paused
+    assert [j for j in range(1, 60) if not quiet.seen >> j & 1] == [21, 41]
+    rise = 60
+    found = watch(tool.crowded, tape(margin=margin, no_trade=[60]))
+    assert (found.how, found.day) == ("swap", 22)
+
+
 def test_a_halt_is_not_watched_and_the_twenty_days_start_again():
     """Halted on days 50 to 54.  LIQ sees 20 days from day 74, MARG a day later."""
 

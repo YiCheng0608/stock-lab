@@ -17,7 +17,7 @@ read.  At most one definition is nominated, and at most for forward watching.
   replacement is chosen again each evening; on the due day's close the engine's own
   rule takes over.  A name that cannot be bought leaves the seat in cash.
 - **No volume has a reason** (``Tape``): an official no-trade day counts 0 and is
-  watched on; a halt (capital reduction) is not watched, and the watch starts afresh
+watched on (a balance missing that day decides nothing that day); a halt (capital reduction) is not watched, and the watch starts afresh
   once the whole window lies after it; after the last bar, or without a reason, the
   watch ends and is counted.  Every seat stays in the denominator.
 - **Random twins**: the same batch, day and number of seats, drawn from the seats
@@ -84,7 +84,8 @@ RECOUNT = {"SUP": 2752, "MARG": 2966, "LIQ": 5413}
 RECOUNT_MISSING = {"SUP": (0, 0), "MARG": (376, 418), "LIQ": (248, 378)}
 
 ScreenError = fs.ScreenError
-HALT = "halt"  # not watched now, watched again later; every other reason ends it
+HALT = "halt"  # not watched now, afresh later
+SKIP = "skip"  # nothing to read today, watched on; every other reason ends the watch
 
 
 # --- what is known of a name: volumes, balances and why one is missing --------------------
@@ -163,8 +164,9 @@ def crowded(one: Tape, u: int) -> bool | str:
     if gone:
         return gone
     new, old = one.margin[u], one.margin[u - WINDOW]
-    if new is None or old is None:
-        return "no_margin"
+    for t in (u, u - WINDOW):
+        if one.margin[t] is None:  # never filled in
+            return SKIP if one.why[t] == "no_trade" else "no_margin"
     base = math.fsum(one.volume[u - WINDOW : u]) / WINDOW
     return (new - old) * LOTS >= base if base > 0 else "no_volume"
 
@@ -214,7 +216,7 @@ def watch(state: Callable[[int], bool | str]) -> Watch:
     values: list[bool | str] = []
     for j in range(HOLD + 1):
         values.append(state(j))
-        if isinstance(values[-1], str) and values[-1] != HALT:
+        if isinstance(values[-1], str) and values[-1] not in (HALT, SKIP):
             break
     seen = sum(
         1 << j for j, v in enumerate(values) if 0 < j < HOLD and isinstance(v, bool)
@@ -223,6 +225,8 @@ def watch(state: Callable[[int], bool | str]) -> Watch:
     for j, v in enumerate(values):
         if v == HALT:
             watching, paused = False, True
+        elif v == SKIP:
+            continue
         elif isinstance(v, str):
             return Watch(v, j, began, paused, seen)
         elif not watching:
