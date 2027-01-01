@@ -334,8 +334,9 @@ def _git_dirs(top: str):
 
 def clone_head(entry: os.DirEntry, repo: str, merge: str) -> str:
     """The HEAD of the clone whose .git is ENTRY when deleting it loses nothing: no
-    uncommitted, untracked or ignored file, no stash, HEAD and every local branch in
-    origin/master of REPO or in MERGE. Else RepoKept."""
+    uncommitted, untracked or ignored file, no stash, HEAD and every ref but
+    refs/remotes in origin/master of REPO or in MERGE. A tag REPO has
+    too, the same object, passes as it is: v1.0 is not in master. Else RepoKept."""
     path = entry.path
     if entry.is_symlink() or entry.is_junction():
         raise RepoKept(f"{path}：.git 是連結，不是 clone")
@@ -351,7 +352,9 @@ def clone_head(entry: os.DirEntry, repo: str, merge: str) -> str:
         if used:
             raise RepoKept(f"{path}：有{what}（{inner}）")
     # Both given: a core.worktree in its config would have git look at another directory.
-    at = ("--git-dir", path, "--work-tree", os.path.dirname(path))
+    # Run from the top: ls-files lists only what is under the current directory.
+    top = os.path.dirname(path)
+    at = ("-C", top, "--git-dir", path, "--work-tree", top)
     head = _repo_git(
         path, " HEAD", *at, "rev-parse", "--verify", "HEAD^{commit}"
     ).stdout.strip()
@@ -386,18 +389,28 @@ def clone_head(entry: os.DirEntry, repo: str, merge: str) -> str:
             )
     refs = _repo_git(
         path,
-        "本地 branch 與 stash",
+        " refs",
         *at,
-        *("for-each-ref", "--format=%(objectname) %(refname)"),
-        *("refs/heads", "refs/stash"),
+        *("for-each-ref", "--format=%(objectname) %(*objectname) %(refname)"),
         quiet=True,
     ).stdout
+    tags = _repo_git(
+        path,
+        "管理 checkout 的 tag",
+        *("-C", repo, "for-each-ref", "--format=%(objectname) %(refname)", "refs/tags"),
+        quiet=True,
+    ).stdout.splitlines()
     tips = [(head, "HEAD")]
     for line in refs.splitlines():
-        sha, _, name = line.partition(" ")
+        sha, peeled, name = line.split(" ", 2)
         if name == "refs/stash":
             raise RepoKept(f"{path}：有 stash")
-        tips.append((sha, f"branch {name.removeprefix('refs/heads/')}"))
+        if name.startswith("refs/remotes/") or (
+            name.startswith("refs/tags/") and f"{sha} {name}" in tags
+        ):
+            continue
+        # An annotated tag as the commit it names: REPO does not have the tag object.
+        tips.append((peeled or sha, name))
     for sha, name in tips:
         # 1: not an ancestor; 128: REPO does not have the commit at all. Neither passes.
         if not any(

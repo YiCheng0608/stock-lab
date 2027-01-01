@@ -963,6 +963,12 @@ def _clone_steps(result: subprocess.CompletedProcess) -> list[str]:
 def test_close_task_deletes_clean_clones_and_names_their_heads(cloned: Harness) -> None:
     # A merged branch besides HEAD, and a detached HEAD, lose nothing either.
     _real(cloned.clone, "branch", "merged", "HEAD~1")
+    _real(cloned.clone, "tag", "-a", "-m", "only here", "annotated", "HEAD~1")
+    # As v1.0: published, so the management checkout has it, but not in master.
+    _real(cloned.repo, "checkout", "-q", "-b", "release")
+    _commit(cloned.repo, "released.txt")
+    _real(cloned.repo, "tag", "-a", "-m", "v1.0", "v1.0")
+    _real(cloned.clone, "fetch", "-q", "--tags")
     _real(cloned.clone, "checkout", "-q", "--detach", "HEAD~1")
     older = _real(cloned.clone, "rev-parse", "HEAD")
     result = cloned.close_task(cloned.extra)
@@ -1020,6 +1026,28 @@ def _elsewhere(h: Harness) -> None:
     _real(h.clone, "config", "core.worktree", str(h.extra / "ok"))
 
 
+def _ref(*args: str):
+    """A commit only the ref git ARGS makes points to."""
+
+    def make(h: Harness) -> None:
+        _real(h.clone, "checkout", "-q", "--detach")
+        _commit(h.clone, "b.txt")
+        _real(h.clone, *args)
+        _real(h.clone, "checkout", "-q", "master")
+
+    return make
+
+
+def _same_tag_elsewhere(h: Harness) -> None:
+    """The management checkout has a tag of that name, at another commit."""
+    _ref("tag", "wip")(h)
+    _real(h.repo, "tag", "wip")
+
+
+def _submodule(h: Harness) -> None:
+    (h.clone / ".git" / "modules" / "x").mkdir(parents=True)
+
+
 def _linked_worktree(h: Harness) -> None:
     _real(h.clone, "worktree", "add", "-q", "--detach", str(h.root / "linked"))
 
@@ -1055,11 +1083,23 @@ NOT_CLEAN = {
     "head not pushed": (lambda h: _commit(h.clone, "b.txt"), "：HEAD（"),
     "detached head not pushed": (_detached, "：HEAD（"),
     "pushed, not merged": (_known_not_merged, "：HEAD（"),
-    "another branch not pushed": (_other_branch, "：branch other（"),
+    "another branch not pushed": (_other_branch, "：refs/heads/other（"),
+    "only a tag": (_ref("tag", "wip"), "：refs/tags/wip（"),
+    "only an annotated tag": (
+        _ref("tag", "-a", "-m", "x", "wip"),
+        "：refs/tags/wip（",
+    ),
+    "another tag of that name": (_same_tag_elsewhere, "：refs/tags/wip（"),
+    "only another ref": (
+        _ref("update-ref", "refs/wip/x", "HEAD"),
+        "：refs/wip/x（",
+    ),
+    "notes": (_ref("notes", "add", "-m", "x", "master"), "：refs/notes/commits（"),
+    "submodule": (_submodule, "有submodule"),
     "no HEAD": (lambda h: (h.clone / ".git" / "HEAD").unlink(), "讀不到 HEAD"),
     "broken index": (_put(".git/index", "junk"), "讀不到工作樹狀態"),
-    "broken branch": (_put(".git/refs/heads/x", "junk"), "讀不到本地 branch 與 stash"),
-    "broken stash": (_put(".git/refs/stash", "junk"), "讀不到本地 branch 與 stash"),
+    "broken branch": (_put(".git/refs/heads/x", "junk"), "讀不到 refs"),
+    "broken stash": (_put(".git/refs/stash", "junk"), "讀不到 refs"),
     "worktree file": (_worktree_file, ".git 是檔案（worktree 或 submodule）"),
     ".git is a link": (_git_link, ".git 是連結"),
     "its worktree elsewhere": (_linked_worktree, "有別的 worktree"),
@@ -1082,6 +1122,25 @@ def test_close_task_deletes_nothing_when_a_clone_has_something_to_lose(
     _assert_nothing_deleted(cloned)
     assert (cloned.clone / "a.txt").is_file() and (cloned.clone / ".git").exists()
     assert (cloned.extra / "ok" / ".git").is_dir()
+
+
+@pytest.mark.parametrize("flag", ["--assume-unchanged", "--skip-worktree"])
+def test_close_task_sees_a_hidden_change_from_a_directory_inside_the_clone(
+    cloned: Harness, flag: str
+) -> None:
+    """git ls-files lists only what is under the current directory."""
+    _hide(flag)(cloned)
+    (cloned.clone / "sub").mkdir()
+    result = cloned.run_bash(
+        'cd "$1" && shift && exec bash "$@"',
+        (cloned.clone / "sub").as_posix(),
+        (cloned.ops / "close_task.sh").as_posix(),
+        *("282", "--extra-dir", cloned.extra.as_posix()),
+    )
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "git status 不看的檔" in result.stderr
+    _assert_nothing_deleted(cloned)
+    assert (cloned.clone / "a.txt").read_text(encoding="utf-8") == "changed"
 
 
 def test_close_task_takes_a_clone_whose_head_is_in_the_merge_commit(
@@ -1134,6 +1193,30 @@ def test_close_task_keeps_the_extra_dirs_when_a_clone_changed_after_the_check(
     assert (cloned.clone / "a.txt").is_file()
     assert (second / "src" / ".gitignore").is_file()
     assert not _clone_steps(result)
+
+
+def test_close_task_keeps_an_extra_dir_whose_clone_changed_while_another_went(
+    cloned: Harness,
+) -> None:
+    """The first directory's rm writes into the second one's clone."""
+    second = cloned.root / "t282-more"
+    _real(cloned.root, "clone", "-q", str(cloned.repo), str(second / "src"))
+    rm = cloned.bin / "rm"
+    rm.write_text(
+        "#!/usr/bin/env bash\n"
+        f'[ "$*" = "-rf -- {cloned.extra.as_posix()}" ]'
+        f' && echo x >"{(second / "src" / "new.txt").as_posix()}"\n'
+        f'exec "{Path(shutil.which("rm")).as_posix()}" "$@"\n',
+        encoding="utf-8",
+        newline="\n",
+    )
+    rm.chmod(0o755)
+    result = cloned.close_task(cloned.extra, second)
+    assert result.returncode == 3, result.stdout + result.stderr
+    assert "這個目錄沒刪" in result.stderr and "new.txt" in result.stderr
+    assert not cloned.extra.exists()
+    assert (second / "src" / "new.txt").is_file()
+    assert (second / "src" / ".git").is_dir()
 
 
 def test_close_task_refuses_a_clone_under_a_directory_it_cannot_read(

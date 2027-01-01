@@ -50,11 +50,12 @@ repo 與各 worktree、`$HOME`、磁碟根、`stock-lab-data` 與 `STOCK_DATA_DI
 
 `--extra-dir` 裡有 `.git` 時，`close_task.sh` 逐一核對，全部通過才和暫存目錄一起刪；有一個不符或讀不到就整個停下、什麼都不刪，並印出是哪個 `.git`、哪一項（#2008，`coordinator_json.py` 的 `extra_repos`）：
 
-- **clone**：沒有未 commit、未追蹤、被忽略的檔，沒有 stash，HEAD 與每個本地 branch 都在 `origin/master` 或這個 PR 的 merge commit 裡。worktree 或 submodule 的 `.git` 檔、`.git` 是連結、還有別的 worktree 靠它、有 `assume-unchanged`／`skip-worktree` 的檔也停下。step 是 `extra_clone_removed:<目錄>:<HEAD>`。
+- **clone**：沒有未 commit、未追蹤、被忽略的檔，沒有 stash，HEAD 與 `refs/remotes` 以外的每個 ref（本地 branch、tag、notes 等）都在 `origin/master` 或這個 PR 的 merge commit 裡；管理 checkout 有同名、指到同一個物件的 tag 直接通過（例如不在 master 的 `v1.0`）。worktree 或 submodule 的 `.git` 檔、`.git` 是連結、還有別的 worktree 靠它、有 `assume-unchanged`／`skip-worktree` 的檔也停下。step 是 `extra_clone_removed:<目錄>:<HEAD>`。
 - **被殺掉的 pytest 留下的假 repo**：在 basetemp（直接放著 `backend/tests/conftest.py` 的空標記檔 `.pytest-run-<32 個十六進位字元>` 的目錄）底下的 `test…<數字>` 目錄裡、沒有指向網路位址的 remote；不符就照 clone 核對。標記檔鎖著（那輪還在跑）、`.git` 是連結、或 `.git` 檔指到 basetemp 以外就停下。step 是 `extra_pytest_repo_removed:<目錄>`。
-- **限制**：在容器裡還在跑的 pytest，主機看不到它的鎖，會照刪；結案時 PR 已合併，後果只是那輪測試失敗，所以不另外查容器。
+- **限制（看不到的）**：只在 reflog 裡的 commit、放在 `.git/` 裡的檔、旁邊的 bare repo，都不核對，會跟著刪。
+- **限制（還在跑的 pytest）**：在容器裡還在跑的 pytest，主機看不到它的鎖，會照刪；結案時 PR 已合併，後果只是那輪測試失敗，所以不另外查容器。
 
-刪第一個暫存目錄前會再全部核對一次，和第一次不同就以 exit 3 停下，暫存目錄都留著（這時 worktree 已經刪了）；處理好後加 `--pr <n>` 重跑。主機清理（`sweep.sh`）不做這些核對，遇到 `.git` 照舊留著。
+刪第一個暫存目錄前會再全部核對一次，和第一次不同就以 exit 3 停下，暫存目錄都留著（這時 worktree 已經刪了）；每個目錄刪之前再核對它自己，不同也以 exit 3 停下，留著那個與後面的目錄。處理好後加 `--pr <n>` 重跑。主機清理（`sweep.sh`）不做這些核對，遇到 `.git` 照舊留著。
 
 Docker 資源只刪名稱屬於這個任務（`t<issue>`／`task-<issue>`；前綴讀 `workflow.json` 的 `task_prefixes`，[Docker 清理](WORKFLOW_CONFIG.md#docker-清理)）、而且[查得出是本專案](LOCAL.md#別的專案用同一個單號)的（worktree 或任務檔，#1973），刪除範圍、有容器在跑時、`prune` 與 docker 無回應時的處理見 [GUARDRAILS](../GUARDRAILS.md) 的「結案腳本刪任務的 Docker 資源」列與 [`coordinator_lib.sh`](../../tools/ops/coordinator_lib.sh) 的 `docker_cleanup`（#360）。之後它跑[主機清理](LOCAL.md#主機清理)（`sweep.sh`，#941），把其他已關任務留下、查得出是本專案的 `~/t<n>` 與 Docker 資源、7 天沒動的 scratchpad 一併清掉，關閉超過 30 天的 `evidence/<n>/` 打包成 `<n>.tar.zst`（#1440），steps 記成 `sweep:<step>`，失敗不影響結案。
 
