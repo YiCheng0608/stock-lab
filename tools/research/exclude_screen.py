@@ -60,7 +60,7 @@ DESIGN = "2014"
 TOOL = "exclude_screen"
 _ISSUE = "https://github.com/YiCheng0608/stock-lab/issues/"
 RULING = _ISSUE + "1314#issuecomment-8276992363"
-DECISION = ""  # empty: --inventory only
+DECISION = _ISSUE + "2014#issuecomment-8278138872"  # empty: --inventory only
 LABEL = fs.LABEL
 
 TOP, HOLD, LAST = fs.TOP, fs.HOLD, fs.LAST
@@ -84,6 +84,8 @@ NAMES = {
 # evidence/1314/exclude-sources/count.out: H2's 20 on the 1,321 dates of three lists
 RECOUNT_DATES = 1321
 RECOUNT = {"DIR": 3882, "NOTE": 3229, "FINO": 4997, "ACCR": 5484}
+# the places the approval is for, on the 1,262 dates of this screen
+APPROVED = {"DIR": 3769, "NOTE": 3087, "FINO": 4808, "ACCR": 5257}
 # #2004's published deviation of a random exclusion of 5 of 20, drawn by the year
 # (REV; stock-lab-data/evidence/2004/out/run1/report.json), to size this batch's
 KNOWN_STDEV, KNOWN_OUT = 0.001311622691039667, 5
@@ -93,7 +95,7 @@ KNOWN_BAR = 2.27
 # twins drawn by the year, so its score is divided by the root of (dates out a name
 # and year, the warning's ÷ the twins'), never by less than 1.  From the names alone
 # (the inventory's ``SEEDS`` draws), fixed before any return; counted again in every run.
-DISCOUNT = {"DIR": 1.0, "NOTE": 1.0, "FINO": 1.267, "ACCR": 1.0754}
+DISCOUNT = {"DIR": 1.0, "NOTE": 1.0, "FINO": 1.2605, "ACCR": 1.0748}
 
 ScreenError = fs.ScreenError
 
@@ -509,6 +511,11 @@ def stopped_by(found: Mapping[str, Any]) -> list[str]:
         f"{c}: {found['recount'][c]['out']} places, the recount has {RECOUNT[c]}"
         for c in CODES
         if found["recount"][c]["out"] != RECOUNT[c]
+    ]
+    problems += [
+        f"{c}: {found['definitions'][c]['out']} places, approved for {APPROVED[c]}"
+        for c in CODES
+        if found["definitions"][c]["out"] != APPROVED[c]
     ]
     dropped = [c for c in CODES if not found["definitions"][c]["kept"]]
     if dropped:

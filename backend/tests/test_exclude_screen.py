@@ -21,6 +21,7 @@ import exclude_screen as tool  # noqa: E402
 import first_screen as fs  # noqa: E402
 import portfolio_research as pr  # noqa: E402
 
+DEFINITIONS_SHA256 = "c059242a2ce730abc3026c351c1ad45a1ca465e298d5103277c6c16d12a19710"
 FIRST_SCREEN_SHA256 = "bdf92f1b5a36f7fa841a70381e0ca97481b4b63fbb41aa5c7b90c0b375b92166"
 
 RANKED = list(range(1, 41))  # H2's ranks 1 to 40
@@ -394,7 +395,10 @@ def good_counts():
     return {
         "recount_dates": tool.RECOUNT_DATES,
         "recount": {c: {"out": n} for c, n in tool.RECOUNT.items()},
-        "definitions": {c: {**one, "discount": tool.DISCOUNT[c]} for c in tool.CODES},
+        "definitions": {
+            c: {**one, "discount": tool.DISCOUNT[c], "out": tool.APPROVED[c]}
+            for c in tool.CODES
+        },
     }
 
 
@@ -405,7 +409,8 @@ def test_another_count_or_too_few_names_stop_the_run():
     other["definitions"]["DIR"]["kept"] = False
     other["definitions"]["FINO"]["dates_under_20"] = 1
     other["definitions"]["ACCR"]["discount"] += 0.0001
-    assert len(tool.stopped_by(other)) == 4
+    other["definitions"]["NOTE"]["out"] -= 1
+    assert len(tool.stopped_by(other)) == 5
 
 
 # --- what is frozen, and the gate ------------------------------------------------------------
@@ -413,6 +418,13 @@ def test_another_count_or_too_few_names_stop_the_run():
 
 def test_the_first_screen_is_untouched():
     assert fs.definitions_sha256() == FIRST_SCREEN_SHA256
+
+
+def test_the_definitions_are_the_approved_ones():
+    """Any change of a rule, a number or a seed is another batch."""
+
+    assert tool.definitions_sha256() == DEFINITIONS_SHA256
+    assert tool.DECISION.endswith("2014#issuecomment-8278138872")
 
 
 def test_no_option_changes_a_definition():
