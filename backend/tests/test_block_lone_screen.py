@@ -5,6 +5,7 @@ from __future__ import annotations
 import csv
 import json
 import math
+import os
 import random
 import sqlite3
 import statistics
@@ -576,6 +577,7 @@ def test_run_as_a_script_it_takes_the_same_freeze(tmp_path):
          "--source", str(tmp_path), "--out", str(tmp_path / "out"),
          "--freeze", str(tmp_path / "freeze.json")],
         capture_output=True, text=True, check=False,
+        env={**os.environ, "PYTHONPATH": str(ROOT / "backend")},  # CI sets none
     )  # fmt: skip
     assert done.returncode == 2, done.stderr
     refused = json.loads(done.stdout)["refused"]
