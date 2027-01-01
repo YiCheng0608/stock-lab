@@ -290,6 +290,17 @@ def test_a_sale_that_waits_chooses_again_every_evening():
     ]  # fmt: skip
 
 
+def test_a_seat_that_cannot_be_sold_keeps_its_reserve_from_the_next_one():
+    """Both chose the evening before: seat 0 is stuck, seat 1 still takes the second
+    name.  Seat 0 chooses again that evening, and the first is still there."""
+
+    lists = {5: [30, 31, 32], 6: [30, 31, 32]}
+    moves = tool.play(
+        NAMES, YES, lists.get, {5: [0, 1]}, lambda s, j: s != 0 or j >= 7, always
+    )
+    assert [(m.seat, m.dealt, m.new) for m in moves] == [(1, 6, 31), (0, 7, 30)]
+
+
 def test_a_seat_never_sold_keeps_its_name_and_session_60_is_the_last_open():
     asked = []
 
