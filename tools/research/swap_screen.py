@@ -63,7 +63,7 @@ VERSION = 1
 DESIGN = "2012"
 TOOL = "swap_screen"
 _ISSUE = "https://github.com/YiCheng0608/stock-lab/issues/"
-DECISION = ""  # the approval; empty: --inventory only
+DECISION = _ISSUE + "2012#issuecomment-8277097534"  # empty: --inventory only
 RULING = _ISSUE + "1314#issuecomment-8275758110"
 LABEL = fs.LABEL
 
@@ -81,6 +81,7 @@ CODES = ("SUP", "MARG", "LIQ")
 NAMES = {"SUP": "失去另一榜支持", "MARG": "融資擁擠", "LIQ": "流動性跌破 1,000 張"}
 # the recount this must give back with the old treatment (evidence/1314/recount-171)
 RECOUNT = {"SUP": 2752, "MARG": 2966, "LIQ": 5413}
+APPROVED = {"SUP": 2752, "MARG": 3043, "LIQ": 5529}  # the swaps the approval is for
 RECOUNT_MISSING = {"SUP": (0, 0), "MARG": (376, 418), "LIQ": (248, 378)}
 
 ScreenError = fs.ScreenError
@@ -102,6 +103,7 @@ class Tape:
     margin: list[float | None]
     why: list[str | None]
     base: list[int]
+    barred: tuple[int, ...] = ()  # days of a halt that have a bar all the same
 
 
 def tape(
@@ -135,7 +137,8 @@ def tape(
         else:
             why.append("no_trade" if d in none else "unknown")
     volume = [0.0 if w == "no_trade" else v for v, w in zip(traded, why, strict=True)]
-    return Tape(traded, volume, [margins.get(d) for d in axis], why, base)
+    barred = tuple(t for t in range(size) if halted[t] and traded[t] is not None)
+    return Tape(traded, volume, [margins.get(d) for d in axis], why, base, barred)
 
 
 def missing(one: Tape, low: int, high: int) -> str | None:
@@ -145,16 +148,11 @@ def missing(one: Tape, low: int, high: int) -> str | None:
         return "unknown"
     if one.why[high] in ("delisted", HALT):
         return one.why[high]
-    if low < one.base[high]:
-        return HALT
-    return next(
-        (
-            one.why[t] or "unknown"
-            for t in range(low, high + 1)
-            if one.volume[t] is None
-        ),
-        None,
-    )
+    # a hole since the last halt ends the watch, also while the days are too few
+    for t in range(max(low, one.base[high]), high + 1):
+        if one.volume[t] is None:
+            return one.why[t] or "unknown"
+    return HALT if low < one.base[high] else None
 
 
 def crowded(one: Tape, u: int) -> bool | str:
@@ -164,9 +162,9 @@ def crowded(one: Tape, u: int) -> bool | str:
     if gone:
         return gone
     new, old = one.margin[u], one.margin[u - WINDOW]
-    for t in (u, u - WINDOW):
-        if one.margin[t] is None:  # never filled in
-            return SKIP if one.why[t] == "no_trade" else "no_margin"
+    gaps = {one.why[t] for t in (u, u - WINDOW) if one.margin[t] is None}
+    if gaps:  # never filled in; passed over only when no-trade days are all of it
+        return SKIP if gaps == {"no_trade"} else "no_margin"
     base = math.fsum(one.volume[u - WINDOW : u]) / WINDOW
     return (new - old) * LOTS >= base if base > 0 else "no_volume"
 
@@ -324,6 +322,7 @@ class Book:
     batches: list[Batch]
     tapes: dict[int, Tape]
     before: dict[str, list[list[Watch]]]  # the recount's treatment
+    symbols: Mapping[int, tuple[str, str, str]] = field(default_factory=dict)
 
 
 def batches_of(
@@ -392,7 +391,7 @@ def build(db: Path, source: Path) -> Book:
         tapes = read_tapes(con, axis, {n for b in batches for n in b.names}, since)
     finally:
         con.close()
-    return watched(Book(axis, h2, others, batches, tapes, {}))
+    return watched(Book(axis, h2, others, batches, tapes, {}, symbols))
 
 
 def watched(book: Book) -> Book:
@@ -552,6 +551,22 @@ def _tally(found: Iterable[Watch]) -> dict[str, Any]:
     return dict(sorted(count.items()))
 
 
+def halted_bars(book: Book) -> dict[str, Any]:
+    """The bars inside a halt (the bar counts, as ``TradingHalt`` says), over the days
+    any window of a seat reads, and whose they are."""
+
+    days: Counter = Counter()
+    for b in book.batches:
+        for n in b.names:
+            for t in book.tapes[n].barred:
+                if b.at - 1 - WINDOW <= t < b.at + HOLD:
+                    days["/".join(book.symbols[n][:2]), book.axis[t]] += 1
+    return {
+        "seat_days": sum(days.values()),
+        "which": [[name, day, count] for (name, day), count in sorted(days.items())],
+    }
+
+
 def inventory(book: Book) -> dict[str, Any]:
     batches = book.batches
     seats = TOP * len(batches)
@@ -568,6 +583,7 @@ def inventory(book: Book) -> dict[str, Any]:
         "seats": seats,
         "second_half_from": batches[len(batches) // 2].day,
         "names": len(book.tapes),
+        "bars_in_a_halt": halted_bars(book),
         "definitions": {},
     }
     for code in CODES:
@@ -1047,10 +1063,20 @@ def measured(
             },
             "twins": twins,
             "nominated": nominated,
+            "outcome": outcome(nominated, blocks),
         },
         priced,
         moves,
     )
+
+
+def outcome(nominated: str | None, blocks: Mapping[str, Any]) -> str:
+    """Fixed before any return: a nominee better only by its cash stops the whole
+    batch, and no second one takes its place."""
+
+    if nominated is None:
+        return "stopped"
+    return "only_by_cash" if blocks[nominated]["only_by_cash"] else "nominated"
 
 
 # --- what is frozen -------------------------------------------------------------------------------------------
@@ -1062,7 +1088,7 @@ def definitions_sha256() -> str:
     mine = (
         Tape, tape, missing, crowded, thin, Watch, watch, Move, play, Batch, batches_of,
         read_tapes, build, watched, Draws, twins_of, undone, state_of, margin_step, net_until,
-        Priced, own_orders, simulate, curve, check_engine, moved_block, measured,
+        Priced, own_orders, simulate, curve, check_engine, moved_block, measured, outcome,
     )  # fmt: skip
     theirs = (
         fs.stored_lists, fs.pooled, fs.centred, fs.gap, fs.group, fs.percentile_95,
@@ -1127,6 +1153,11 @@ def stopped_by(counted: Mapping[str, Any]) -> list[str]:
     each = counted["definitions"]
     problems = [
         f"{c}: not the recount" for c in CODES if not each[c]["recount"]["same"]
+    ]
+    problems += [
+        f"{c}: {each[c]['swaps']} swaps, approved for {APPROVED[c]}"
+        for c in CODES
+        if each[c]["swaps"] != APPROVED[c]
     ]
     kept = [c for c in CODES if each[c]["kept"]]
     if len(kept) < MIN_DEFINITIONS:
@@ -1262,6 +1293,16 @@ def summary_lines(report: Mapping[str, Any]) -> list[str]:
     base, line = report["H2"]["groups"], report["curves"]["H2"]
     ranges = ["差（百分點）", "95% 區間（120 日區塊）", "95% 區間（60 日區塊）"]
     only = [c for c in CODES if blocks[c]["only_by_cash"]]
+    ends_as = {
+        "stopped": "沒有，整批停",
+        "nominated": f"{report['nominated']}（最多到前瞻觀察）",
+        "only_by_cash": f"{report['nominated']} 過線，但改善只來自留現金：不支持換股、不登記，"
+        "也不改提名第二名，整批停",
+    }
+    unpaired = "、".join(
+        f"{c} {KIND_NAMES[k]} {t['not_drawn'][c]:.2f} 席"
+        for k, t in twins.items() for c in CODES if t["not_drawn"][c]
+    )  # fmt: skip
     return [
         f"# 第二批歷史初篩（{TOOL} 第 {VERSION} 版，#{DESIGN}）", "", f"**{LABEL}。**", "",
         f"- 核准：[決定]({DECISION})；定義：[裁決]({RULING})；提名門檻：[標準化的分數]({fs.BAR})",
@@ -1273,10 +1314,18 @@ def summary_lines(report: Mapping[str, Any]) -> list[str]:
         f"- 提名門檻 {report['best_random_p95']:.2f}（"
         + "、".join(f"{KIND_NAMES[k]} {v['threshold']:.2f}" for k, v in twins.items())
         + "）；分數取兩種抽法較低的，門檻取較高的",
-        f"- 提名：{report['nominated'] or '沒有，整批停'}",
+        f"- 提名：{ends_as[report['outcome']]}",
         f"- 改善只來自留現金、不支持換股的：{'、'.join(only) or '沒有'}",
         "- 「20 日視窗贏」是每個 20 個交易日的窗裡報酬高於一直抱到期的比例，不是贏過大盤或母體，也不是每席的勝率",
-        "- 滑價是固定的，證明不了退出成本真的變低", "",
+        f"- 隨機換股抽不滿的（每個種子平均）：{unpaired + '，沒有完全配對' if unpaired else '沒有'}",
+        "", "## 限制", "",
+        "- 兩種抽法取低的分數、高的門檻，偏保守，可能漏掉真的有用的",
+        "- 每年重抽的順位整年固定，後來才看得到資料的席次比較容易被抽到，不是完全均勻",
+        "- SUP 和隨機換股比，對 SUP 不利：它換掉的是買進時另一榜也選到的，#1985 公開過這一類每筆多 1.44 個百分點"
+        "（區間含 0）。沒過只能寫「分不出來」或「沒有比隨機換股好」，不能寫成「失去支持沒有用」",
+        "- 融資觸發後多半 5 日內就恢復，可能只是在門檻附近來回；量縮可能是惜售",
+        "- 滑價是固定的，證明不了退出成本真的變低",
+        "- 換進來的是當天最強的 H2，贏過一直抱到期可能只是換成新的強股", "",
         "## 和一直抱到期比，每席扣成本後", "",
         *hp.table(["代號", "定義", *ranges, "前半", "後半", "勝率", "最大回撤", "年換手", "買到的席次",
                    "20 日視窗贏", *(f"隨機（{KIND_NAMES[k]}）平均／標準差／分數" for k in twins)], main),

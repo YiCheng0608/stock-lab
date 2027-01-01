@@ -181,6 +181,42 @@ def test_a_halt_with_bars_on_its_days_still_parts_the_shares():
     assert [tool.thin(one, u) for u in (52, 70, 71)] == ["halt", "halt", False]
 
 
+def test_a_hole_soon_after_a_halt_is_not_hidden_by_it():
+    """Trading again on day 55, a hole on day 56, due on the tenth day: that seat was
+    never seen again, and it counts as unexplained, not as halted."""
+
+    at = 55 + 9 - tool.HOLD
+    one = tape(halts=[(50, 55)], holes=[56])
+    assert [tool.thin(one, u) for u in (55, 56, 57, 64)] == ["halt"] + ["unknown"] * 3
+    for value in (tool.thin, tool.crowded):
+        found = watch(value, one, at=at + 21)
+        assert (found.how, found.began) == ("unknown", True)
+    assert watch(tool.thin, tape(halts=[(50, 55)]), at=at + 21).how == "never"
+
+
+@pytest.mark.parametrize("quiet, blank", [(60, 40), (40, 60)])
+def test_a_balance_nobody_reported_is_not_hidden_by_a_no_trade_day(quiet, blank):
+    def margin(t):
+        return None if t in (quiet, blank) else 0.0
+
+    assert tool.crowded(tape(margin=margin, no_trade=[quiet]), 60) == "no_margin"
+    assert tool.crowded(tape(margin=margin, no_trade=[quiet, blank]), 60) == "skip"
+
+
+def test_bars_inside_a_halt_are_counted_by_seat():
+    names = list(range(1, 21))
+    bars = {d: 2_000.0 * LOT for d in AXIS}
+    tapes = {n: tape() for n in names}
+    tapes[3] = tool.tape(AXIS, bars, {}, [], [(AXIS[50], AXIS[52])], AXIS[-1])
+    made = [tool.Batch(i, AXIS[i], names) for i in (0, 69, 72)]
+    found = tool.Book(AXIS, [], [], made, tapes, {})
+    found.symbols = {n: ("TWSE", str(n), "") for n in names}
+    assert tool.halted_bars(found) == {  # 72 reads from day 51 on
+        "seat_days": 5,
+        "which": [["TWSE/3", AXIS[50], 2], ["TWSE/3", AXIS[51], 3]],
+    }
+
+
 def test_after_the_last_bar_and_without_a_reason_the_watch_ends():
     gone = watch(tool.thin, tape(last=59))
     assert (gone.how, gone.day, gone.began) == ("delisted", 21, True)
@@ -483,10 +519,11 @@ def test_the_whole_report(monkeypatch, tmp_path):
             )
     head = {"tool_commit": "x", "definitions_sha256": "y", "h2_again": {"days": 1}}
     text = "\n".join(tool.summary_lines({**head, **fields, **blocks}))
-    assert all(name in text for name in tool.NAMES.values()) and text.count("## ") == 5
+    assert all(name in text for name in tool.NAMES.values()) and text.count("## ") == 6
     tool.write_seats(tmp_path, panel, book, priced, moves)
     with (tmp_path / "seats.csv").open(encoding="utf-8") as handle:
         assert sum(1 for _ in handle) == 1 + 20 * len(book.batches)
+    book.symbols = panel.symbols
     json.dumps(tool.inventory(tool.watched(book)), default=str)
 
 
@@ -505,7 +542,11 @@ def test_undone_needs_five_sessions_before_the_due_day():
 def counted(shares, same=True):
     return {
         "definitions": {
-            code: {"recount": {"same": same}, "kept": share >= tool.MIN_SHARE}
+            code: {
+                "recount": {"same": same},
+                "kept": share >= tool.MIN_SHARE,
+                "swaps": tool.APPROVED[code],
+            }
             for code, share in zip(tool.CODES, shares, strict=True)
         }
     }
@@ -516,6 +557,19 @@ def test_too_few_swaps_or_another_recount_stop_the_batch():
     assert "dropped" in tool.stopped_by(counted((0.09, 0.12, 0.2)))[0]
     assert "only" in tool.stopped_by(counted((0.09, 0.09, 0.2)))[0]
     assert len(tool.stopped_by(counted((0.2, 0.2, 0.2), same=False))) == 3
+
+
+def test_other_swaps_than_the_approved_ones_stop_it():
+    found = counted((0.11, 0.12, 0.2))
+    found["definitions"]["MARG"]["swaps"] += 1
+    assert tool.stopped_by(found) == ["MARG: 3044 swaps, approved for 3043"]
+
+
+def test_a_nominee_better_only_by_cash_stops_the_batch():
+    blocks = {"SUP": {"only_by_cash": True}, "LIQ": {"only_by_cash": False}}
+    assert tool.outcome("SUP", blocks) == "only_by_cash"  # LIQ does not step in
+    assert tool.outcome("LIQ", blocks) == "nominated"
+    assert tool.outcome(None, blocks) == "stopped"
 
 
 def test_no_option_changes_a_definition():
