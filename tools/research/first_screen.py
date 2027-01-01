@@ -28,7 +28,8 @@ kinds of twins the lower score must pass the higher bar.  How
 the seats' sources lose together is described next to it and nominates nothing.
 
 Before a new list is traded, H2's whole exploration segment must come out of the
-engine again cell by cell as #864 stored it; any difference stops the run
+engine again cell by cell as #864 stored it, by the ±10% limit #864 used on every
+date (``limits_of_864``; all else here goes by the date); any difference stops the run
 (exit 3).  The outputs carry no clock (``timings.json`` apart).
 
 There is no option for a segment, a signal, a number of names or a seed.
@@ -50,6 +51,7 @@ import sys
 import time
 from bisect import bisect_left
 from collections import Counter, defaultdict
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
@@ -949,15 +951,38 @@ def curves(
     return out
 
 
+@contextmanager
+def limits_of_864(ctx: er.Context):
+    """±10% on every date, as the tools had it when #864 ran: #922 put ±7% before
+    2015-06-01 the day after.  For the reconciliation alone; the rule by date and
+    an empty quote cache are back afterwards, after an error too."""
+
+    rules = lib._load("exit_research")
+    by_date = rules.daily_limit
+
+    def forget() -> None:
+        ctx.quotes.clear()
+        ctx.quotes_session = -1
+
+    forget()
+    rules.daily_limit = lambda _trading_date: rules.LIMIT
+    try:
+        yield
+    finally:
+        rules.daily_limit = by_date
+        forget()
+
+
 def same_as_864(ctx: er.Context, db: Path, source: Path, out: Path) -> dict[str, Any]:
-    """H2's whole exploration segment again, cell by cell."""
+    """H2's whole exploration segment again, cell by cell, by #864's limits."""
 
     issue, folder, column, _ = ss.STORED["H2"]
     for name in ("equity", "picks", "trades"):
         key = f"{issue}/{folder}/{name}.csv"
         if hashlib.sha256((source / key).read_bytes()).hexdigest() != ss.FILES[key]:
             raise ScreenError(f"{key} is not the stored file")
-    result = er.run_one(ctx, db, "X2", er.EXPLORATION)
+    with limits_of_864(ctx):
+        result = er.run_one(ctx, db, "X2", er.EXPLORATION)
     ss.write_run(out / "h2", column, result, ctx.market.panel, True)
     problems = ss.same_h2(source / issue / folder, out / "h2", True)
     if problems:

@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import hashlib
 import random
 import statistics
 import sys
 from array import array
 from collections import Counter
 from datetime import date, timedelta
+from fractions import Fraction
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -463,3 +465,74 @@ def test_the_whole_report_from_lists_and_prices(monkeypatch, tmp_path):
     assert counted["signal_dates"] == count
     assert counted["h2_tied"]["dates_all_20_at_high"] == 0
     assert counted["definitions"]["REV"]["swapped_mean"] == 5
+
+
+# --- the reconciliation's price limit ---------------------------------------------------------------
+
+
+@pytest.mark.parametrize("fails", [False, True])
+def test_only_the_reconciliation_goes_by_ten_percent(monkeypatch, tmp_path, fails):
+    """#864 ran before #922.  Inside, 2015-05-29 is ±10% and no old quote is
+    left; after it, an error included, ±7% and an empty cache."""
+
+    rules = lib._load("exit_research")
+    old, new = date(2015, 5, 29), date(2015, 6, 1)
+    by_date = rules.daily_limit
+    ctx = SimpleNamespace(
+        quotes={1: "before"}, quotes_session=7, market=SimpleNamespace(panel=None)
+    )
+    seen = []
+
+    def run_one(given, _db, name, segment):
+        seen.append((name, segment, dict(given.quotes), given.quotes_session))
+        seen.append((rules.daily_limit(old), rules.daily_limit(new)))
+        given.quotes[1], given.quotes_session = "inside", 9
+        if fails:
+            raise RuntimeError("stopped")
+        return {"window": {"days": 2}, "excess": {"population": {"t": 1.0}}}
+
+    for name in ("equity", "picks", "trades"):
+        path = tmp_path / f"864/exploration/X2/{name}.csv"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("x", encoding="utf-8")
+        digest = hashlib.sha256(b"x").hexdigest()
+        monkeypatch.setitem(tool.ss.FILES, f"864/exploration/X2/{name}.csv", digest)
+    monkeypatch.setattr(tool.er, "run_one", run_one)
+    monkeypatch.setattr(tool.ss, "write_run", lambda *_args: None)
+    monkeypatch.setattr(tool.ss, "same_h2", lambda *_args: [])
+    if fails:
+        with pytest.raises(RuntimeError):
+            tool.same_as_864(ctx, None, tmp_path, tmp_path)
+    else:
+        assert tool.same_as_864(ctx, None, tmp_path, tmp_path) == {"days": 2, "t": 1.0}
+    assert seen == [
+        ("X2", "exploration", {}, -1),
+        (Fraction(1, 10), Fraction(1, 10)),
+    ]
+    assert rules.daily_limit is by_date
+    assert rules.daily_limit(old) == Fraction(7, 100)
+    assert rules.daily_limit(new) == Fraction(1, 10)
+    assert ctx.quotes == {} and ctx.quotes_session == -1
+
+
+def test_one_differing_cell_still_stops(monkeypatch, tmp_path):
+    monkeypatch.setattr(tool.ss, "FILES", dict.fromkeys(tool.ss.FILES, "another"))
+    (tmp_path / "864/exploration/X2").mkdir(parents=True)
+    (tmp_path / "864/exploration/X2/equity.csv").write_text("x", encoding="utf-8")
+    with pytest.raises(tool.ScreenError, match="not the stored file"):
+        tool.same_as_864(None, None, tmp_path, tmp_path)
+    digest = hashlib.sha256(b"x").hexdigest()
+    monkeypatch.setattr(tool.ss, "FILES", dict.fromkeys(tool.ss.FILES, digest))
+    for name in ("picks", "trades"):
+        (tmp_path / f"864/exploration/X2/{name}.csv").write_text("x", encoding="utf-8")
+    result = {"window": {"days": 2}, "excess": {"population": {"t": 1.0}}}
+    monkeypatch.setattr(tool.er, "run_one", lambda *_args: result)
+    monkeypatch.setattr(tool.ss, "write_run", lambda *_args: None)
+    monkeypatch.setattr(
+        tool.ss, "same_h2", lambda *_args: ["equity.csv: 1 rows differ"]
+    )
+    ctx = SimpleNamespace(
+        quotes={}, quotes_session=-1, market=SimpleNamespace(panel=None)
+    )
+    with pytest.raises(tool.ScreenError, match="1 rows differ"):
+        tool.same_as_864(ctx, None, tmp_path, tmp_path)
