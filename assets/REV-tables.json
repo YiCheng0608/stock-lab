@@ -1,0 +1,87 @@
+{
+  "version": 1,
+  "design": "868",
+  "watch": "REV",
+  "kind": "前瞻觀察（初篩提名）",
+  "note": "初篩提名的對象：只在探索段初篩過、沒有跑過驗證段，不是通過；只當紀錄，不判下架，判到「輸給基準」也只記錄；放上頁面另由使用者決定",
+  "entry": {
+    "kind": "前瞻觀察（初篩提名）",
+    "source": "first_screen",
+    "source_version": 1,
+    "code": "REV",
+    "definitions_sha256": "bdf92f1b5a36f7fa841a70381e0ca97481b4b63fbb41aa5c7b90c0b375b92166",
+    "since": "2027-01-01",
+    "min_days": 60,
+    "registered": "https://github.com/YiCheng0608/stock-lab/issues/2007#issuecomment-8273321354"
+  },
+  "definition": {
+    "label": "H2 前 20 名排除月營收年增率最低的 5 檔，由第 21～25 名遞補",
+    "base": "H2",
+    "signal": "revenue_yoy",
+    "sign": -1,
+    "swap": 5,
+    "top": 20,
+    "hold": 60,
+    "rule": "feature_evidence.revenue_yoy 最小的 5 檔離開；訊號算到 T−1，缺值不排除，由 H2 第 21～25 名遞補；first_screen 第 1 版 bdf92f1b"
+  },
+  "command": "python tools/research/forward_watch.py --db /copy/stock.db --watch REV --out /o/REV",
+  "tool_commit": "ef1f098ad09ac853eb23339277bb8afe07e2439e",
+  "copy": {
+    "latest": "2026-12-30",
+    "alembic": "0089_news_feed_themes_index",
+    "mtime": "2026-12-31T05:42:29.072797+00:00"
+  },
+  "rule": {
+    "slippage_bps": 5.0,
+    "fee": 0.001425,
+    "tax": 0.003,
+    "min_t": 2.0
+  },
+  "since": "2027-01-01",
+  "cutoff": "2026-12-30",
+  "first_signal": null,
+  "first_session": null,
+  "last_session": null,
+  "signal_days": 0,
+  "days": 0,
+  "min_days": 60,
+  "verdict": "樣本不足",
+  "excess": {
+    "taiex": {
+      "days": 0,
+      "mean": null,
+      "annual": null,
+      "t": null
+    },
+    "population": {
+      "days": 0,
+      "mean": null,
+      "annual": null,
+      "t": null
+    }
+  },
+  "absolute": {
+    "days": 0,
+    "mean": null
+  },
+  "curves": {
+    "taiex": {
+      "days": 0
+    },
+    "REV": {
+      "days": 0
+    },
+    "population": {
+      "days": 0
+    }
+  },
+  "win": null,
+  "counts": {},
+  "coverage": {},
+  "against_base": {
+    "daily": null,
+    "trades": null
+  },
+  "elapsed_seconds": 29.704358904156834,
+  "peak_memory_gb": 0.3224678039550781
+}

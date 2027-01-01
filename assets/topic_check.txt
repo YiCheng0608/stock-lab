@@ -1,0 +1,61 @@
+重複：X7［沒有通過（探索段）］事件：月營收公布：事件日調倉
+  原單 #697、#867；docs/spec/evidence.md 第 1 輪；相同：營收成長
+  重開條件：索引沒有記，請看原單
+  放行：索引沒有記重開條件，統籌決定 https://github.com/YiCheng0608/stock-lab/issues/2004#issuecomment-8272301696
+重複：A2［沒有通過（探索段）］基本面：長期營收成長的反向（不在原本的四個方向裡）：每月 10 日的事件日，`sales_growth_36`（最近 12 個月營收合計 …
+  原單 #1006、#1011；docs/spec/evidence.md 第 17 輪；相同：營收成長
+  重開條件：索引沒有記，請看原單
+  放行：索引沒有記重開條件，統籌決定 https://github.com/YiCheng0608/stock-lab/issues/2004#issuecomment-8272301696
+重複：D3［不登記］月營收連續年增，連 12 個月年增、以雜湊取 20 檔
+  原單 #1038；docs/spec/evidence.md 第 19 輪；相同：營收成長
+  重開條件：索引沒有記，請看原單
+  放行：索引沒有記重開條件，統籌決定 https://github.com/YiCheng0608/stock-lab/issues/2004#issuecomment-8272301696
+重複：X3［沒有通過（探索段）］籌碼＋基本面：只取 `revenue_yoy` > 0，依 `institutional_flow_20`（三大法人 20 日淨買超 ÷ …
+  原單 #697、#867；docs/spec/evidence.md 第 1 輪；相同：營收成長
+  重開條件：索引沒有記，請看原單
+  放行：索引沒有記重開條件，統籌決定 https://github.com/YiCheng0608/stock-lab/issues/2004#issuecomment-8272301696
+重複：BZ1［前瞻觀察］營收獲利：營收與獲利剛加速的公司，20 日內還在被市場重估：`revenue_yoy` 與 `eps_growth_yield_raw` …
+  原單 #1607、#1636、#1685；docs/spec/evidence.md 第 59 輪；相同：營收成長
+  重開條件：索引沒有記，請看原單
+  放行：索引沒有記重開條件，統籌決定 https://github.com/YiCheng0608/stock-lab/issues/2004#issuecomment-8272301696
+重複：第 60 輪考慮過 2［不登記］候選池 K＝15、K＝20 的任何排序（BZ1：營收獲利：營收與獲利剛加速的公司，20 日內還在被市場重估：`revenue_yoy` 與…
+  原單 #1701；docs/spec/evidence.md 第 60 輪；相同：營收成長
+  重開條件：索引沒有記，請看原單
+  放行：索引沒有記重開條件，統籌決定 https://github.com/YiCheng0608/stock-lab/issues/2004#issuecomment-8272301696
+重複：C3［沒有通過（探索段）］投信買超、月營收年增的 S1 選股，另加「融資沒有暴增」
+  原單 #884；docs/spec/evidence.md 第 4 輪；相同：營收成長
+  重開條件：索引沒有記，請看原單
+  放行：索引沒有記重開條件，統籌決定 https://github.com/YiCheng0608/stock-lab/issues/2004#issuecomment-8272301696
+重複：X4［前瞻觀察］籌碼＋基本面：只取 `revenue_yoy` > 0 且 `eps_growth_yield` > 0，依「最新一季 EPS × 4 ÷…
+  原單 #697、#867；docs/spec/evidence.md 第 1 輪；相同：營收成長
+  重開條件：索引沒有記，請看原單
+  放行：索引沒有記重開條件，統籌決定 https://github.com/YiCheng0608/stock-lab/issues/2004#issuecomment-8272301696
+重複：S2［沒有通過（探索段）］投信近 5 日買超天數多、月營收年增 > 0 的先，拿掉大盤濾網（同 S1，其餘不變）
+  原單 #867；docs/spec/evidence.md 第 2 輪；相同：營收成長
+  重開條件：索引沒有記，請看原單
+  放行：索引沒有記重開條件，統籌決定 https://github.com/YiCheng0608/stock-lab/issues/2004#issuecomment-8272301696
+重複：C1［沒有通過（探索段）］投信買超、月營收年增的 S1 選股，另加「屬於前 5 個強勢族群」（族群強度）
+  原單 #884；docs/spec/evidence.md 第 4 輪；相同：營收成長
+  重開條件：索引沒有記，請看原單
+  放行：索引沒有記重開條件，統籌決定 https://github.com/YiCheng0608/stock-lab/issues/2004#issuecomment-8272301696
+重複：C4［沒有通過（探索段）］投信買超、月營收年增的 S1 選股，停損換成成交量最集中價位帶的下緣
+  原單 #884；docs/spec/evidence.md 第 4 輪；相同：營收成長
+  重開條件：索引沒有記，請看原單
+  放行：索引沒有記重開條件，統籌決定 https://github.com/YiCheng0608/stock-lab/issues/2004#issuecomment-8272301696
+重複：S1［沒有通過（探索段）］投信近 5 日買超天數多、月營收年增 > 0 的先，加權指數站上 60 日均線才進（大盤濾網），收盤下方的進場區、停損 2×ATR14、目…
+  原單 #867；docs/spec/evidence.md 第 2 輪；相同：營收成長
+  重開條件：索引沒有記，請看原單
+  放行：索引沒有記重開條件，統籌決定 https://github.com/YiCheng0608/stock-lab/issues/2004#issuecomment-8272301696
+重複：S3［沒有通過（探索段）］投信近 5 日買超天數多、月營收年增 > 0 的先，大盤濾網，停損收窄到 1×ATR14（同 S1，其餘不變）
+  原單 #867；docs/spec/evidence.md 第 2 輪；相同：營收成長
+  重開條件：索引沒有記，請看原單
+  放行：索引沒有記重開條件，統籌決定 https://github.com/YiCheng0608/stock-lab/issues/2004#issuecomment-8272301696
+重複：C2［沒有通過（探索段）］月營收年增的 S1 選股，排序換成土洋同買：外資與投信同一天都買超的天數
+  原單 #884；docs/spec/evidence.md 第 4 輪；相同：營收成長
+  重開條件：索引沒有記，請看原單
+  放行：索引沒有記重開條件，統籌決定 https://github.com/YiCheng0608/stock-lab/issues/2004#issuecomment-8272301696
+文件提過 keywords，已說明不同：revenue_yoy 在這些地方是排序鍵、篩選條件或特徵檢定（X3、X4、X7、BZ1 等）；本單是另一個角色：只從凍結的 H2 前 20 名拿掉最低的 5 檔，而且只登記新資料，不重跑歷史。用它當排除條件的只有 first_screen 的 REV，就是本單的提名
+留言 8239658193 已說明不同：那一則是持有期間月營收年增率由正轉負就提早出場（出場規則，未開）；本單是進場前從名單排除，持有期固定 60 日，不改出場
+結果：放行，憑上面寫的重開條件或不同之處，請統籌核對
+（#1314 的留言 175 則都讀了，比對其中統籌寫的 174 則）
+exit 0

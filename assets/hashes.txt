@@ -1,0 +1,17 @@
+first_screen 1 bdf92f1b5a36f7fa841a70381e0ca97481b4b63fbb41aa5c7b90c0b375b92166
+explore_research 2 600dc942361847eb9591425b4eb97ce4178b477695ff34fc234e45a665ebec63
+X4 前瞻觀察 ok
+H2 通過驗證 ok
+H2-product 已進產品 ok
+F2 前瞻觀察 ok
+P2 前瞻觀察 ok
+A1 前瞻觀察 ok
+X4-product 已進產品 ok
+C1 前瞻觀察（組合） ok
+BZ1 前瞻觀察 ok
+CC3 前瞻觀察 ok
+TZS 研究預覽 ok
+TZT 研究預覽 ok
+TZW 研究預覽 ok
+REV 前瞻觀察（初篩提名） ok
+(上面沒有列就是兩個檔和 master 相同)
