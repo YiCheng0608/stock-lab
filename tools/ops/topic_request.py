@@ -1,7 +1,11 @@
 """The request to look for the next research topics (Issue #1963, #1969; the steps around it
 in docs/ops/COORDINATOR_REFERENCE.md 找題請求).
 
-When the table of the research list (#1314) has no 候選 row left, patrol.sh lists one
+With fewer than two candidates and an open slot, patrol first offers a local screen
+(#2003). Its claim expires after ACCEPT, with one retry per mechanism. It cannot spend
+external search classes, replace a pending batch or create a research Issue.
+
+When the table of the research list (#1314) has no 候選 row left, patrol.sh can list one
 request with its command and the coordinator sends it with this script to workflow.json's
 close_notify_to; without that name nothing here does anything. How many research Issues are
 open does not matter: the last candidate dispatched is enough.
@@ -173,7 +177,7 @@ class Unread(Exception):
 # --- the state --------------------------------------------------------------------------
 
 
-def candidates(body: str) -> list[int]:
+def inventory(body: str) -> dict:
     """The 候選 rows of the research list, read by topic_index.list_rows. That skips a line
     it does not know, which here would be a candidate missed, so every line of the table
     must be a row of a known state."""
@@ -199,7 +203,11 @@ def candidates(body: str) -> list[int]:
     for row in rows:
         if row["state"] not in STATES:
             raise Unread(f"#{LIST_ISSUE} 第 {row['row']} 項的狀態不認得")
-    return sorted(row["row"] for row in rows if row["state"] == "候選")
+    cells = index.directions(rows)
+    return {
+        "candidates": sorted(row["row"] for row in rows if row["state"] == "候選"),
+        **({"cells": cells} if cells else {}),
+    }
 
 
 def list_state(doc) -> dict:
@@ -236,7 +244,7 @@ def list_state(doc) -> dict:
             f"#{LIST_ISSUE} 最新 {len(comments)} 則留言裡沒有統籌的「決定：」，更早的沒讀到"
         )
     return {
-        "candidates": candidates(body),
+        **inventory(body),
         "research": sorted(numbers),
         "decision": decision,
     }
@@ -406,15 +414,16 @@ def open_request(requests: dict[str, dict], now: int) -> dict | None:
         (
             r
             for r in _not_over(requests)
-            if r["kind"] in kinds and _held_for(r, now) < SEARCH
+            if r["kind"] in kinds
+            and _held_for(r, now) < (ACCEPT if _screen(r) else SEARCH)
         ),
         None,
     )
 
 
 def last_round(requests: dict[str, dict]) -> dict | None:
-    """The request whose result was recorded last."""
-    ended = [r for r in requests.values() if r["kind"] == "result"]
+    """The last external round. Local screens cannot replace its restart."""
+    ended = [r for r in requests.values() if r["kind"] == "result" and not _screen(r)]
     return max(ended, key=lambda r: r["ended_line"], default=None)
 
 
@@ -425,7 +434,7 @@ def planned(requests: dict[str, dict], now: int) -> dict | None:
     if last is None or "next" not in last:
         return None
     for r in requests.values():
-        if r["line"] < last["ended_line"] or r["kind"] in _NEVER:
+        if _screen(r) or r["line"] < last["ended_line"] or r["kind"] in _NEVER:
             continue
         if r["kind"] == "sending" or _held_for(r, now) < SEARCH:
             return None
@@ -457,11 +466,16 @@ def today(requests: dict[str, dict], now: int) -> dict[str, int]:
     return used(requests, _taipei_day(commitments.iso(now)))
 
 
+def _same_state(state: dict, other: dict | None) -> bool:
+    """Generated cells do not reset the external request budget or its restart."""
+    return bool(other and all(state[k] == other[k] for k in PARTS))
+
+
 def _blocked(plan: dict | None, state: dict, now: int) -> bool:
     return bool(
         plan
         and plan.get("blocked")
-        and state == plan["end_state"]
+        and _same_state(state, plan["end_state"])
         and not _come(plan, now)
     )
 
@@ -471,10 +485,49 @@ def _restart(plan: dict | None, now: int) -> bool:
     return bool(plan and plan.get("blocked") and _come(plan, now))
 
 
+def _screen(r: dict) -> bool:
+    return r.get("event", "").startswith("screen:")
+
+
+def refill(requests: dict, state: dict, now: int, held: bool) -> tuple[str, str] | None:
+    """One pass per mechanism, independent of literature limits and monthly waits."""
+    if (
+        held
+        or len(state["research"]) >= slots.RESEARCH_LIMIT
+        or len(state["candidates"]) >= 2
+        or open_request(requests, now)
+        or any(r["kind"] == "sending" for r in requests.values())
+        or (
+            _come(planned(requests, now), now)
+            and due(requests, state, now, held)[0] == "ask"
+        )
+    ):
+        return None
+    for cell, topic in state.get("cells", {}).items():
+        event = f"screen:{cell}"
+        prior = [
+            r
+            for r in requests.values()
+            if r.get("event", "").split(":")[:2] == ["screen", cell]
+        ]
+        if any(r["kind"] == "result" for r in prior) or len(prior) >= 2:
+            continue
+        if prior:
+            event += ":retry"
+        return event, (
+            f"候選 {len(state['candidates'])}/2，初篩{'逾時補位' if prior else '預補'}：{topic}。"
+            f"{COMMAND} claim --event {event} --owner <對話ID> --note '{cell}'。"
+            "只盤點名單、查重；有差異才提報，無題寫缺口。研究等待中。"
+        )
+    return None
+
+
 def exploration(
     requests: dict, state: dict, now: int, held: bool
 ) -> tuple[str, str] | None:
-    """Fall back to local discovery only if the normal send path cannot proceed."""
+    """Offer local screens first, then exploration when sending is unavailable."""
+    if local := refill(requests, state, now, held):
+        return local
     if held or len(state["research"]) >= slots.RESEARCH_LIMIT:
         return None
     kind, _ = due(requests, state, now, held)
@@ -514,7 +567,7 @@ def due(
     today), "blocked" (no evidence before the restart), "again" (the request returned was not seen to arrive: its own id and text once
     more) or "ask". One known not to have arrived is sent again only while the text would be
     the same. HELD: the daily window, asked of in_daily when not given."""
-    if state["candidates"]:
+    if state["candidates"] and not _screen(open_request(requests, now) or {}):
         return "candidates", None
     open_ = open_request(requests, now)
     if open_ and open_["kind"] == "sent":
@@ -533,7 +586,8 @@ def due(
     if not (unknown or _come(plan, now)) and any(
         r["kind"] == "result"
         and _taipei_day(r["ended"]) == day
-        and state in (r["state"], r.get("end_state"))
+        and not _screen(r)
+        and (_same_state(state, r["state"]) or _same_state(state, r.get("end_state")))
         for r in every
     ):
         # Said although nothing is due (#1969 AC-2), but not in the daily window.
@@ -546,7 +600,9 @@ def due(
         return "again", unknown[-1]
     if full:
         return "limit", None
-    failed = [r for r in every if r["kind"] == "failed" and r["state"] == state]
+    failed = [
+        r for r in every if r["kind"] == "failed" and _same_state(state, r["state"])
+    ]
     if (
         failed
         and failed[-1]["body"]
@@ -587,6 +643,8 @@ def said(
     who, command = name(), f"{COMMAND} send"
     use = today(requests, now)
     if kind == "searching":
+        if _screen(request):
+            return f"初篩找題中：{request['owner']}，用 {COMMAND} result --request-id {request['request_id']} --searched-none --no-next <理由>"
         at = commitments.taipei(request.get("accepted", request["at"]))[5:]
         how = f"{who} 已接手" if "body" in request else "已記下有人在找"
         if "event" in request:
@@ -728,6 +786,8 @@ def wake(logs: str, now: int, held: bool) -> tuple[list[tuple[str, str]], str]:
     if (
         not isinstance(state, dict)
         or not PARTS <= set(state)
+        or not isinstance(state["candidates"], list)
+        or not isinstance(state.get("cells", {}), dict)
         or not isinstance(state["research"], list)
     ):
         return [], f"{STATE} 讀不懂"
@@ -735,6 +795,16 @@ def wake(logs: str, now: int, held: bool) -> tuple[list[tuple[str, str]], str]:
     if local:
         key, line = local
         last = last_round(requests)
+        if key.startswith("screen:"):
+            since = get(doc, "seen.since")
+            if since and commitments._valid_iso(since) and not key.endswith(":retry"):
+                stamps = [
+                    since,
+                    *(r["ended"] for r in requests.values() if r["kind"] == "result"),
+                ]
+                if close_notify._age(max(stamps), now) >= ACCEPT:
+                    return [(f"unclaimed:{key}", "仍無人領，現任統籌補位。" + line)], ""
+            return [local], ""
         if (
             last
             and not _come(planned(requests, now), now)
@@ -851,7 +921,7 @@ def compose(
             "只有 exit 0 且印出領取成功的對話能接手，其餘立即停止。"
             f"領取後請明確回「接手」並附對話 ID 和本輪編號；{ACCEPT // 3600} 小時內沒回，由統籌補位。\n"
             "從未覆蓋績效缺口與新證據找不同機制，先探索，不直接登記。"
-            "先回題目並確認無人重複，等統籌裁決才查文獻。查重、開單前四項與登記標準照舊，"
+            "先回題目並確認無人重複，等統籌裁決才查文獻。初篩按角色查重、整批凍結；正式登記標準照舊，"
             "派工只由統籌做。\n"
             "找完請回一則：合格的題目；沒有的話，列試過的題目、不開的原因與重開條件。"
             "同一則寫明實際搜過、篩讀過的類別（跨夜的寫哪一天查的），以及下一批的資料、"
@@ -949,6 +1019,8 @@ def _said(text: str, option: str) -> str:
 
 def _event_key(event: str) -> bool:
     """One canonical source timestamp per trigger, never the time of receipt."""
+    if event.startswith("screen:"):
+        return bool(re.fullmatch(r"screen:[a-f0-9]{16}(:retry)?", event))
     if event.startswith("explore:"):
         return bool(re.fullmatch(r"explore:[a-z0-9-]+:[0-9-]+", event))
     if event.startswith("issue:"):
@@ -987,7 +1059,7 @@ def acquire(log, event: str, owner: str, note: str) -> int:
     if not _event_key(event):
         raise Refused(
             64,
-            "--event 請沿用巡查列的 explore 鍵或用 request:<請求 UUID>、item:<編號>@YYYY-MM-DDTHH:MM（台北）或 issue:<單號>@<通知的 UTC 關單時間>",
+            "--event 請沿用巡查列的 screen 或 explore 鍵或用 request:<請求 UUID>、item:<編號>@YYYY-MM-DDTHH:MM（台北）或 issue:<單號>@<通知的 UTC 關單時間>",
         )
     event, note = _said(event, "--event"), _said(note, "--note")
     state, later = live_state(log[0]), None
@@ -997,9 +1069,15 @@ def acquire(log, event: str, owner: str, note: str) -> int:
         if in_daily(now):
             raise Refused(1, "daily 時段不領取，放行後再試")
         left = CLASSES - today(requests, now)["classes"]
-        if left <= 0:
+        local_only = event.startswith("screen:")
+        if local_only:
+            offer = refill(requests, state, now, False)
+            if not offer or offer[0] != event:
+                raise Refused(3, "初篩已領取或失效，請重新巡查")
+            left = 0
+        if not local_only and left <= 0:
             raise Refused(1, f"今天已實查 {CLASSES - left} 類，台北隔日再查")
-        if state["candidates"]:
+        if not local_only and state["candidates"]:
             raise Refused(1, "已有候選，請先開單")
         if any(r.get("event") == event for r in requests.values()):
             raise Refused(3, "這個事件已領取，不要再查")
@@ -1020,7 +1098,7 @@ def acquire(log, event: str, owner: str, note: str) -> int:
             if active or pending:
                 raise Refused(3, "有人在找或送達待確認，不要再查")
             rid = str(uuid.uuid4())
-            plan = planned(requests, now)
+            plan = None if local_only else planned(requests, now)
             if _blocked(plan, state, now):
                 raise Refused(3, "尚未到重啟時間，有新依據請先由統籌在 #1314 留決定")
             if event.startswith("explore:"):
@@ -1239,6 +1317,11 @@ def result(log: tuple[str, str], args) -> int:
             r for r in reversed(requests.values()) if r["kind"] not in _NEVER
         ):
             raise Refused(3, "已經補位，舊結果不能寫入")
+        if _screen(request):
+            if _held_for(request, close_notify._now()) >= ACCEPT:
+                raise Refused(3, "初篩領取已過期，請重新巡查")
+            if fields["searched"] or "next" in fields:
+                raise Refused(64, "本機初篩只用 --searched-none 和 --no-next，外搜另領")
         if immediate:
             if in_daily(close_notify._now()):
                 raise Refused(1, "daily 時段不能續查，請改填放行後的時間")

@@ -1084,3 +1084,104 @@ def test_the_replay_compares_a_topic_with_earlier_ones_only(entries, monkeypatch
     )
     table = topic_replay.table(list(results.values()))
     assert any(x.startswith("| 當時登記的 |") for x in table)
+
+
+def test_screen_role_changes_the_decision(entries):
+    case = CASES["1830 調參"]["topic"]
+    topic = dict(case, kind="初篩")
+    one = [e for e in entries if e["id"] == "CK1"]
+    assert judge(topic, one)[0] == ti.UNJUDGED
+    assert judge(dict(topic, role="排序"), one)[0] == ti.REPEAT
+    other = dict(topic, role="排除")
+    assert judge(other, one)[0] == ti.SUSPECT
+    assert judge(explained(other, one), one)[0] == ti.NEW
+    row = dict(
+        one[0], kind=ti.ROW, data="初篩", mechanism="【排除】" + case["mechanism"]
+    )
+    assert judge(other, [row])[0] == ti.REPEAT
+    assert judge(dict(other, role="補席"), [row])[0] == ti.SUSPECT
+
+
+def test_screen_requires_frozen_whole_batch_and_never_returns_a_verdict(tmp_path):
+    batch = dict(
+        batch="batch1",
+        decision="https://github.com/YiCheng0608/stock-lab/issues/2004#issuecomment-123",
+        base="A",
+        size=20,
+        days=60,
+        validation_seen=True,
+        seed=9,
+        control="同日同數隨機替換，取整批最大差",
+        definitions=[dict(id=x, role="排除", signal=x, direction="低") for x in "ab"],
+    )
+    row = dict(
+        first_delta=1,
+        second_delta=2,
+        mean_delta=1.5,
+        win_rate=0.5,
+        drawdown=0.1,
+        turnover=0.1,
+        coverage=1,
+        beat_20d=None,
+    )
+    results = dict(
+        batch="batch1",
+        segment="探索段",
+        sha256=ti.definition_hash(batch),
+        best_random_p95=1,
+        results={"a": row, "b": dict(row, first_delta=-1)},
+    )
+    with pytest.raises(FileNotFoundError):
+        ti.screen(tmp_path, "results", results)
+    for bad in (
+        [],
+        batch["definitions"] * 5,
+        [dict(batch["definitions"][0], role="其他")],
+    ):
+        with pytest.raises(ti.SourceError):
+            ti.screen(tmp_path, "freeze", dict(batch, definitions=bad))
+    assert ti.screen(tmp_path, "freeze", batch)["count"] == 2
+    with pytest.raises(FileExistsError):
+        ti.screen(tmp_path, "freeze", dict(batch, seed=10))
+    for patch in (
+        dict(results={"a": row}),
+        dict(segment="驗證段"),
+        dict(sha256="other"),
+        dict(verdict="有效"),
+        dict(results={"a": row, "b": dict(row, verdict="通過")}),
+    ):
+        with pytest.raises(ti.SourceError):
+            ti.screen(tmp_path, "results", {**results, **patch})
+    saved = ti.screen(tmp_path, "results", results)
+    assert saved["nominee"] == "a" and saved["forward_only"]
+    assert (
+        json.loads((tmp_path / "results.json").read_text())["results"]
+        == results["results"]
+    )
+    with pytest.raises(FileExistsError):
+        ti.screen(tmp_path, "results", results)
+
+
+def test_screen_inventory_and_role_handoff(tmp_path):
+    rows = [dict(item="凍結 H2、X4、F2", state="完成", row=160)]
+    assert "輪流" in next(iter(ti.directions(rows).values()))
+    rows.append(
+        dict(item="第一批初篩 H2、X4、F2 輪流取榜與排除", state="進行中", row=170)
+    )
+    assert len(ti.directions(rows)) == 3
+    rows.append(dict(item="【排序】H2/X4/F2", state="等", row=171))
+    assert len(ti.directions(rows)) == 2
+    for n, folder in enumerate(
+        ("864/exploration/X2", "867/explore-x/X4", "944/exploration/F2")
+    ):
+        path = tmp_path / folder / "picks.csv"
+        path.parent.mkdir(parents=True)
+        path.write_text(
+            "signal_date,rank,exchange,symbol\n"
+            + "".join(f"2018-01-01,{i},TWSE,{n}{i}\n" for i in range(1, 21))
+        )
+    out = ti.coverage(tmp_path)
+    assert out["paired_days"] == 1 and out["changed_seats"] == 13
+    path.write_text("signal_date,rank,exchange,symbol\n2020-01-02,1,TWSE,001\n")
+    with pytest.raises(ti.SourceError):
+        ti.coverage(tmp_path)
