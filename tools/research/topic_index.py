@@ -753,10 +753,17 @@ def comparable(kind: str, entries: list[dict], row: int | None = None) -> list[d
     for e in entries:
         if e["kind"] == ROW:
             if e["id"] == f"#{LIST_ISSUE} 第 {row} 項" or (
-                kind != "初篩" and _row_kind(e) != ("工具" if tool else kind)
+                kind != "初篩"
+                and not (kind == HYPOTHESIS and e["data"] == "初篩")
+                and _row_kind(e) != ("工具" if tool else kind)
             ):
                 continue
-            if not tool and e["issues"] and set(e["issues"]) <= told:
+            if (
+                not tool
+                and e["data"] != "初篩"
+                and e["issues"]
+                and set(e["issues"]) <= told
+            ):
                 continue
         elif kind == DATA and e["kind"] != DATA:
             continue
@@ -798,8 +805,16 @@ def matches(topic: dict, entries: list[dict], lexicon: dict) -> list[dict]:
                     (r for r in ROLES if e["mechanism"].startswith(f"【{r}】")), None
                 )
                 if prior is None and e["kind"] == HYPOTHESIS:
-                    prior = "排序"
-                if prior:
+                    prior = (
+                        "進出場"
+                        if e["id"] in {"S3", "C4", "CP1", "CP2", "CP3", "CP4"}
+                        else "排序"
+                    )
+                if e["kind"] == ROW and (
+                    not prior or e["data"] in ("工具", "資料", "資料回補", "資料評估")
+                ):
+                    verdict = SUSPECT
+                elif prior:
                     verdict = REPEAT if prior == topic["role"] else SUSPECT
         elif rare or len(same) >= SHARED or paper:
             verdict = SUSPECT
@@ -1427,15 +1442,36 @@ def directions(rows: list[dict]) -> dict[str, str]:
                 and ("輪流取榜" if role == "補席" else role) in item
             ):
                 occupied.add((role, "H2/X4/F2"))
+    # Previously evaluated signals retain their role even before structured tags.
+    used = {("排除", "融資"), ("進出場", "月營收")}
+    if any(
+        2004 in row.get("issues", []) or "第一批歷史初篩" in row["item"] for row in rows
+    ):
+        used.update(("排除", name) for name in ("月營收", "股價淨值比", "三大法人"))
+    signals = {
+        "月營收": "年增轉負",
+        "股價淨值比": "高於同業中位數",
+        "三大法人": "合計淨賣超",
+        "融資": "餘額增加",
+        "董監持股": "持股比例下降",
+    }
     cells = {}
     for group, source in groups.items():
         for role, action in ACTIONS.items():
-            if (role, group) in occupied:
-                continue
             tag = f"【{role}】{group}"
-            cells[hashlib.sha256(tag.encode()).hexdigest()[:16]] = (
-                f"{tag} {action}；對 {group.split('/')[0]} 同日同檔數，來源第 {source} 項"
-            )
+            if role in ("排除", "進出場"):
+                for name, condition in signals.items():
+                    key = f"{tag}【{name}】"
+                    if (role, name) in used or any(key in r["item"] for r in rows):
+                        continue
+                    step = "跳過並遞補" if role == "排除" else "提前換股"
+                    cells[hashlib.sha256(key.encode()).hexdigest()[:16]] = (
+                        f"{key} 已公布資料{condition}才{step}，先數觸發席次；對照同日同數隨機{step}，無差異就停，來源第 {source} 項"
+                    )
+            elif (role, group) not in occupied:
+                cells[hashlib.sha256(tag.encode()).hexdigest()[:16]] = (
+                    f"{tag} {action}；對 {group.split('/')[0]} 同日同檔數，來源第 {source} 項"
+                )
     return cells
 
 
@@ -1469,7 +1505,7 @@ def next_step(doc: dict, entries: list[dict]) -> tuple[int, list[str]]:
     rows = list_rows(repo["list"]["body"])
     open_rows = [r for r in rows if r["state"] == "候選"]
     if len(open_rows) < 2:
-        lines.extend(f"初篩待查重：{topic}" for topic in directions(rows).values())
+        lines.append("初篩候補請看 patrol.sh 的即時領取命令（含歷次退題）")
     streak = barren(entries)
     stop = len(streak) >= 2
     if stop:
@@ -1617,8 +1653,18 @@ def definition_hash(batch: dict) -> str:
         size=positive,
         days=positive,
         validation_seen=lambda x: type(x) is bool,
-        definitions=lambda ds: _items(
-            ds, id=_text, signal=_text, direction=_text, role=lambda r: r in ROLES
+        definitions=lambda ds: isinstance(ds, list)
+        and all(
+            isinstance(d, dict)
+            and _item(
+                {"control_only": False, **d},
+                id=_text,
+                signal=_text,
+                direction=_text,
+                role=lambda r: r in ROLES,
+                control_only=lambda x: type(x) is bool,
+            )
+            for d in ds
         ),
     ) or not decided(batch):
         raise SourceError("初篩缺定義、對照或統籌決定")
@@ -1668,10 +1714,12 @@ def screen(directory: Path, stage: str, payload: dict) -> dict:
             or set(payload["results"]) != ids
         ):
             raise SourceError("只收與凍結雜湊相符、完整的探索段初篩結果")
+        controls = {d["id"] for d in batch["definitions"] if d.get("control_only")}
         eligible = []
         for key, row in payload["results"].items():
             if not _item(
                 row,
+                score=_finite,
                 first_delta=_finite,
                 second_delta=_finite,
                 mean_delta=_finite,
@@ -1684,7 +1732,8 @@ def screen(directory: Path, stage: str, payload: dict) -> dict:
                 raise SourceError(f"{key} 初篩欄位不符，不接受正式判定")
             if (
                 min(row["first_delta"], row["second_delta"]) > 0
-                and row["mean_delta"] > payload["best_random_p95"]
+                and key not in controls
+                and row["score"] > payload["best_random_p95"]
             ):
                 eligible.append((row["mean_delta"], key))
         record = {

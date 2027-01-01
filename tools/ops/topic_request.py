@@ -204,9 +204,15 @@ def inventory(body: str) -> dict:
         if row["state"] not in STATES:
             raise Unread(f"#{LIST_ISSUE} 第 {row['row']} 項的狀態不認得")
     cells = index.directions(rows)
+    known = any(
+        "【同持期三榜：" in row["item"]
+        or "第一批歷史初篩" in row["item"]
+        or row["type"] == "初篩"
+        for row in rows
+    )
     return {
         "candidates": sorted(row["row"] for row in rows if row["state"] == "候選"),
-        **({"cells": cells} if cells else {}),
+        **({"cells": cells} if cells or known else {}),
     }
 
 
@@ -423,7 +429,11 @@ def open_request(requests: dict[str, dict], now: int) -> dict | None:
 
 def last_round(requests: dict[str, dict]) -> dict | None:
     """The last external round. Local screens cannot replace its restart."""
-    ended = [r for r in requests.values() if r["kind"] == "result" and not _screen(r)]
+    ended = [
+        r
+        for r in requests.values()
+        if r["kind"] == "result" and not _screen(r) and not r.get("separate")
+    ]
     return max(ended, key=lambda r: r["ended_line"], default=None)
 
 
@@ -434,7 +444,12 @@ def planned(requests: dict[str, dict], now: int) -> dict | None:
     if last is None or "next" not in last:
         return None
     for r in requests.values():
-        if _screen(r) or r["line"] < last["ended_line"] or r["kind"] in _NEVER:
+        if (
+            _screen(r)
+            or r.get("separate")
+            or r["line"] < last["ended_line"]
+            or r["kind"] in _NEVER
+        ):
             continue
         if r["kind"] == "sending" or _held_for(r, now) < SEARCH:
             return None
@@ -503,6 +518,7 @@ def refill(requests: dict, state: dict, now: int, held: bool) -> tuple[str, str]
         )
     ):
         return None
+    status = "有研究單在途" if state["research"] else "研究等待中"
     for cell, topic in state.get("cells", {}).items():
         event = f"screen:{cell}"
         prior = [
@@ -517,7 +533,12 @@ def refill(requests: dict, state: dict, now: int, held: bool) -> tuple[str, str]
         return event, (
             f"候選 {len(state['candidates'])}/2，初篩{'逾時補位' if prior else '預補'}：{topic}。"
             f"{COMMAND} claim --event {event} --owner <對話ID> --note '{cell}'。"
-            "只盤點名單、查重；有差異才提報，無題寫缺口。研究等待中。"
+            f"只盤點名單、查重；有差異才提報，無題寫缺口。{status}。"
+        )
+    if "cells" in state:
+        return (
+            "exhausted",
+            "初篩格子已用完，缺可區別的新資料類別或同持期底名單，請統籌補充來源與反例。",
         )
     return None
 
@@ -526,7 +547,7 @@ def exploration(
     requests: dict, state: dict, now: int, held: bool
 ) -> tuple[str, str] | None:
     """Offer local screens first, then exploration when sending is unavailable."""
-    if local := refill(requests, state, now, held):
+    if (local := refill(requests, state, now, held)) and local[0] != "exhausted":
         return local
     if held or len(state["research"]) >= slots.RESEARCH_LIMIT:
         return None
@@ -644,7 +665,7 @@ def said(
     use = today(requests, now)
     if kind == "searching":
         if _screen(request):
-            return f"初篩找題中：{request['owner']}，用 {COMMAND} result --request-id {request['request_id']} --searched-none --no-next <理由>"
+            return f"初篩找題中：{request['owner']}，用 {COMMAND} result --request-id {request['request_id']} --none --text <原因> --data <資料> --gap <缺口> --searched-none --no-next <理由>"
         at = commitments.taipei(request.get("accepted", request["at"]))[5:]
         how = f"{who} 已接手" if "body" in request else "已記下有人在找"
         if "event" in request:
@@ -663,7 +684,7 @@ def said(
             f"由統籌補位就跑 {COMMAND} taken --note <在找什麼>"
         )
     if kind == "blocked":
-        return f"找題阻塞：{request['blocked']}，{_plan(request['next'])}，缺口：{request['next']['gap']}"
+        return f"找題阻塞：{request['blocked']}，{_plan(request['next'])}，缺口：{request['next']['gap']}。其他方向可用 taken --note <方向> --data <資料> --gap <缺口>"
     if kind == "limit":
         return f"找題：#{LIST_ISSUE} 沒有「候選」，{_spent(use)}，隔天再算"
     if kind == "ask":
@@ -713,6 +734,8 @@ def _seen(logs: str, state: dict | None, at: str) -> dict | None:
     if state is None:
         return old
     new = {"candidates": bool(state["candidates"]), "research": state["research"]}
+    if "cells" in state:
+        new["full"] = len(state["candidates"]) >= 2
     same = isinstance(old, dict) and all(old.get(k) == v for k, v in new.items())
     return {**new, "since": (same and old.get("since")) or at}
 
@@ -750,9 +773,11 @@ def patrol(logs: str, now: int, answer: str) -> list[str]:
         return [f"找題請求：判定不了（{why}）"]
     local = exploration(requests, state, now, in_daily(now))
     if local:
-        return [local[1]]
+        empty = refill(requests, state, now, in_daily(now))
+        return [local[1]] + ([empty[1]] if empty and empty[0] == "exhausted" else [])
     line = said(requests, *due(requests, state, now), now)
-    return [line] if line else []
+    empty = refill(requests, state, now, in_daily(now))
+    return ([line] if line else []) + ([empty[1]] if empty else [])
 
 
 def wake(logs: str, now: int, held: bool) -> tuple[list[tuple[str, str]], str]:
@@ -795,16 +820,33 @@ def wake(logs: str, now: int, held: bool) -> tuple[list[tuple[str, str]], str]:
     if local:
         key, line = local
         last = last_round(requests)
+        if key.startswith("explore:") and "cells" in state:
+            day = _taipei_day(commitments.iso(now))
+            return [
+                (
+                    f"exhausted:{day}",
+                    "初篩格子已用完，缺新資料類別或同持期底名單。" + line,
+                )
+            ], ""
         if key.startswith("screen:"):
             since = get(doc, "seen.since")
-            if since and commitments._valid_iso(since) and not key.endswith(":retry"):
+            epoch = f"{_taipei_day(commitments.iso(now))}:{since}"
+            if since and commitments._valid_iso(since):
                 stamps = [
                     since,
                     *(r["ended"] for r in requests.values() if r["kind"] == "result"),
                 ]
+                if key.endswith(":retry"):
+                    stamps.extend(
+                        commitments.iso(commitments._epoch(r["at"]) + ACCEPT)
+                        for r in requests.values()
+                        if r.get("event") == key.removesuffix(":retry")
+                    )
                 if close_notify._age(max(stamps), now) >= ACCEPT:
-                    return [(f"unclaimed:{key}", "仍無人領，現任統籌補位。" + line)], ""
-            return [local], ""
+                    return [
+                        (f"unclaimed:{key}:{epoch}", "仍無人領，現任統籌補位。" + line)
+                    ], ""
+            return [(f"{key}:{epoch}", line)], ""
         if (
             last
             and not _come(planned(requests, now), now)
@@ -830,6 +872,9 @@ def wake(logs: str, now: int, held: bool) -> tuple[list[tuple[str, str]], str]:
         if held or today(requests, now)["classes"] >= CLASSES:
             return [], ""
         return [(f"accept:{request['request_id']}", line)], ""
+    empty = refill(requests, state, now, held)
+    if empty and empty[0] == "exhausted":
+        return [(f"exhausted:{_taipei_day(commitments.iso(now))}", empty[1])], ""
     if kind != "ask" and not (kind == "again" and request["kind"] == "failed"):
         return [], ""
     day, plan = _taipei_day(commitments.iso(now)), planned(requests, now)
@@ -1053,7 +1098,21 @@ def _say_carried(batch: dict) -> None:
     print(f"記結果要放回或順延這一批就照抄（順延只改 --next-at）：{_copied(batch)}")
 
 
-def acquire(log, event: str, owner: str, note: str) -> int:
+def separate(plan, state, now, data, gap):
+    if not _blocked(plan, state, now):
+        return {}
+    if (
+        not data
+        or not gap
+        or all(
+            _key(plan["next"][k]) == _key(v) for k, v in (("data", data), ("gap", gap))
+        )
+    ):
+        raise Refused(3, "原題尚未到重啟時間，其他方向請帶 --data 與 --gap")
+    return {"separate": {"data": _said(data, "--data"), "gap": _said(gap, "--gap")}}
+
+
+def acquire(log, event: str, owner: str, note: str, data=None, gap=None) -> int:
     """Grant work once across chats, including duplicate deliveries after closure."""
     owner = _said(owner, "--owner")
     if not _event_key(event):
@@ -1099,15 +1158,14 @@ def acquire(log, event: str, owner: str, note: str) -> int:
                 raise Refused(3, "有人在找或送達待確認，不要再查")
             rid = str(uuid.uuid4())
             plan = None if local_only else planned(requests, now)
-            if _blocked(plan, state, now):
-                raise Refused(3, "尚未到重啟時間，有新依據請先由統籌在 #1314 留決定")
+            other = separate(plan, state, now, data, gap)
             if event.startswith("explore:"):
                 local = exploration(requests, state, now, False)
                 if not local or local[0] != event:
                     raise Refused(3, "探索已失效，請重新巡查")
                 if not _come(plan, now):
                     later, plan = plan, None
-            carried = _carried(plan)
+            carried = other or _carried(plan)
             write(
                 log,
                 "taken",
@@ -1126,15 +1184,18 @@ def acquire(log, event: str, owner: str, note: str) -> int:
     return 0
 
 
-def taken(log: tuple[str, str], note: str, owner: str | None = None) -> int:
+def taken(
+    log: tuple[str, str], note: str, owner: str | None = None, data=None, gap=None
+) -> int:
     """Somebody is searching. With a request sent and not accepted for ACCEPT, this is the
     coordinator in the other's place."""
     note, state = _said(note, "--note"), live_state(log[0])
     now = close_notify._now()
     with commitments.locked(log[0], FILE):
         requests = usable(log[0])
-        if _blocked(planned(requests, now), state, now):
-            raise Refused(3, "尚未到重啟時間，有新依據請先由統籌在 #1314 留決定")
+        other = separate(planned(requests, now), state, now, data, gap)
+        if other and in_daily(now):
+            raise Refused(1, "daily 時段不領取")
         open_ = open_request(requests, now)
         late = open_ and open_["kind"] == "sent"
         late = late and close_notify._age(open_["at"], now) >= ACCEPT
@@ -1151,7 +1212,7 @@ def taken(log: tuple[str, str], note: str, owner: str | None = None) -> int:
         use = today(requests, now)
         if use["classes"] >= CLASSES:
             raise Refused(1, f"沒有記：今天已實查 {use['classes']} 類，隔天再算")
-        carried = _carried(planned(requests, now))
+        carried = other or _carried(planned(requests, now))
         if late and "batch" in open_:
             carried = {"batch": open_["batch"]}
         rid = str(uuid.uuid4())
@@ -1317,6 +1378,10 @@ def result(log: tuple[str, str], args) -> int:
             r for r in reversed(requests.values()) if r["kind"] not in _NEVER
         ):
             raise Refused(3, "已經補位，舊結果不能寫入")
+        if request.get("separate") and (
+            about != request["separate"] or "next" in fields
+        ):
+            raise Refused(64, "另領方向請照原資料與缺口回報並用 --no-next，原題保留")
         if _screen(request):
             if _held_for(request, close_notify._now()) >= ACCEPT:
                 raise Refused(3, "初篩領取已過期，請重新巡查")
@@ -1472,6 +1537,8 @@ def main(argv: list[str]) -> int:
     commands.add_parser("send", parents=[common])
     sub = commands.add_parser("claim", parents=[common])
     sub.add_argument("--event", required=True)
+    sub.add_argument("--data")
+    sub.add_argument("--gap")
     sub.add_argument("--owner", required=True)
     sub.add_argument("--note", required=True)
     sub = commands.add_parser("accept", parents=[common])
@@ -1484,6 +1551,8 @@ def main(argv: list[str]) -> int:
         sub = commands.add_parser(command, parents=[common])
         sub.add_argument(option, dest="text", required=True)
         if command == "taken":
+            sub.add_argument("--data")
+            sub.add_argument("--gap")
             sub.add_argument("--owner")
         if command == "result":
             sub.add_argument("--request-id")
@@ -1532,13 +1601,13 @@ def main(argv: list[str]) -> int:
             print("workflow.json 沒有設定 close_notify_to，沒有送也沒有記")
             return 0
         if args.command == "claim":
-            return acquire(log, args.event, args.owner, args.note)
+            return acquire(log, args.event, args.owner, args.note, args.data, args.gap)
         if args.command == "send":
             return send(log)
         if args.command == "accept":
             return accept(log, args.text)
         if args.command == "taken":
-            return taken(log, args.text, args.owner)
+            return taken(log, args.text, args.owner, args.data, args.gap)
         if args.command == "result":
             return result(log, args)
         return drop(log, args.text)

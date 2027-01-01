@@ -185,7 +185,7 @@ patrol 寫心跳檔、讀自己的計數檔與換手標記，不讀排程日誌�
 3. 沒有題目就照 [research-loop](../../.claude/skills/research-loop/SKILL.md) 留「沒有可開的項目」與重開條件，並跑 `patrol.sh --no-topic`。不為了接續而重開沒過的題目，也不放寬條件。
    - 沒有題目時，由 GPT-assistant（`close_notify_to` 的對象）主動獨立查重、提案（#1 [決定 8113355168](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-8113355168)）；它也找不到合格的，才列試過的題目、不開的原因與重開條件。統籌照 research-loop 找題照舊。
    - **不等結案才找下一批**（#1 [決定 8117907800](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-8117907800)）：#1314 沒有「候選」時，`patrol.sh` 會列「要請 GPT-assistant 找題」與命令，照著跑就好，不自己另外送。派出最後一張或駁回最後一個候選之後，在同一輪再跑一次 `patrol.sh`。對方回了接手、自己先說要找，或回了結果，也要用同一個工具記下，見[找題請求](#找題請求)。
-   - 提回來的合格題目先寫進 #1314，有空額就派；查重、開單前四項與登記標準照舊。
+   - 提回來的合格題目先寫進 #1314，有空額就派；初篩照[歷史初篩](../spec/evidence.md#歷史初篩)整批凍結，不套診斷四項。其他題照原准入規則。
    - 任一方開始查之前，先用 Orca 告訴對方題目，對方回有沒有人在查。
    - 提案由統籌以 `決定：` 核准後才開單。派工只由統籌做，同一題就不會派兩次。
 4. 通知 Home Chat：把下面四欄寫成一個 UTF-8 檔，跑 `python3.12 tools/ops/close_notify.py send <單號> --file <檔>`。細節見[結案通知](#結案通知)。
@@ -226,7 +226,7 @@ patrol 寫心跳檔、讀自己的計數檔與換手標記，不讀排程日誌�
 
 1. 巡查從 #1314 已完成的凍結名單列出未做的角色。用印出的 `claim --event screen:…` 與完整對話 ID 領取，先查重，再依 [research-loop](../../.claude/skills/research-loop/SKILL.md) 提報。無人時只自動比對清單結構、列出來源、對照、可行性檢查與待領命令。不得自動查文獻、讀報酬、派工或升級。
 2. 只盤點 #1985 探索段可用 `python3.12 tools/research/topic_index.py coverage <evidence/1985/out/source>`。只取三榜 picks.csv 的 signal_date、rank、exchange、symbol，列訊號日交集、雙方滿 20 檔的日數、輪取相對 H2 換掉的總席次和輸入摘要。這是名單層檢查，未檢查成交。留盤點輸出與時間。另記上一張結案至下一實驗第一筆實際執行紀錄的秒數與憑證。只有派工、查重、盤點或有人領取時仍寫「等待中」。
-3. 統籌裁決後用 `result --request-id <編號> --none --text <原因> --data <資料> --gap <缺口> --searched-none --no-next <缺什麼>`，已加候選改用 `--proposal`。再巡查下一格。這條路沿用同一把鎖與日誌，兩小時後拒絕舊結果，同格補位一次，之後換格。拒絕過的格子不因換日或換手重試。原本等待月檢的時間保留，阻塞僅限原題。新來源仍先問使用者。
+3. 統籌裁決後用 `result --request-id <編號> --none --text <原因> --data <資料> --gap <缺口> --searched-none --no-next <缺什麼>`，已加候選改用 `--proposal`。再巡查下一格。這條路沿用同一把鎖與日誌，兩小時後拒絕舊結果，同格補位一次，之後換格。拒絕過的格子不因換日或換手重試。原本等待月檢的時間保留，阻塞僅限原題。其他外搜用 `claim --event item:…`、`claim --event issue:…` 或 `taken` 加 `--data <資料> --gap <缺口>`，另領時照原值回報並用 `--no-next`，不取代舊批次。新來源仍先問使用者。
 4. 下列請求、額度及跨日規則用於外部找題。候選耗盡、有研究空額且外搜有餘額時，統籌處理下列交接。
 
 

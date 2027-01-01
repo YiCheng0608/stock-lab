@@ -70,7 +70,7 @@
   | 請求送達滿 2 小時沒回接手 | `topic_due:accept:<request_id>` |
   | `claim` 或立即續領滿 2 小時未結束，核對是否中斷（#1981） | `topic_due:check:<request_id>` |
   | 有研究空額且可請求，當天沒有「候選」，沒有其他到期事件（#1991） | `topic_due:empty:<台北日>:<起點>:<上輪編號>:<在途單號>` |
-  | 初篩預補、無人領取或領取逾時，見[找題請求](COORDINATOR_REFERENCE.md#找題請求) | `topic_due:screen:<格子>`、`topic_due:unclaimed:screen:<格子>`、`topic_due:screen:<格子>:retry` |
+  | 初篩預補、無人領取或領取逾時，見[找題請求](COORDINATOR_REFERENCE.md#找題請求) | `topic_due:[unclaimed:]screen:<格子>[:retry]:<台北日>:<起點>`，領取鍵不含日期和起點。用盡時每天至多一則 `topic_due:exhausted:<台北日>` |
   | 當天已請過或通知滿額，改由統籌探索（#1989） | `topic_due:explore:<上輪編號>:<台北日>` |
   | 上輪結束滿兩小時仍未領取探索，且非指定批次到期 | `topic_due:unclaimed:explore:<上輪編號>:<台北日>` |
 

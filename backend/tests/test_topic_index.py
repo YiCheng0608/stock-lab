@@ -1089,16 +1089,20 @@ def test_the_replay_compares_a_topic_with_earlier_ones_only(entries, monkeypatch
 def test_screen_role_changes_the_decision(entries):
     case = CASES["1830 調參"]["topic"]
     topic = dict(case, kind="初篩")
-    one = [e for e in entries if e["id"] == "CK1"]
+    one = ti.load(ti.INDEX)
     assert judge(topic, one)[0] == ti.UNJUDGED
     assert judge(dict(topic, role="排序"), one)[0] == ti.REPEAT
     other = dict(topic, role="排除")
     assert judge(other, one)[0] == ti.SUSPECT
     assert judge(explained(other, one), one)[0] == ti.NEW
     row = dict(
-        one[0], kind=ti.ROW, data="初篩", mechanism="【排除】" + case["mechanism"]
+        next(e for e in one if e["id"] == "CK1"),
+        kind=ti.ROW,
+        data="初篩",
+        mechanism="【排除】" + case["mechanism"],
     )
     assert judge(other, [row])[0] == ti.REPEAT
+    assert judge(case, [row])[0] == ti.REPEAT
     assert judge(dict(other, role="補席"), [row])[0] == ti.SUSPECT
 
 
@@ -1115,6 +1119,7 @@ def test_screen_requires_frozen_whole_batch_and_never_returns_a_verdict(tmp_path
         definitions=[dict(id=x, role="排除", signal=x, direction="低") for x in "ab"],
     )
     row = dict(
+        score=2,
         first_delta=1,
         second_delta=2,
         mean_delta=1.5,
@@ -1168,9 +1173,10 @@ def test_screen_inventory_and_role_handoff(tmp_path):
     rows.append(
         dict(item="第一批初篩 H2、X4、F2 輪流取榜與排除", state="進行中", row=170)
     )
-    assert len(ti.directions(rows)) == 3
+    rows[-1]["issues"] = [2004]
+    assert len(ti.directions(rows)) == 7
     rows.append(dict(item="【排序】H2/X4/F2", state="等", row=171))
-    assert len(ti.directions(rows)) == 2
+    assert len(ti.directions(rows)) == 6
     for n, folder in enumerate(
         ("864/exploration/X2", "867/explore-x/X4", "944/exploration/F2")
     ):
@@ -1185,3 +1191,60 @@ def test_screen_inventory_and_role_handoff(tmp_path):
     path.write_text("signal_date,rank,exchange,symbol\n2020-01-02,1,TWSE,001\n")
     with pytest.raises(ti.SourceError):
         ti.coverage(tmp_path)
+
+
+@pytest.mark.parametrize(
+    "change,expected",
+    [
+        ({"score": 1}, None),
+        ({"first_delta": 0}, None),
+        ({"second_delta": 0}, None),
+        ({"score": 2}, "b"),
+        ({"score": float("nan")}, "error"),
+        ({"score": True}, "error"),
+    ],
+)
+def test_screen_score_boundary(tmp_path, change, expected):
+    batch = dict(
+        batch="b",
+        decision=DECISION,
+        base="H2",
+        size=20,
+        days=60,
+        seed=1,
+        control="配對",
+        validation_seen=False,
+        definitions=[
+            dict(id=x, role="排除", signal=x, direction="低", control_only=x == "c")
+            for x in "abc"
+        ],
+    )
+    saved = ti.screen(tmp_path, "freeze", batch)
+    row = dict(
+        score=2,
+        mean_delta=3,
+        first_delta=1,
+        second_delta=1,
+        win_rate=0.5,
+        drawdown=0.2,
+        turnover=0.1,
+        coverage=1,
+        beat_20d=None,
+    )
+    payload = dict(
+        batch="b",
+        segment="探索段",
+        sha256=saved["sha256"],
+        best_random_p95=1,
+        results={
+            "a": {**row, **change},
+            "b": {**row, **change},
+            "c": dict(row, mean_delta=9),
+        },
+    )
+    if expected == "error":
+        with pytest.raises(ti.SourceError):
+            ti.screen(tmp_path, "results", payload)
+    else:
+        result = ti.screen(tmp_path, "results", payload)
+        assert result["nominee"] == expected and result["forward_only"] is False
