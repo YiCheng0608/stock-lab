@@ -27,6 +27,7 @@ import first_screen as fs  # noqa: E402
 import momentum_gap as mg  # noqa: E402
 import portfolio_research as pr  # noqa: E402
 
+DEFINITIONS_SHA256 = "324242139f94f0ddd1de9faf6516c282bd5317a6a9370f03071039325dd1fa82"
 EXCLUDE_SCREEN_SHA256 = (
     "c059242a2ce730abc3026c351c1ad45a1ca465e298d5103277c6c16d12a19710"
 )
@@ -415,6 +416,18 @@ def test_what_a_score_reads_is_fixed():
     assert "產業" not in tool.reading(2.0, 2.2, only)
 
 
+def test_losing_by_the_discount_alone_is_not_put_on_the_industries():
+    """Decision 8280252895: all four pass 2.00, 2.03 ÷ 1.0258 does not."""
+
+    each = {"day": 9.0, "year": 2.5, "size": 2.3, "industry": 2.03}
+    found = tool.reading(1.979, 2.0, each)
+    assert found == "四種抽法都過，打過集中程度的折扣後沒過，不提名"
+    for kind in ("size", "industry"):  # one of them not past the bar is enough
+        assert "差別來自產業" in tool.reading(1.9, 2.0, {**each, kind: 2.0})
+    two = tool.reading(1.9, 2.0, {"day": 9.0, "year": 2.5})
+    assert two == "兩種抽法都過，打過集中程度的折扣後沒過，不提名"
+
+
 # --- the inventory ----------------------------------------------------------------------
 
 
@@ -484,6 +497,13 @@ def test_another_count_stops_the_run():
 def test_the_screens_before_are_untouched():
     assert fs.definitions_sha256() == FIRST_SCREEN_SHA256
     assert es.definitions_sha256() == EXCLUDE_SCREEN_SHA256
+
+
+def test_the_definitions_are_the_approved_ones():
+    """Any change of a rule, a number or a seed is another batch."""
+
+    assert tool.definitions_sha256() == DEFINITIONS_SHA256
+    assert tool.DECISION.endswith("2017#issuecomment-8280252895")
 
 
 MISSED = [  # by #2014's hash, review 8279479963

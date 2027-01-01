@@ -71,7 +71,7 @@ DESIGN = "2017"
 TOOL = "block_lone_screen"
 _ISSUE = "https://github.com/YiCheng0608/stock-lab/issues/"
 RULING = _ISSUE + "1314#issuecomment-8279694714"
-DECISION = ""  # empty: --inventory only
+DECISION = _ISSUE + "2017#issuecomment-8280252895"  # empty: --inventory only
 LABEL = fs.LABEL
 
 TOP, HOLD, LAST, DEEP = fs.TOP, fs.HOLD, fs.LAST, es.DEEP
@@ -519,8 +519,10 @@ def reading(score: float, bar: float, each: Mapping[str, float]) -> str:
 
     if score > bar:
         return "分數過線"
-    own = [kind for kind in each if kind not in fs.KINDS]
-    if own and all(each[k] > bar for k in fs.KINDS):
+    if all(v > bar for v in each.values()):
+        count = {2: "兩", 4: "四"}[len(each)]
+        return f"{count}種抽法都過，打過集中程度的折扣後沒過，不提名"
+    if all(each[k] > bar for k in fs.KINDS):  # so one of LONE's own did not pass
         return "只贏一檔一檔抽的兩種：差別來自產業，不提名"
     return "分數沒過線，不提名"
 
