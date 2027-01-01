@@ -376,6 +376,7 @@ python3.12 tools/research/topic_index.py screen results <批次目錄> <結果.j
 - 結果用相同 `batch`、`sha256`，`segment` 固定「探索段」，`best_random_p95` 記整批隨機分數門檻，`results` 以每個定義的代號為鍵。每筆含有限數字 `score`（標準化分數，多種抽法取最低分、門檻取最高值）、`first_delta`、`second_delta`、`mean_delta`（前半、後半、全期平均差）、`win_rate`、`drawdown`、`turnover`、`coverage`、`beat_20d`（20 日視窗報酬勝底名單的比例，無配對用 null）。比率用小數。輸出 `results.json` 含整批結果、`nominee`（無提名為 null）及 `forward_only`。
 - 第二批 [#2012](https://github.com/YiCheng0608/stock-lab/issues/2012)（`2012-1`，持有途中換股，3 個定義）沒有提名，整批停；數字見[第二批歷史初篩](backtest_data.md#第二批歷史初篩)。
 - 第三批 [#2014](https://github.com/YiCheng0608/stock-lab/issues/2014)（`2014-1`，買進前拿掉有警訊的股票，4 個定義）沒有提名，整批停；這一批的分數另有集中程度的折扣，只用在這一批，數字見[第三批歷史初篩](backtest_data.md#第三批歷史初篩)。
+- 第四批 [#2017](https://github.com/YiCheng0608/stock-lab/issues/2017)（`2017-1`，買進前拿掉低價鉅額賣出、或同產業沒有別的名單支持的股票，2 個定義）沒有提名，整批停；一樣有集中程度的折扣，會整個產業一起拿掉的那個定義另加兩種按產業抽的隨機對照，數字見[第四批歷史初篩](backtest_data.md#第四批歷史初篩)。
 
 ## 新策略探索
 
