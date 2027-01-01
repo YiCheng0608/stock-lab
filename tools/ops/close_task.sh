@@ -18,8 +18,9 @@
 #     every worktree `git worktree list` names (the task's own worktree goes through
 #     `orca worktree rm`, never --extra-dir), anything inside a git repo,
 #     $HOME and its parents, / and drive roots, any <data_dir_name> directory and what is
-#     under it, and $STOCK_DATA_DIR. Paths are compared as written and as resolved; one whose resolved form differs (a junction or symlink on the way, an
-#     8.3 short name) is refused outright. A failed orca, gh or git read refuses too;
+#     under it, and $STOCK_DATA_DIR. Paths are compared as written and as resolved; one
+#     whose resolved form differs (a junction or symlink on the way, an 8.3 short name) is
+#     refused outright. A failed orca, gh or git read refuses too;
 #   - every .git inside an --extra-dir is a clone with nothing to lose (extra_repos in
 #     coordinator_json.py, #2008: no uncommitted, untracked or ignored file, no stash, HEAD
 #     and every ref but refs/remotes in origin/master or the PR's merge commit, or a tag
