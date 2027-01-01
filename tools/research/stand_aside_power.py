@@ -39,7 +39,7 @@ SEGMENTS = {
 CONDITIONS = {"台指期 > MA20": "TX", "費半 > MA60": "SOX", "加權指數 > MA60": "TAIEX"}
 WINDOW = {"TX": 20, "SOX": 60, "TAIEX": 60}  # #567 C3B, C4A, C2
 STALE_DAYS = 7  # the last US close may be this old, as in #1852
-CUMULATIVE = rt.REGISTERED + len(CONDITIONS)
+CUMULATIVE = rt.PUBLISHED_REGISTERED + len(CONDITIONS)
 MAIN_HOLD, MAIN_IR = 5, 1.0
 IRS = (0.0, 0.5, 1.0, 1.5)
 # correlation of two days' lists on one session: none, and #1827's lists redrawn yearly
@@ -362,7 +362,7 @@ def published(evidence: Path, process: dict, reps: int) -> list[dict]:
         {
             "cell": "#1827 每日組合，第 1 版，累計 116",
             "stored": {k: row["now"]["both"][k] for k in ("p", "se")},
-            "here": share(*t, n1, n2, rt.REGISTERED, 1),
+            "here": share(*t, n1, n2, rt.PUBLISHED_REGISTERED, 1),
         }
     ]
     name = "甲|b|20"
@@ -382,7 +382,7 @@ def published(evidence: Path, process: dict, reps: int) -> list[dict]:
             segment((1852, 1, i), draw["cells"][name]),
             n1,
             n2,
-            rt.REGISTERED + 6,
+            rt.PUBLISHED_REGISTERED + 6,
             2,
         )
         for i, draw in enumerate(cm5["validate"])
