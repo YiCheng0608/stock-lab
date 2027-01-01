@@ -353,6 +353,74 @@ def test_a_cron_rule_that_is_not_understood_is_unread(world: World, rule) -> Non
     assert row["state"] == "unread" and "排查" in row["text"]
 
 
+def test_an_hourly_automation_is_read(world: World) -> None:
+    rule = "FREQ=HOURLY;BYMINUTE=20"
+    world.automations.append(world.automation("排查", 0, 0, rrule=rule))
+    row = world.result("schedule_overlap")
+    assert row["state"] == "over" and row["value"] == 4
+    assert all(
+        f"「排查」{t}（" in row["text"] for t in ("08:20", "21:20", "22:20", "23:20")
+    )
+    assert tool.rrule_minutes("FREQ=HOURLY;BYMINUTE=0,30") == list(range(0, 1440, 30))
+
+
+@pytest.mark.parametrize(
+    "rule",
+    [
+        "FREQ=HOURLY",
+        "FREQ=HOURLY;BYMINUTE=",
+        "FREQ=HOURLY;BYMINUTE=60",
+        "FREQ=HOURLY;BYMINUTE=-1",
+        "FREQ=HOURLY;INTERVAL=2;BYMINUTE=20",
+        "FREQ=DAILY;BYMINUTE=20",
+    ],
+)
+def test_an_hourly_rule_that_is_not_understood_is_unread(world: World, rule) -> None:
+    world.automations.append(world.automation("排查", 0, 0, rrule=rule))
+    row = world.result("schedule_overlap")
+    assert row["state"] == "unread" and "排查" in row["text"]
+
+
+ONCE = 1799139900000  # 2027-01-05 17:05 in Taipei, as Orca wrote it
+
+
+@pytest.mark.parametrize("zone", ["Asia/Taipei", "UTC", "America/New_York"])
+@pytest.mark.parametrize(
+    ("hour", "minute", "hit"),
+    [(17, 5, False), (21, 15, True), (8, 20, True), (8, 50, False)],
+)
+def test_a_one_time_automation_is_read(world: World, zone, hour, minute, hit) -> None:
+    by = ONCE + ((hour - 17) * 60 + minute - 5) * 60_000
+    once = {"rrule": None, "once": {"by": by}, "timezone": zone}
+    world.automations.append(world.automation("核對", 0, 0, **once))
+    row = world.result("schedule_overlap")
+    assert row["state"] == ("over" if hit else "ok") and row["value"] == int(hit)
+    assert (f"「核對」2027-01-05 {hour:02d}:{minute:02d}（" in row["text"]) is hit
+
+
+@pytest.mark.parametrize(
+    "once",
+    [
+        None,
+        {},
+        [ONCE],
+        {"by": None},
+        {"by": str(ONCE)},
+        {"by": True},
+        {"by": -ONCE},
+        {"by": 0},
+        {"by": ONCE // 1000},
+        {"by": ONCE * 1000},
+        {"by": 10**30},
+        {"by": float("nan")},
+    ],
+)
+def test_a_one_time_automation_with_no_sure_time_is_unread(world: World, once) -> None:
+    world.automations.append(world.automation("核對", 0, 0, rrule=None, once=once))
+    row = world.result("schedule_overlap")
+    assert row["state"] == "unread" and "核對" in row["text"]
+
+
 # --- once a day, and told once a week ------------------------------------------------------
 
 

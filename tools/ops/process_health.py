@@ -23,7 +23,8 @@ be so, never taken as fine nor as over.
   ci_cancelled      PR CI runs cancelled, 24 hours
   handoffs          coordinator sessions retired, 24 hours
   schedule_overlap  Orca automations that start in the hours of the scheduled jobs
-                    (commitments.AVOID)
+                    (commitments.AVOID): those that repeat, by their hours and minutes, and
+                    those that run once at a time. One that only waits for an event is unread
 
 Outside calls a day: gh 1 (the newest 100 PR runs of ci.yml), orca 1 (automations list), ps 1.
 
@@ -364,19 +365,33 @@ def cron_values(field: str, top: int) -> list[int]:
 
 
 def rrule_minutes(rule: str) -> list[int] | None:
-    """The minutes of a day an automation starts at: an RRULE's BYHOUR with BYMINUTE, or the
-    first two fields of a five-field cron. Its days are not looked at. None when the rule is
-    neither."""
+    """The minutes of a day an automation starts at: an RRULE's BYHOUR with BYMINUTE, every
+    hour's BYMINUTE when it is FREQ=HOURLY with nothing else, or the first two fields of a
+    five-field cron. Its days are not looked at. None when the rule is none of them."""
     parts = dict(p.split("=", 1) for p in rule.split(";") if "=" in p)
     cron = rule.split()
     try:
         if not parts and len(cron) == 5:
             minutes, hours = cron_values(cron[0], 59), cron_values(cron[1], 23)
             return [60 * h + m for h in hours for m in minutes]
+        if parts.keys() == {"FREQ", "BYMINUTE"} and parts["FREQ"] == "HOURLY":
+            minutes = [int(m) for m in parts["BYMINUTE"].split(",")]
+            if not all(0 <= m <= 59 for m in minutes):
+                return None
+            return [60 * h + m for h in range(24) for m in minutes]
         hours = [int(h) for h in parts["BYHOUR"].split(",")]
         return [60 * h + int(m) for h in hours for m in parts["BYMINUTE"].split(",")]
     except (KeyError, ValueError):
         return None
+
+
+def once_at(once) -> datetime | None:
+    """When an automation that runs once does, in Taipei time; None when it has no time. Orca
+    writes ``by`` as epoch milliseconds: 13 digits, from 2001 to 2286. Seconds have 10."""
+    by = once.get("by") if isinstance(once, dict) else None
+    if type(by) is not int or not 10**12 <= by < 10**13:  # a bool is an int too
+        return None
+    return taipei(by / 1000)
 
 
 def schedule_overlap(x: Inputs, limit: float):
@@ -385,22 +400,27 @@ def schedule_overlap(x: Inputs, limit: float):
     try:
         doc = json.loads(call(x.orca, "automations", "list", "--json"))
         rows = [
-            (a["name"], a["rrule"], a["timezone"])
+            (a["name"], a["rrule"], a["timezone"], a.get("once"))
             for a in doc["result"]["automations"]
             if a["enabled"]
         ]
     except (ValueError, KeyError, TypeError):
         raise Unread("orca automations list 的輸出讀不懂") from None
     hits, unknown = [], []
-    for name, rule, zone in rows:
-        starts = rrule_minutes(rule or "")
-        if starts is None or zone != "Asia/Taipei":
-            unknown.append(name)
-            continue
+    for name, rule, zone, once in rows:
+        at = None if rule else once_at(once)
+        if at:  # a moment, whatever the zone
+            day, starts = f"{at:%Y-%m-%d} ", [60 * at.hour + at.minute]
+        else:
+            day, starts = "", rrule_minutes(rule or "")
+            if starts is None or zone != "Asia/Taipei":
+                unknown.append(name)
+                continue
         for start, end in commitments.AVOID:
             for m in starts:
-                if start <= f"{m // 60:02d}:{m % 60:02d}" < end:
-                    hits.append((name, f"{m // 60:02d}:{m % 60:02d}", start, end))
+                clock = f"{m // 60:02d}:{m % 60:02d}"
+                if start <= clock < end:
+                    hits.append((name, day + clock, start, end))
     if unknown and not hits:
         raise Unread(f"看不懂這些 Orca 排程的時間：{'、'.join(unknown)}")
     text = f"{len(rows)} 個 Orca 排程都不在正式排程的時段"
