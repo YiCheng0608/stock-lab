@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import random
+import statistics
 import sys
 from array import array
 from collections import Counter
 from datetime import date, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -15,6 +18,9 @@ sys.path.insert(0, str(ROOT / "tools" / "research"))
 
 import evidence_lib as lib  # noqa: E402
 import first_screen as tool  # noqa: E402
+import portfolio_research as pr  # noqa: E402
+
+DEFINITIONS_SHA256 = "69b0da81e98e39f0e7fa52f0ce2f2e9a7a3d51327c7d4eb4c15aed87facaadf6"
 
 DAY = date(2016, 3, 1)
 H2 = list(range(1, 26))  # ranks 1 to 25
@@ -193,3 +199,240 @@ def test_without_the_approval_only_the_inventory_runs(tmp_path, capsys):
         == 2
     )
     assert "not approved" in capsys.readouterr().out
+
+
+# --- a trade, against the engine ----------------------------------------------------------
+
+
+def market(seed, names, sessions):
+    """Random prices with suspensions, missing bars and locked limits."""
+
+    rng, quotes = random.Random(seed), {}
+    for name in names:
+        price = 20.0
+        for s in range(sessions):
+            price *= 1 + rng.uniform(-0.05, 0.05)
+            kind = rng.random()
+            quotes[name, s] = pr.Quote(
+                price,
+                price * (1 + rng.uniform(-0.03, 0.03)),
+                kind > 0.05,
+                locked_up=0.05 < kind < 0.12,
+                locked_down=0.12 < kind < 0.25,
+            )
+    for s in range(70, sessions):
+        quotes[names[0], s] = None  # its bars end: bought, never sold
+    return lambda name, s: quotes[name, s]
+
+
+def test_a_trade_is_what_the_engine_makes_of_it():
+    names, last = list(range(1, 21)), 139
+    quote = market(5, names, last + 1)
+    picks = {s: names for s in range(1, 81)}
+    run = pr.with_cash(pr.simulate(picks, quote, 1, last, tool.HOLD, 20), quote, last)
+    bought = {(p.bought, p.instrument_id): pr.paid_return(p) for p in run.positions}
+    overdue = 0
+    for s in picks:
+        for name in names:
+            net = tool.net_of(quote, name, s, last)
+            assert (net is not None) == ((s, name) in bought)
+            if net is None:
+                continue
+            assert net.overdue == (bought[s, name] is None)
+            overdue += net.overdue
+            if not net.overdue:
+                assert net.value == pytest.approx(bought[s, name], abs=1e-12)
+    assert overdue and len(bought) > 500
+
+
+def test_an_overdue_trade_is_worth_its_last_close_less_the_costs():
+    bar = pr.Quote(10.0, 12.0, True)
+    net = tool.net_of(lambda _n, s: bar if s < 30 else None, 1, 0, 80)
+    assert net.overdue
+    wanted = 12 * (1 - pr.SLIPPAGE) * (1 - pr.FEE - pr.TAX)
+    wanted /= 10 * (1 + pr.SLIPPAGE) * (1 + pr.FEE)
+    assert net.value == pytest.approx(wanted - 1)
+    with pytest.raises(tool.ScreenError):  # the window must leave it room
+        tool.net_of(lambda _n, s: bar, 1, 30, 80)
+
+
+# --- the numbers -----------------------------------------------------------------------------
+
+
+def test_the_mean_is_over_trades_and_the_daily_series_has_the_same_mean():
+    mine = [[0.1, None], [0.2, 0.3], [None, None]]
+    assert tool.pooled(mine) == pytest.approx(0.2)
+    assert statistics.fmean(tool.centred(mine)) == pytest.approx(0.2)
+    found = tool.gap(mine * 100, [[0.0, 0.1]] * 300)
+    assert found["mean"] == pytest.approx(0.15)
+    assert found["interval"]["main"]["mean"] == pytest.approx(0.15)
+    assert [found["interval"][k]["block"] for k in ("main", "wide")] == [120, 60]
+
+
+def test_the_best_of_the_batch_by_hand():
+    batch = {"S1": [0.1, 0.0, -0.3], "E1": [0.0, 0.2, -0.1]}
+    assert tool.best_of(batch) == [0.1, 0.2, -0.1]
+    assert tool.percentile_95(list(range(1, 101))) == 95
+    assert tool.percentile_95([3, 1, 2]) == 3
+
+
+def screen_days(count, signal_out=None):
+    """Signal dates with fixed lists; E1 swaps H2's ``signal_out``."""
+
+    days = []
+    for n in range(count):
+        made = {code: tool.rotate(LISTS, n, rank) for code, rank in tool.SEATS.items()}
+        for code in tool.EXCLUSIONS:
+            values = {m: float(m in (signal_out or H2[15:20])) for m in H2[:20]}
+            made[code] = tool.exclude(H2, values, 1, TIE)
+        days.append(tool.Day(n, DAY + timedelta(days=n), LISTS, [], made=made))
+    return days
+
+
+def test_a_twins_mean_is_the_list_it_drew(monkeypatch):
+    monkeypatch.setattr(tool, "SEEDS", 5)
+    days = screen_days(12)
+    rng = random.Random(1)
+    names = {*H2, *X4, *F2}
+    nets = [
+        {n: None if rng.random() < 0.1 else tool.Net(rng.gauss(0, 0.2)) for n in names}
+        for _ in days
+    ]
+    for code in tool.CODES:
+        for kind in tool.KINDS:
+            found = tool.twin_deltas(code, kind, days, nets, 0.01)
+            for seed in range(5):
+                scores = tool.Scores(code, kind, seed)
+                held = []
+                for d, known in zip(days, nets):
+                    gone, into = tool.draw(code, d, scores)
+                    held += [known[n] for n in [*(set(H2[:20]) - set(gone)), *into]]
+                wanted = statistics.fmean(n.value for n in held if n is not None)
+                assert found[seed] == pytest.approx(wanted - 0.01)
+
+
+def result(first, second, mean):
+    return {"first_delta": first, "second_delta": second, "mean_delta": mean}
+
+
+def test_at_most_one_is_nominated_and_never_the_control():
+    good, better = result(0.01, 0.01, 0.01), result(0.02, 0.02, 0.02)
+    assert (
+        tool.nominate({"S1": good, "E1": better, "S2": result(1, 1, 1)}, 0.005) == "E1"
+    )
+    assert tool.nominate({"S2": better}, 0.005) is None
+    assert tool.nominate({"E1": better}, 0.02) is None  # as good as luck: not better
+    assert tool.nominate({"E1": result(-0.001, 0.05, 0.02)}, 0.0) is None
+
+
+def test_who_leaves_and_who_comes_in():
+    days = screen_days(300)
+    nets = [
+        {n: tool.Net(-0.1 if n in H2[15:20] else 0.05) for n in {*H2, *X4, *F2}}
+        for _ in days
+    ]
+    found = tool.swapped_block("E1", days, nets)["all"]
+    assert found["out"]["net"] == pytest.approx(-0.1) and found["out"]["win_rate"] == 0
+    assert found["in"]["net"] == pytest.approx(0.05) and found["in"]["trades"] == 1500
+    assert found["in_less_out"]["mean"] == pytest.approx(0.15)
+    seats = tool.swapped_block("S1", days, nets)["all"]["sources"]
+    assert sum(one["places"] for one in seats.values()) == 6000
+    ranks = tool.rank_block(days, nets)
+    assert ranks["all"]["same_rank"]["X4-H2 8-20"]["gap"]["mean"] > 0
+    # 150 dates in a half are too few: no number, not another way to compare
+    assert ranks["first"]["same_rank"]["X4-H2 8-20"] == {"dates": 150, "gap": None}
+
+
+def test_sources_that_lose_on_the_same_dates_and_ones_that_do_not(monkeypatch):
+    monkeypatch.setattr(tool, "SHIFTS", 400)
+    rng = random.Random(3)
+    one = [float(rng.random() < 0.2) for _ in range(600)]
+    same = tool.together({"H2": one, "X4": one, "F2": one})
+    assert same["joint_high_loss"]["actual"] == pytest.approx(sum(one) / 600)
+    assert (
+        same["joint_high_loss"]["reads"] == same["mean_correlation"]["reads"] == "more"
+    )
+    assert same["correlations"]["H2-X4"] == pytest.approx(1.0)
+    apart = {
+        key: [float(n % 3 == at and rng.random() < 0.8) for n in range(600)]
+        for at, key in enumerate(tool.LISTS)
+    }
+    assert tool.together(apart)["mean_correlation"]["actual"] < 0
+    assert tool.together({key: one[:300] for key in tool.LISTS}) is None
+
+
+def test_the_turn_used_for_the_flags_is_the_one_used_for_the_correlation():
+    a, b = [1.0, 0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0, 0.0]
+    assert tool.lagged(a, b)[2] == pytest.approx(1.0)  # date 0 meets date 0 + 2
+    assert tool.far(120, 600) and tool.far(480, 600)
+    assert not tool.far(119, 600) and not tool.far(-119, 600)
+
+
+# --- what is frozen ------------------------------------------------------------------------------
+
+
+def test_the_frozen_file_has_2003s_fields():
+    found = tool.frozen()
+    assert set(found) == {
+        "batch", "decision", "base", "size", "days", "seed", "control",
+        "validation_seen", "definitions",
+    }  # fmt: skip
+    assert found["validation_seen"] is True and 1 <= len(found["definitions"]) <= 8
+    for one in found["definitions"]:
+        assert set(one) == {"id", "role", "signal", "direction"}
+        assert one["role"] in ("補席", "排除")
+
+
+def test_the_definitions_are_the_approved_ones():
+    """Any change of a rule, a number or a seed is another batch."""
+
+    assert tool.definitions_sha256() == DEFINITIONS_SHA256
+
+
+def test_the_whole_report_from_lists_and_prices(monkeypatch, tmp_path):
+    """Every table is written, and a source no list names is never asked for."""
+
+    monkeypatch.setattr(tool, "SEEDS", 3)
+    monkeypatch.setattr(tool, "SHIFTS", 50)
+    count = 760
+    sessions = []
+    day = tool.LAST
+    while len(sessions) < count + tool.HOLD + 1:
+        if day.weekday() < 5:
+            sessions.append(day)
+        day -= timedelta(days=1)
+    sessions.reverse()
+    names = sorted({*H2, *X4, *F2})
+    quote = market(9, names[::-1], len(sessions))
+    panel = SimpleNamespace(
+        sessions=sessions, symbols={n: ("TWSE", str(n), "") for n in names}
+    )
+    ctx = SimpleNamespace(market=SimpleNamespace(panel=panel, quote=quote), quote=quote)
+    days = screen_days(count)
+    for d in days:
+        d.day, d.buy = sessions[d.at], sessions[d.at + 1]
+        d.gaps = [0.0] * 7 + [-0.01 * n for n in range(18)]
+        d.signals = {
+            name: dict.fromkeys(H2[:20], 1.0) for name, _ in tool.EXCLUSIONS.values()
+        }
+    fields, blocks, nets = tool.measured(ctx, days, lambda _text: None)
+    assert set(fields["results"]) == set(tool.CODES)
+    for one in fields["results"].values():
+        assert set(one) == {
+            "first_delta", "second_delta", "mean_delta", "win_rate", "drawdown",
+            "turnover", "coverage", "beat_20d",
+        }  # fmt: skip
+    assert fields["best_random_p95"] == max(
+        t["best_p95"] for t in blocks["twins"].values()
+    )
+    head = {"tool_commit": "x", "definitions_sha256": "y", "h2_again": {"days": 1}}
+    text = "\n".join(tool.summary_lines({**head, **fields, **blocks}))
+    assert all(tool.NAMES[code] in text for code in tool.CODES)
+    assert text.count("## ") == 6
+    tool.write_trades(tmp_path, panel, days, nets)
+    with (tmp_path / "trades.csv").open(encoding="utf-8") as handle:
+        assert sum(1 for _ in handle) == 1 + 20 * count * (1 + len(tool.CODES))
+    counted = tool.inventory(days)
+    assert counted["signal_dates"] == count
+    assert counted["h2_tied"]["dates_all_20_at_high"] == 0
+    assert counted["definitions"]["E1"]["swapped_mean"] == 5
