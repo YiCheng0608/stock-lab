@@ -327,6 +327,10 @@ def test_the_seed_is_the_frozen_one(monkeypatch):
     assert scores.on(T)(1) == random.Random("2017:LONE:size:4").random()
 
 
+def test_the_discounts_are_in_the_frozen_file():
+    assert "BLOCK 1.3167、LONE 1.0258" in tool.frozen()["control"]
+
+
 def nets_for(days, seed=1):
     rng = random.Random(seed)
     return [
@@ -423,7 +427,7 @@ def test_the_counts(monkeypatch):
         assert mine["out"] == sum(len(d.made[code].out) for d in days)
         assert mine["no_answer"] == sum(20 - len(d.known(code)) for d in days)
         assert mine["discount"] >= 1 and mine["dates_under_20"] == 0
-        assert set(mine["visible"]) == set(tool.DRAWS[code])
+        assert set(mine["visible"]) == set(tool.DRAWS[code]) - {"day"}
     assert found["industry_days"]["split"] == 0  # LONE takes whole industries here
     assert (
         sum(row["out"] for row in found["lone_by_industry"].values())

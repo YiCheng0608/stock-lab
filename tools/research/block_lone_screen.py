@@ -94,7 +94,8 @@ APPROVED_DATES = 1262
 APPROVED = {"BLOCK": 4181, "LONE": 5766}
 NO_ANSWER = {"BLOCK": 4339, "LONE": 373}
 BOTH = 854
-DISCOUNT = {"BLOCK": 1.0, "LONE": 1.0}  # ``exclude_screen``'s rule, from the inventory
+# ``exclude_screen``'s rule, from the inventory's names alone; counted again every run
+DISCOUNT = {"BLOCK": 1.3167, "LONE": 1.0258}
 
 # Listed in the inventory only: how large a difference could be told.  #2014's
 # published bar; the correlation of two names of one industry is not known.
@@ -815,7 +816,8 @@ def visible(
 ) -> dict[str, Any]:
     """How large a difference could be told, from the names alone: #2004's published
     deviation scaled to the draw by the year (``exclude_screen.visible``), then to the
-    other draws by ``Spread``, for several correlations within an industry."""
+    other draws by ``Spread``, for several correlations within an industry.  Not for
+    ``day``: a name's returns on neighbouring dates are alike, which this leaves out."""
 
     mine = statistics.fmean(
         es.spread(len(d.made[code].out), len(d.known(code))) for d in days
@@ -824,6 +826,8 @@ def visible(
     year = es.KNOWN_STDEV * math.sqrt(mine / es.spread(es.KNOWN_OUT, TOP))
     out = {}
     for kind, spread in spreads.items():
+        if kind == "day":
+            continue
         out[kind] = {}
         for c in CORRELATIONS:
             stdev = year * math.sqrt(spread.variance(c) / spreads["year"].variance(0))
