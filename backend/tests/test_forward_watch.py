@@ -80,6 +80,7 @@ def test_x4_is_the_frozen_entry():
         "TZS",  # #1712
         "TZT",
         "TZW",
+        "REV",  # #2007
     }
     entry = tool.WATCHES["X4"]
     assert entry == {
@@ -159,6 +160,7 @@ def test_h2_is_x2_frozen_as_passed():
         "通過驗證",
         "前瞻觀察（組合）",
         "研究預覽",  # #1712
+        "前瞻觀察（初篩提名）",  # #2007
     }
     # 前瞻觀察 may still go on a page, by the user's decision (#1 7106346106, #1019)
     assert tool.KIND_NOTES["前瞻觀察"] == (
@@ -215,6 +217,7 @@ def test_h2_product_is_x2_frozen_in_the_product():
         "TZS",  # #1712
         "TZT",
         "TZW",
+        "REV",  # #2007
     ]
     # 已進產品 on 輸給基準: the coordinator proposes delisting in #1
     note = tool.KIND_NOTES["已進產品"]
