@@ -21,7 +21,7 @@
 - 文件：<同 PR 要更新的文件>
 - 研究結論：照 docs/spec/evidence.md「研究規則」第 8 條寫，文字不能比判定強（不是研究任務就刪掉這行）
 - 研究存證：放 `$HOME/t<issue>/out/`，`$HOME/t<issue>/SHA256SUMS` 列 `out/…` 的每個檔，引用也寫 `out/`；統籌照原名搬到 `evidence/<issue>/`。不放 `t<issue>/evidence/`，搬過去會少一層、結案被擋（不是研究任務就刪掉這行）
-- 實跑用的 clone：收到「review：可合併」、不會再重跑時，自己核對（工作樹乾淨、沒有 stash、HEAD 已推上去）並刪掉；暫存目錄裡有 `.git`，`close_task.sh` 會停下（沒有建 clone 就刪掉這行）
+- 實跑用的 clone：放在暫存目錄裡，結案時 `close_task.sh` 核對後一起刪，不用自己刪。結束前確認裡面沒有未 commit、未追蹤或被忽略的檔（輸出寫到 clone 外；Python 加 `-B`，`__pycache__` 也算），沒有 stash，每個本地 branch 都已合併；有一項不符，結案就會停下（[結案](../ops/WORKFLOW_REFERENCE.md#結案)；沒有建 clone 就刪掉這行）
 - UI 任務：更新 `.claude/skills/verify-stock-lab/features/` 對應的檔，或寫明不需更新。
 
 ## 白名單（可改的檔）

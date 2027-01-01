@@ -458,7 +458,7 @@ def _pytest_basetemp(path: str, top: str) -> tuple[str, list[str]]:
                 for entry in os.scandir(here)
                 if PYTEST_MARKER.fullmatch(entry.name)
                 and entry.is_file(follow_symlinks=False)
-                and entry.stat(follow_symlinks=False).st_size == 0
+                and entry.stat().st_size == 0
             ]
             if found:
                 nearest, markers = nearest or here, markers + found
