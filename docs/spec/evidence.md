@@ -374,6 +374,7 @@ python3.12 tools/research/topic_index.py screen results <批次目錄> <結果.j
 
 - 定義用字串 `batch`、`decision`（決定留言連結）、`base`、`control`（含隨機對照與切半方法），整數 `size`、`days`、`seed`，布林 `validation_seen`，以及 `definitions` 陣列。每項含唯一 `id`、`role`（排除、補席、排序、部位、進出場）、`signal`（含完整規格或不可變版本）、`direction`。選填布林 `control_only`，預設 false，true 只當對照，納入門檻與次數但不得提名。輸出 `freeze.json` 含定義、`count` 與 `sha256`。
 - 結果用相同 `batch`、`sha256`，`segment` 固定「探索段」，`best_random_p95` 記整批隨機分數門檻，`results` 以每個定義的代號為鍵。每筆含有限數字 `score`（標準化分數，多種抽法取最低分、門檻取最高值）、`first_delta`、`second_delta`、`mean_delta`（前半、後半、全期平均差）、`win_rate`、`drawdown`、`turnover`、`coverage`、`beat_20d`（20 日視窗報酬勝底名單的比例，無配對用 null）。比率用小數。輸出 `results.json` 含整批結果、`nominee`（無提名為 null）及 `forward_only`。
+- 第二批 [#2012](https://github.com/YiCheng0608/stock-lab/issues/2012)（`2012-1`，持有途中換股，3 個定義）沒有提名，整批停；數字見[第二批歷史初篩](backtest_data.md#第二批歷史初篩)。
 
 ## 新策略探索
 
