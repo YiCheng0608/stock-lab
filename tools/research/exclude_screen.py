@@ -68,6 +68,7 @@ DEEP = 80  # H2's ranks kept; a day that would need more stops the run
 NOTE_SESSIONS = 30
 OFFICER_SESSIONS = 240
 STALE_DAYS = 200  # a newest quarter that ended longer ago than this is no answer
+OLD_MONTHS = 2  # a month's report is out from the 18th of the next: two at most
 OFFICERS = ("財務主管", "會計主管")
 FEWEST, MOST = 2, 10  # names out a day, on average: outside it a definition is dropped
 MIN_DEFINITIONS = 2
@@ -91,7 +92,7 @@ KNOWN_BAR = 2.27
 # A warning that keeps the same name out for months rests on fewer names than its
 # twins drawn by the year, so its score is divided by the root of (dates out a name
 # and year, the warning's ÷ the twins'), never by less than 1.  From the names alone
-# (the inventory of c63871e1), fixed before any return; counted again in every run.
+# (the inventory's ``SEEDS`` draws), fixed before any return; counted again in every run.
 DISCOUNT = {"DIR": 1.0, "NOTE": 1.0, "FINO": 1.267, "ACCR": 1.0754}
 
 ScreenError = fs.ScreenError
@@ -127,15 +128,24 @@ def since(dates: Sequence[str], first: str, day: str) -> bool:
     return at < len(dates) and dates[at] < day
 
 
+def month_of(text: str) -> int:
+    return int(text[:4]) * 12 + int(text[5:7])
+
+
 def directors(facts: Facts, name: int, at: int) -> tuple[bool | None, str]:
-    """The newest two reports published before T; ``sold`` or ``diluted`` says
-    whether the directors sold more than they bought in the newest month."""
+    """The newest two reports published before T, of two months in a row and the
+    newest at most ``OLD_MONTHS`` before T's; ``sold`` or ``diluted`` says whether
+    the directors sold more than they bought in the newest month."""
 
     rows = facts.months.get(name, [])
     n = bisect_left(rows, (facts.sessions[at],))
     if n < 2:
         return None, "no report"
     now, before = rows[n - 1], rows[n - 2]
+    if month_of(facts.sessions[at]) - month_of(now[1]) > OLD_MONTHS:
+        return None, "old report"
+    if month_of(now[1]) - month_of(before[1]) != 1:
+        return None, "a month missing"
     if now[2] is None or before[2] is None:
         return None, "no share"
     if now[3] is None or now[4] is None:
@@ -284,11 +294,9 @@ def same_sessions(sessions: Sequence[date], listed: Sequence[date], first: int) 
         raise ScreenError("the list dates are not the market's sessions")
 
 
-def build(
-    ctx: er.Context, db: Path, source: Path
-) -> tuple[list[Day], list[Day], Facts]:
+def build(ctx: er.Context, db: Path, source: Path) -> tuple[list[Day], list[Day]]:
     """(the signal dates whose 60 sessions end in the segment, every date the
-    recount had with H2's stored 20 alone, what was published)."""
+    recount had with H2's stored 20 alone)."""
 
     panel = ctx.market.panel
     stored = fs.stored_lists(source, panel.symbols)
@@ -319,7 +327,7 @@ def build(
     for d in every:
         for code, ask in WARNINGS.items():
             d.answers[code] = {n: ask(facts, n, d.at) for n in d.ranked}
-    return days, every, facts
+    return days, every
 
 
 # --- the random twins ------------------------------------------------------------------------
@@ -420,28 +428,7 @@ def discount_of(block: Mapping[str, Any]) -> float:
     return round(max(1.0, math.sqrt(block["dates_out_a_name_a_year"] / theirs)), 4)
 
 
-def report_gaps(days: Sequence[Day], facts: Facts) -> dict[str, int]:
-    """Places of H2's 20 whose newest two reports are not of two months in a row,
-    or whose newest one is of a month more than two before T's."""
-
-    def month(text: str) -> int:
-        return int(text[:4]) * 12 + int(text[5:7])
-
-    found = {"not_in_a_row": 0, "old": 0}
-    for d in days:
-        today = facts.sessions[d.at]
-        for n in d.known("DIR"):
-            rows = facts.months[n]
-            at = bisect_left(rows, (today,))
-            now, before = (month(rows[at - back][1]) for back in (1, 2))
-            found["not_in_a_row"] += now - before != 1
-            found["old"] += month(today) - now > 2
-    return found
-
-
-def inventory(
-    days: Sequence[Day], every: Sequence[Day], facts: Facts
-) -> dict[str, Any]:
+def inventory(days: Sequence[Day], every: Sequence[Day]) -> dict[str, Any]:
     """Counts only."""
 
     result: dict[str, Any] = {
@@ -476,7 +463,8 @@ def inventory(
         block["dates_out_a_name_a_year"] = block["out"] / max(1, len(names))
         for kind in fs.KINDS:
             rows, each = [], []
-            for seed in range(20):
+            # the discount is from as many seeds as the twins; the day's is listed
+            for seed in range(SEEDS if kind == "year" else 20):
                 scores = fs.Scores(code, kind, seed)
                 gone = [
                     drawn(pool_of(code, d), len(d.made[code].out), scores.on(d.day))
@@ -493,7 +481,14 @@ def inventory(
         result["definitions"][code] = block
     why = Counter(d.answers["DIR"][n][1] for d in days for n in d.made["DIR"].out)
     result["directors_out"] = dict(why)
-    result["directors_reports"] = report_gaps(days, facts)
+    result["directors_next_ranks"] = dict(
+        Counter(
+            why
+            for d in days
+            for n in d.ranked[TOP:]
+            if (why := d.answers["DIR"][n][1]) not in ("sold", "diluted")
+        )
+    )
     for a in CODES:
         result["also"][a] = {
             b: sum(len({*d.made[a].out} & {*d.made[b].out}) for d in days)
@@ -841,7 +836,7 @@ def definitions_sha256() -> str:
     """Every fixed number and every function that makes a list or a number."""
 
     mine = (
-        Quarter, Facts, since, directors, noticed, officer, accruals, read_facts, Day,
+        Quarter, Facts, since, month_of, directors, noticed, officer, accruals, read_facts, Day,
         exclude, warn, same_sessions, build, discount_of, lower, pool_of, drawn, twin_deltas, counted, rated, added,
         expected, between, parts_of, groups_of, who, curve, measured,
     )  # fmt: skip
@@ -855,7 +850,7 @@ def definitions_sha256() -> str:
         "discount": DISCOUNT,
         "compared": COMPARED, "officers": OFFICERS, "financial": r23.FINANCIAL_CODES,
         "numbers": [TOP, HOLD, LAST, fs.FIRST, DEEP, NOTE_SESSIONS, OFFICER_SESSIONS,
-                    STALE_DAYS, FEWEST, MOST, MIN_DEFINITIONS, SEEDS, fs.KINDS,
+                    STALE_DAYS, OLD_MONTHS, FEWEST, MOST, MIN_DEFINITIONS, SEEDS, fs.KINDS,
                     fs.MIN_PAIRS, fs.WINDOW, mg.MEANINGFUL],
         "costs": [pr.SLIPPAGE, pr.FEE, pr.TAX],
         "x2": er.HYPOTHESES["X2"],
@@ -870,7 +865,8 @@ def frozen() -> dict[str, Any]:
     """The batch for ``topic_index.py screen freeze``."""
 
     signals = {
-        "DIR": "T 以前公布的最新一份董監持股月報，持股比例低於再前一份",
+        "DIR": "T 以前公布的最新一份董監持股月報，持股比例低於前一個月；兩份不是連續兩個月，"
+        f"或最新一份比 T 早超過 {OLD_MONTHS} 個月的沒有值",
         "NOTE": f"T−{NOTE_SESSIONS}～T−1 的交易日內公布過注意交易資訊，不分款次",
         "FINO": f"T 前 {OFFICER_SESSIONS} 個交易日內（不含 T）公告過財務主管或會計主管異動，補充更正不算",
         "ACCR": "T 以前公布的最新一季，近 4 季營業利益減近 4 季營業現金流大於 0；金融業、缺季、"
@@ -932,9 +928,9 @@ def run(
     ec.write_json(out / "definitions.json", frozen())
     ctx = er.load_context(db, er.LOAD_FROM, LAST, out / "raw")
     lap("load")
-    days, every, facts = build(ctx, db, source)
+    days, every = build(ctx, db, source)
     lap("lists")
-    report["inventory"] = inventory(days, every, facts)
+    report["inventory"] = inventory(days, every)
     ec.write_json(out / "inventory.json", report)
     lap("inventory")
     problems = stopped_by(report["inventory"])

@@ -78,6 +78,34 @@ def test_a_falling_share_without_a_sale_is_dilution():
     assert tool.directors(facts(months={1: rows}), 1, AT) == (True, "diluted")
 
 
+OLD = [("2015-10-20", "2015-09-01", 20.0, 0, 0), ("2015-11-20", "2015-10-01", 19.0, 0, 9)]  # fmt: skip
+GAP = [("2015-11-20", "2015-10-01", 20.0, 0, 0), ("2016-01-20", "2015-12-01", 19.0, 0, 9)]  # fmt: skip
+GOOD = [("2015-12-20", "2015-11-01", 20.0, 0, 0), ("2016-01-20", "2015-12-01", 19.0, 0, 9)]  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("rows", "why"), [(OLD, "old report"), (GAP, "a month missing"), (GOOD, "sold")]
+)
+def test_rank_21_with_a_hole_or_an_old_report_has_no_answer(rows, why):
+    """A fall between reports that are not of two months in a row, or are too old,
+    is no answer: rank 21 comes in.  With good reports it is warned of."""
+
+    at = SESSIONS.index(date(2016, 2, 15))
+    one = tool.Day(at, SESSIONS[at], RANKED)
+    tool.warn([one], facts(months={3: GOOD, 21: rows}))
+    assert one.answers["DIR"][21] == (True if why == "sold" else None, why)
+    assert one.made["DIR"].out == (3,)
+    assert one.made["DIR"].into == ((22,) if why == "sold" else (21,))
+
+
+def test_the_newest_report_may_be_two_months_old_and_no_more():
+    def ask(day):
+        return tool.directors(facts(months={1: GOOD}), 1, SESSIONS.index(day))
+
+    assert ask(date(2016, 2, 29))[0] is True  # December's, in February
+    assert ask(date(2016, 3, 1)) == (None, "old report")
+
+
 def quarters(newest_known=BEFORE, **change):
     """By hand: the newest four quarters earn 30 + 100 - 20 = 110 and bring in
     25 + 90 - 10 = 105, so accruals are 5."""
@@ -339,12 +367,13 @@ def test_the_list_dates_are_the_sessions_from_the_first_look_back():
 # --- the inventory ------------------------------------------------------------------------
 
 
-def test_the_counts_and_how_deep_the_list_was_read():
+def test_the_counts_and_how_deep_the_list_was_read(monkeypatch):
     days = [day_of(0, {1: True, 2: True, 21: True, 3: None}), day_of(1, {1: True})]
     counted = tool.counted(days, "DIR")
     assert counted["out"] == 3 and counted["a_day"] == 1.5
     assert counted["most_a_day"] == 2 and counted["missing_share"] == 1 / 40
-    found = tool.inventory(days, days, facts(months={n: [("2014-01-01", "2013-11-01"), ("2014-01-02", "2013-12-01")] for n in RANKED}))["definitions"]["DIR"]  # fmt: skip
+    monkeypatch.setattr(tool, "SEEDS", 30)
+    found = tool.inventory(days, days)["definitions"]["DIR"]
     assert found["deepest_rank"] == 23 and found["dates_past_rank_25"] == 0
     assert found["passed_over_a_day"] == 0.5 and found["dates_under_20"] == 0
     assert found["kept"] is False  # fewer than 2 a day
