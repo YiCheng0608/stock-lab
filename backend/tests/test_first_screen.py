@@ -90,7 +90,7 @@ def series(months):
     item.revenues = months
     item.chips = {
         name: array("d", [0.0] * 29 + [5000.0])
-        for name in ("foreign_buy", "trust_buy", "dealer_buy", "margin_balance")
+        for name in ("foreign_buy", "trust_buy", "dealer_buy")
     }
     return item
 
@@ -107,7 +107,6 @@ def test_a_signal_reads_nothing_of_the_signal_date():
         ]
     )
     assert tool.signal("institutional_flow_20", item, 29) == 0.0
-    assert tool.signal("margin_flow_20", item, 29) == 0.0
     assert tool.signal("revenue_yoy", item, 29) == 0.0
     for name in tool.SIGNALS:  # the same functions at the bar itself see it
         assert tool.SIGNALS[name](item, 29) > 0

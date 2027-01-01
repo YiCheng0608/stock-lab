@@ -10,10 +10,10 @@ have all read the validation segment.
   are 20; the list that starts moves on by one each signal date, a name already
   taken sends its list to the next one.  ``S2`` does the same from each list's
   ranks 11～20: the control for "the heads are better".
-- **Exclusions** (``E1``～``E4``): of H2's 20, the ``SWAP`` worst by one signal of
+- **Exclusions** (``E1``～``E3``): of H2's 20, the ``SWAP`` worst by one signal of
   another kind of data leave and H2's ranks 21～25 come in.  The signal is read
-  at the bar *before* T: institutional flows, margin balances and price-to-book
-  of T are published after T's close.  A missing value never excludes.
+  at the bar *before* T: institutional flows and price-to-book of T are
+  published after T's close.  A missing value never excludes.
 - **Random twins**: the same number of names swapped the same day, the same
   replacements (exclusions) or the same number from each source (seats), drawn
   by a random score.  Two kinds of score: a new one each day, and one that a
@@ -48,7 +48,6 @@ import explore_research as er  # noqa: E402
 import feature_evidence as features  # noqa: E402
 import portfolio_research as pr  # noqa: E402
 import round23_research as r23  # noqa: E402
-import round7_research as r7  # noqa: E402
 import strategy_stack as ss  # noqa: E402
 
 VERSION = 1
@@ -77,7 +76,6 @@ EXCLUSIONS = {
     "E1": ("revenue_yoy", -1),
     "E2": ("pb", +1),
     "E3": ("institutional_flow_20", -1),
-    "E4": ("margin_flow_20", +1),
 }
 CODES = (*SEATS, *EXCLUSIONS)
 CONTROLS = ("S2",)  # listed and counted in the batch, never nominated
@@ -87,7 +85,6 @@ NAMES = {
     "E1": "排除月營收年增率最低的 5 檔",
     "E2": "排除股價淨值比最高的 5 檔",
     "E3": "排除法人 20 日淨買超最少的 5 檔",
-    "E4": "排除融資 20 日增加最多的 5 檔",
 }
 
 
@@ -293,7 +290,6 @@ def stored_lists(
 SIGNALS: dict[str, Callable[[lib.Series, int], float | None]] = {
     "revenue_yoy": features.revenue_yoy,
     "institutional_flow_20": er.FEATURE_FUNCTIONS["institutional_flow_20"],
-    "margin_flow_20": lambda item, at: r7.margin_flow_20(None, item, at),
 }
 
 
