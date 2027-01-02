@@ -377,6 +377,7 @@ python3.12 tools/research/topic_index.py screen results <批次目錄> <結果.j
 - 第二批 [#2012](https://github.com/YiCheng0608/stock-lab/issues/2012)（`2012-1`，持有途中換股，3 個定義）沒有提名，整批停；數字見[第二批歷史初篩](backtest_data.md#第二批歷史初篩)。
 - 第三批 [#2014](https://github.com/YiCheng0608/stock-lab/issues/2014)（`2014-1`，買進前拿掉有警訊的股票，4 個定義）沒有提名，整批停；分數從這一批起另有集中程度的折扣，數字見[第三批歷史初篩](backtest_data.md#第三批歷史初篩)。
 - 第四批 [#2017](https://github.com/YiCheng0608/stock-lab/issues/2017)（`2017-1`，買進前拿掉低價鉅額賣出、或同產業沒有別的名單支持的股票，2 個定義）沒有提名，整批停；一樣有集中程度的折扣，會整個產業一起拿掉的那個定義另加兩種按產業抽的隨機對照，數字見[第四批歷史初篩](backtest_data.md#第四批歷史初篩)。
+- 第五批 [#2025](https://github.com/YiCheng0608/stock-lab/issues/2025)（`2025-1`，買進前拿掉最近一年公告過背書保證的股票，1 個定義）沒有提名，整批停；只有一個定義，所以門檻另加 2.25 的下限，也另加不抽金融股的隨機對照，數字見[第五批歷史初篩](backtest_data.md#第五批歷史初篩)。
 
 ## 新策略探索
 
