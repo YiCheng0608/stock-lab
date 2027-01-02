@@ -65,7 +65,7 @@ DESIGN = "2029"
 TOOL = "revenue_f2_screen"
 _ISSUE = "https://github.com/YiCheng0608/stock-lab/issues/"
 RULING = _ISSUE + "1314#issuecomment-8310886797"
-DECISION = ""  # empty: --inventory only
+DECISION = _ISSUE + "2029#issuecomment-8311254132"  # empty: --inventory only
 LABEL = fs.LABEL
 
 TOP, SWAP, HOLD, LAST = fs.TOP, fs.SWAP, fs.HOLD, fs.LAST
