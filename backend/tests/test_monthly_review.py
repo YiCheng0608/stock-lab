@@ -1130,22 +1130,23 @@ def test_the_combination_runs_as_a_watches_key(review_run):
     assert "第一個有名單的訊號日" not in section
 
 
-def test_the_nomination_runs_as_a_watches_key(review_run):
-    """#2007: REV starts after the month, so the review runs it, says it has no
-    list yet and ends well; it is in neither list."""
+@pytest.mark.parametrize("name", ["REV", "REVF"])
+def test_the_nominations_run_as_watches_keys(review_run, name):
+    """#2007, #2031: REV and REVF start after the month, so the review runs
+    them, says they have no list yet and ends well."""
 
     _code, out = review_run
-    fact = read_json(out / "review.json")["forward"]["REV"]
+    fact = read_json(out / "review.json")["forward"][name]
     assert (fact["code"], fact["kind"], fact["days"], fact["verdict"]) == (
-        "REV",
+        name,
         "前瞻觀察（初篩提名）",
         0,
         "樣本不足",
     )
     summary = (out / "summary.md").read_text(encoding="utf-8")
-    section = summary[summary.index("\n## REV\n") :]
+    section = summary[summary.index(f"\n## {name}\n") :]
     section = section[: section.index("\n## ", 1)]
-    assert "- REV 前瞻觀察（初篩提名）的前瞻紀錄" in section
+    assert f"- {name} 前瞻觀察（初篩提名）的前瞻紀錄" in section
     assert "沒有跑過驗證段，不是通過" in section
     assert "- 第一個有名單的訊號日：沒有名單" in section
 
