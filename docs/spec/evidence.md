@@ -379,6 +379,7 @@ python3.12 tools/research/topic_index.py screen results <批次目錄> <結果.j
 - 第四批 [#2017](https://github.com/YiCheng0608/stock-lab/issues/2017)（`2017-1`，買進前拿掉低價鉅額賣出、或同產業沒有別的名單支持的股票，2 個定義）沒有提名，整批停；一樣有集中程度的折扣，會整個產業一起拿掉的那個定義另加兩種按產業抽的隨機對照，數字見[第四批歷史初篩](backtest_data.md#第四批歷史初篩)。
 - 第五批 [#2025](https://github.com/YiCheng0608/stock-lab/issues/2025)（`2025-1`，買進前拿掉最近一年公告過背書保證的股票，1 個定義）沒有提名，整批停；只有一個定義，所以門檻另加 2.25 的下限，也另加不抽金融股的隨機對照，數字見[第五批歷史初篩](backtest_data.md#第五批歷史初篩)。
 - 第六批 [#2027](https://github.com/YiCheng0608/stock-lab/issues/2027)（`2027-1`，買進前拿掉總資產年增率最高的 5 檔，1 個定義）沒有提名，整批停；門檻下限與不抽金融股的隨機對照同第五批，另把勝率的差拆成拿掉誰與遞補，數字見[第六批歷史初篩](backtest_data.md#第六批歷史初篩)。
+- 第七批 [#2029](https://github.com/YiCheng0608/stock-lab/issues/2029)（`2029-1`，第一批的 REV 條件換到 F2 名單，1 個定義）提名 REVF，最多到前瞻觀察，還沒有登記；和第一批是同一段日子，不是獨立的第二次證據，數字見[第七批歷史初篩](backtest_data.md#第七批歷史初篩)。
 
 ## 新策略探索
 
