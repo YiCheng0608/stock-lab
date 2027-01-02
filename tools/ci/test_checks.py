@@ -45,6 +45,7 @@ from stock_lab_checks import (
     no_cash_errors,
     research_read_errors,
     research_tool_errors,
+    signal_wait_errors,
     topic_index_errors,
     windows_runtime_errors,
 )
@@ -1574,6 +1575,69 @@ class NoCashBuys(unittest.TestCase):
         twice = self.ENGINE + self.ENGINE.split("\n", 1)[1]
         self.assertIn("2 read(s)", self.check(twice, {name: 1})[0])
         self.assertIn("lower its number", self.check(self.ENGINE, {name: 2})[0])
+
+
+class SignalledChildWait(unittest.TestCase):
+    """#2033: a SIGTERM just before the child's time.sleep(120) waited for its end."""
+
+    NEW = "backend/tests/test_new.py"
+    LONG = "child = [sys.executable, '-c', 'import time; time.sleep(120)']\n"
+    TERM = "process.send_signal(signal.SIGTERM)\n"
+
+    def check(self, text: str, name: str = NEW) -> list[str]:
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (root / name).parent.mkdir(parents=True)
+        (root / name).write_text(text, encoding="utf-8")
+        return signal_wait_errors([name], root)
+
+    def test_the_working_tree_has_none(self):
+        self.assertEqual(signal_wait_errors(), [])
+
+    def test_the_repository_mode_asks_it(self):
+        with unittest.mock.patch(
+            "stock_lab_checks.signal_wait_errors", return_value=["own"]
+        ):
+            self.assertIn("own", repository_errors())
+
+    def test_a_long_wait_of_a_signalled_child_fails(self):
+        for send in (
+            self.TERM,
+            "process.terminate()\n",
+            "os.kill(pid, signal.SIGINT)\n",
+            "os.killpg(pid, signal.SIGUSR1)\n",
+            "process.send_signal(signum)\n",
+        ):
+            errors = self.check(self.LONG + send)
+            self.assertEqual(len(errors), 1, (send, errors))
+            self.assertTrue(errors[0].startswith(f"{self.NEW}:1: "), errors)
+            self.assertIn("time.sleep(120)", errors[0])
+        for wait in ("signal.pause()", "sleep(30)", "time.sleep(7.5)"):
+            self.assertEqual(
+                len(self.check(f"child = 'x; {wait}'\n" + self.TERM)), 1, wait
+            )
+
+    def test_the_line_of_a_wait_in_a_longer_source_is_named(self):
+        joined = "child = (\n    'import time\\n'\n    'time.sleep(120)'\n)\n"
+        block = 'child = """\nimport time\ntime.sleep(120)\n"""\n'
+        for text in (joined, block):
+            (error,) = self.check(text + self.TERM, "tools/ops/test_new.py")
+            self.assertTrue(error.startswith("tools/ops/test_new.py:3: "), error)
+
+    def test_what_no_signal_can_wait_for_passes(self):
+        short = "child = 'while True: time.sleep(0.05)'\n"
+        for text in (
+            short + self.TERM,
+            "child = 'time.sleep(2)'\n" + self.TERM,
+            # Only killed, or only asked whether it lives.
+            self.LONG
+            + "process.kill()\nos.kill(pid, signal.SIGKILL)\nos.kill(pid, 0)\n",
+            # The test's own sleep, a docstring, a shell's sleep.
+            "time.sleep(30)\n" + self.TERM,
+            'def f():\n    """Was time.sleep(120)."""\n    ' + self.TERM,
+            "child = 'exec sleep 60'\n" + self.TERM,
+        ):
+            self.assertEqual(self.check(text), [], text)
+        self.assertEqual(self.check(self.LONG + self.TERM, "tools/ops/run.py"), [])
 
 
 class CheckoutTime(unittest.TestCase):

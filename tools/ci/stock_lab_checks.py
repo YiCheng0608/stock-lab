@@ -16,6 +16,7 @@ it and asks it what only stock-lab has:
                              and so by every tool of tools/research (#1881);
                              a research tool takes out the engine's buys without cash by
                              the shared judgement (#1934);
+                             a child a test signals does not wait in one long sleep (#2033);
                              the index of research topics is what its sources give (#1876)
 
 Moved out of checks.py unchanged (#1514): what each rule passes and refuses is what it was.
@@ -744,6 +745,98 @@ def no_cash_errors(
     return errors
 
 
+# --- repository mode: a child that a test signals waits in short sleeps (#2033) ----------
+
+# Python runs a signal handler between two bytecodes of the main thread. A signal that lands
+# after the last check before time.sleep(120) is handled when the sleep ends, past the test's
+# timeout: 15 of 2,480 runs, and two red CI runs (#805, #2032). signal.pause() never ends.
+SIGNAL_TESTS = re.compile(
+    r"backend/tests/.*\.py|tools/(?:.*/)?test_[^/]*\.py", re.DOTALL
+)
+CHILD_WAIT = re.compile(
+    r"\b(?:time\.)?sleep\(\s*(\d[\d_]*(?:\.\d*)?)\s*\)|\bsignal\.pause\(\s*\)"
+)
+# A shorter sleep only delays the handler: the tests wait 10 s or more.
+CHILD_SLEEP_SECONDS = 5
+# No handler of the child's own runs: KILL cannot have one, ABRT is faulthandler's (C).
+UNHANDLED_SIGNALS = ("SIGKILL", "SIGABRT")
+
+
+def sends_signal(tree: ast.AST) -> bool:
+    """Whether the code sends a process a signal that it may handle itself."""
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Attribute):
+            continue
+        name = node.func.attr
+        if name == "terminate":
+            return True
+        if name not in ("send_signal", "kill", "killpg", "pthread_kill", "tgkill"):
+            continue
+        if not node.args:  # Popen.kill()
+            continue
+        sent = node.args[-1]
+        if isinstance(sent, ast.Constant) and sent.value in (0, 9):
+            continue
+        if getattr(sent, "attr", getattr(sent, "id", "")) not in UNHANDLED_SIGNALS:
+            return True
+    return False
+
+
+def signal_wait_errors(names: list[str] | None = None, root: Path = ROOT) -> list[str]:
+    """A test file that signals a process and holds, in a string, Python code that waits in
+    one sleep of CHILD_SLEEP_SECONDS or more, or in signal.pause() (#2033).
+
+    A file whose only signals are SIGKILL and SIGABRT passes, and so do the test's own sleeps
+    (code, not a string) and docstrings.
+
+    Not seen: a length held in a variable, other waits that do not end (Event().wait(),
+    a read, subprocess), a child in a file of its own, a signal sent from another file or by
+    a command (docker stop, kill).
+    """
+    if names is None:
+        listed = git(
+            "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--",
+            "backend/tests", "tools", cwd=root,
+        )  # fmt: skip
+        names = sorted({n.decode("utf-8") for n in listed.split(b"\0") if n})
+    errors = []
+    for name in names:
+        if not SIGNAL_TESTS.fullmatch(name) or not (root / name).is_file():
+            continue
+        text = (root / name).read_text(encoding="utf-8")
+        if not CHILD_WAIT.search(text):
+            continue
+        tree = ast.parse(text, name)
+        if not sends_signal(tree):
+            continue
+        docstrings = {
+            id(node.value) for node in ast.walk(tree) if isinstance(node, ast.Expr)
+        }
+        lines = text.splitlines()
+        found = {}
+        for node in ast.walk(tree):
+            if (
+                not isinstance(node, ast.Constant)
+                or not isinstance(node.value, str)
+                or id(node) in docstrings
+            ):
+                continue
+            for number in range(node.lineno, node.end_lineno + 1):
+                for wait in CHILD_WAIT.finditer(lines[number - 1]):
+                    if (
+                        wait[0] in node.value
+                        and float(wait[1] or "inf") >= CHILD_SLEEP_SECONDS
+                    ):
+                        found[number] = wait[0]
+        errors.extend(
+            f"{name}:{number}: a child process waits in {what} in a file that signals one: "
+            "a signal that lands just before it is handled only when it ends. Wait in "
+            "short sleeps, as WAIT of backend/tests/test_maintenance_cli.py (#2033)"
+            for number, what in sorted(found.items())
+        )
+    return errors
+
+
 def topic_index_errors(root: Path = ROOT) -> list[str]:
     """tools/research/topic_index.json against evidence.md, DATA_SOURCES.md and its other
     sources (#1876): a round or a refused topic the index lacks would be opened again."""
@@ -760,11 +853,13 @@ def topic_index_errors(root: Path = ROOT) -> list[str]:
 
 def repository_errors() -> list[str]:
     """The repository mode's project checks: no Windows execution layer, the research DB
-    read through its one entry, no buy without cash counted, and the index of research topics up to date."""
+    read through its one entry, no buy without cash counted, no signalled child of a test in one
+    long sleep, and the index of research topics up to date."""
     return (
         windows_runtime_errors()
         + research_read_errors()
         + research_tool_errors()
         + no_cash_errors()
+        + signal_wait_errors()
         + topic_index_errors()
     )
