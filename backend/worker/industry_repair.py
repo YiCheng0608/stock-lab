@@ -39,6 +39,7 @@ from app.models import (
     ThemeGroup,
 )
 from app.news import project_news
+from app.news_list import update_news_list
 from app.taxonomy import (
     INDUSTRY_CODE_TO_CANONICAL_BY_EXCHANGE,
     INDUSTRY_DISPLAY_ZH,
@@ -548,4 +549,5 @@ def run_industry_repair(
             # Memberships carry the theme IDs of the projected news (#476).
             project_news(db)
             db.commit()
+            update_news_list(db)
         return result

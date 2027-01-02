@@ -311,3 +311,42 @@ def test_main_weekend_mode_uses_the_official_list(tmp_path, monkeypatch):
     assert ran == [(day, day) for day in expected]
     assert len(ran) == 12
     assert all(start.weekday() >= 5 for start, _ in ran)
+
+
+def test_the_months_leave_the_news_lists_old(monkeypatch):
+    """One update reads all the news stored: not again for each month (#1978)."""
+
+    import argparse
+    import subprocess
+
+    from app import news_list
+    from worker import cli
+
+    sent = []
+
+    def run(command, **_kwargs):
+        sent.extend(command)
+        return subprocess.CompletedProcess(command, 0, "{}", "")
+
+    monkeypatch.setattr(tool.subprocess, "run", run)
+    tool._worker_backfill(date(2012, 6, 1), date(2012, 6, 3))
+    assert "--skip-news-list" in sent
+
+    made, asked = [], []
+    monkeypatch.setattr(news_list, "_rebuild", lambda db: made.append(db))
+
+    def backfill(*_args, **_kwargs):
+        asked.append(news_list.update_news_list(None))
+        return {"status": "success"}
+
+    monkeypatch.setattr(cli, "chunked_backfill", backfill)
+    args = argparse.Namespace(
+        command="backfill",
+        start_date="2012-06-01",
+        end_date="2012-06-03",
+        scope="market",
+        force=False,
+        skip_news_list=True,
+    )
+    cli._run_command(args, argparse.ArgumentParser())
+    assert (asked, made) == ([{"status": "put_off"}], [])

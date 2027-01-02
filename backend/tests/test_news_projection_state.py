@@ -27,6 +27,7 @@ from sqlalchemy.orm import sessionmaker
 
 import app.api as api_module
 import app.main as main_module
+from app import news_list
 from app.db import enable_sqlite_foreign_keys
 from app.migrations import upgrade_database
 import worker.industry_repair as industry_repair
@@ -41,6 +42,7 @@ from app.models import (
     GroupMembership,
     Instrument,
     NewsItem,
+    NewsListTotal,
     PortfolioPosition,
     ThemeGroup,
 )
@@ -686,6 +688,19 @@ def _current(database):
         return news().ensure_news_projection(db) is False
 
 
+def _news_lists(database):
+    """The items of the stored official tab, or None while the lists are old (#1978)."""
+
+    with database() as db:
+        if not news_list.news_list_is_current(db):
+            return None
+        return db.scalar(
+            select(NewsListTotal.total).where(
+                NewsListTotal.scope == "source_kind=official_disclosure"
+            )
+        )
+
+
 @pytest.mark.parametrize("snapshot_feeds", [True, False])
 def test_collect_projects_before_its_commit(database, snapshot_feeds):
     mops = ListFetcher({DAY: [row(DAY, "09:00:00", "1101", "listed news")]})
@@ -694,10 +709,11 @@ def test_collect_projects_before_its_commit(database, snapshot_feeds):
     )
     assert result["status"] == "success", result
     with database() as db:
-        titles = {item.title for item in db.scalars(select(NewsItem))}
+        titles = [item.title for item in db.scalars(select(NewsItem))]
     # A historical batch (catch-up, backfill) projects as well (#476).
     assert "listed news" in titles
     assert _current(database)
+    assert _news_lists(database) == len(titles)
 
 
 def test_the_event_backfill_projects_each_date_and_records_the_fingerprint(database):
@@ -815,6 +831,9 @@ def test_news_project_records_the_fingerprint(database, projections):
     assert result["version"] == news().NEWS_PROJECTION_VERSION
     assert _current(database)
     assert projections == [1]
+    # The first filling of the news page's lists after a deploy (#1978).
+    assert result["news_list"]["status"] == "updated"
+    assert _news_lists(database) == 1
 
 
 def test_a_database_without_events_stays_unwritten_by_the_gets(

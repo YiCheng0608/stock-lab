@@ -36,6 +36,7 @@ from app.raw_paths import payload_file, read_raw_bytes
 from app.clock import utcnow
 from app.db import SessionLocal
 from app.news import project_news
+from app.news_list import update_news_list
 from app.models import (
     ChipSnapshot,
     DataQuality,
@@ -656,6 +657,7 @@ def run_instrument_repair(
             # Ending memberships changes the projected news' theme IDs (#476).
             project_news(db)
             db.commit()
+            update_news_list(db)
         return result
 
 

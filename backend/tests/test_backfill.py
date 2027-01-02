@@ -17,6 +17,7 @@ import app.main as main_module
 import worker.backfill as backfill
 import worker.pipeline as pipeline
 import worker.sources as sources
+from app import news_list
 from app.db import enable_sqlite_foreign_keys
 from app.main import app
 from app.raw_paths import compressed_file, read_raw_bytes
@@ -149,6 +150,35 @@ def test_backfill_plan_is_bounded_for_phase3_targets():
     assert {item["domain"] for item in metadata["batch_plan"]} == set(
         backfill.BACKFILL_DOMAINS
     )
+
+
+def test_the_news_lists_are_updated_once_for_all_the_days(backfill_env, monkeypatch):
+    """Not in each day's collect: one update reads all the news stored (#1978)."""
+
+    made, inside, rebuild = [], [], news_list._rebuild
+    monkeypatch.setattr(news_list, "_rebuild", lambda db: made.append(1) or rebuild(db))
+
+    class Adapter:
+        def fetch(self, day: date, _end: date) -> sources.OfficialBatch:
+            inside.append(len(made))
+            return _batch_for(day)
+
+    # Two windows of 93 days at most, the second one of three days.
+    monkeypatch.setattr(
+        backfill,
+        "backfill_windows",
+        lambda *_: [
+            (date(2026, 9, 1), date(2026, 9, 2)),
+            (date(2026, 9, 3), date(2026, 9, 7)),
+        ],
+    )
+    result = backfill.chunked_backfill(
+        date(2026, 9, 1), date(2026, 9, 7), adapter=Adapter()
+    )
+    assert result["completed_dates"] == 5
+    assert inside == [0] * 5 and made == [1]
+    with pipeline.SessionLocal() as db:
+        assert news_list.news_list_is_current(db)
 
 
 def test_full_target_extends_before_range_for_two_no_data_weekdays(backfill_env):

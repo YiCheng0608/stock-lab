@@ -20,6 +20,7 @@ from app.config import PROJECT_ROOT
 from app.db import SessionLocal
 from app.models import GroupMembership, Instrument, ThemeGroup
 from app.news import project_news
+from app.news_list import update_news_list
 from app.theme_table import (
     THEME_DISPLAY_CATEGORY,
     THEME_GROUP_TYPE,
@@ -283,4 +284,5 @@ def sync_themes(path: Path | str | None = None) -> dict[str, Any]:
         # Memberships carry the theme IDs of the projected news (#476).
         project_news(db)
         db.commit()
+        update_news_list(db)
     return {"file": str(target), **result}

@@ -43,6 +43,17 @@ from .models import Event, GroupMembership, Instrument, NewsItem, ThemeGroup
 from .news import _is_verified_theme_for_instrument, is_verified_theme
 
 
+# What the order of the list puts first between two items of one time.
+NEWS_TIME_BASIS_RANK = {
+    "published": 4,
+    "event": 3,
+    "event_date": 2,
+    "collected": 1,
+    "unverified": 0,
+}
+NEWS_TIME_PRECISION_RANK = {"datetime": 2, "date": 1, "none": 0}
+
+
 def symbol_news_condition(symbol: str) -> ColumnElement[bool]:
     """True for the items with a related stock whose stored code contains ``symbol``, in any case.
 
@@ -176,8 +187,37 @@ def news_list_page(
     basis_rank: dict[str, int],
     precision_rank: dict[str, int],
 ) -> tuple[list[int], bool, int]:
-    """One page of ``query``'s items: their ids, whether more follow, and the list's total.
+    """One page of ``query``'s items, by ``listed_page``."""
 
+    time, basis, precision = _sort_columns(basis_rank, precision_rank)
+    return listed_page(
+        db,
+        query.with_only_columns(
+            NewsItem.id,
+            NewsItem.canonical_key,
+            NewsItem.dedupe_cluster_id,
+            NewsItem.content_hash,
+            NewsItem.display_time,
+            time.label("sort_time"),
+            basis.label("sort_basis"),
+            precision.label("sort_precision"),
+            maintain_column_froms=True,
+        ),
+        after=after,
+        limit=limit,
+    )
+
+
+def listed_page(
+    db: Session,
+    items: Select[Any],
+    *,
+    after: tuple[Any, ...] | None,
+    limit: int,
+) -> tuple[list[int], bool, int]:
+    """One page of ``items``: their ids, whether more follow, and the list's total.
+
+    ``items`` selects an item once, with the columns ``news_list_page`` gives it.
     The list is deduplicated newest first (display time, canonical key, id): an item is left out
     when an item already kept has one of its three keys, in any of the three columns.  SQLite
     settles that without handing over the list.  Among the items that share a key:
@@ -193,22 +233,7 @@ def news_list_page(
     """
 
     # MATERIALIZED: what is read more than once is made once, whatever SQLite's own choice.
-    time, basis, precision = _sort_columns(basis_rank, precision_rank)
-    listed = (
-        query.with_only_columns(
-            NewsItem.id,
-            NewsItem.canonical_key,
-            NewsItem.dedupe_cluster_id,
-            NewsItem.content_hash,
-            NewsItem.display_time,
-            time.label("sort_time"),
-            basis.label("sort_basis"),
-            precision.label("sort_precision"),
-            maintain_column_froms=True,
-        )
-        .cte("listed")
-        .prefix_with("MATERIALIZED")
-    )
+    listed = items.cte("listed").prefix_with("MATERIALIZED")
     item = listed.c
     keys = (item.canonical_key, item.dedupe_cluster_id, item.content_hash)
     keyed = (

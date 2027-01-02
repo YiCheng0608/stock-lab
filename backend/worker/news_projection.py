@@ -12,6 +12,7 @@ from typing import Any
 
 from app.models import NewsProjectionState
 from app.news import NEWS_PROJECTION_STATE_KEY, NEWS_PROJECTION_VERSION, project_news
+from app.news_list import update_news_list
 from worker import pipeline
 
 
@@ -26,4 +27,6 @@ def run_news_project() -> dict[str, Any]:
             "fingerprint": state.fingerprint if state else None,
         }
         db.commit()
+        # Also the first filling of the lists, after the version that adds them (#1978).
+        result["news_list"] = update_news_list(db)
     return result

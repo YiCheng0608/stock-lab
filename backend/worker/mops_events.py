@@ -37,6 +37,7 @@ from app.clock import utcnow
 from app.db import SessionLocal
 from app.models import IngestionRun, Instrument
 from app.news import project_news, sync_news_from_events
+from app.news_list import update_news_list
 from worker.sources import (
     EventRecord,
     FetchedPayload,
@@ -872,4 +873,5 @@ def run_event_backfill(
             db.rollback()
             return {"status": "failed", "error": str(exc)}
         db.commit()
+        update_news_list(db)
         return result

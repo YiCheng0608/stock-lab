@@ -77,6 +77,7 @@ from app.news import (
     project_touched_news,
     projection_checkpoint,
 )
+from app.news_list import update_news_list
 from app.signal_versions import BACKTEST_PREFIX
 from app.strategies import (
     REGISTRY,
@@ -6206,6 +6207,8 @@ def collect(
                 "news_projection": news_projection,
             }
             db.commit()
+            # After the commit: the news is stored whatever comes of its lists (#1978).
+            update_news_list(db)
             futures_gap_fill = fill_collect_futures_gaps(
                 db,
                 run,

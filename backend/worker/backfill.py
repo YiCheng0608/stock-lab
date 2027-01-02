@@ -43,6 +43,7 @@ from app.models import (
     ThemeGroup,
     TradingHalt,
 )
+from app.news_list import news_list_updated_once
 from app.trading_halts import halted_sessions
 from worker import pipeline
 from worker.mops_events import stored_event_manifest
@@ -1424,6 +1425,8 @@ def _update_batch_plan(
     return statuses
 
 
+# Once for all its days, not in each day's collect (#1978).
+@news_list_updated_once(lambda: pipeline.SessionLocal())
 def targeted_backfill(
     start_date: date,
     end_date: date,
@@ -2045,6 +2048,7 @@ def backfill_windows(start_date: date, end_date: date) -> list[tuple[date, date]
     return windows
 
 
+@news_list_updated_once(lambda: pipeline.SessionLocal())
 def chunked_backfill(
     start_date: date,
     end_date: date,

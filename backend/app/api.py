@@ -149,7 +149,18 @@ from .news import (
     ensure_news_projection,
     is_verified_theme,
 )
+from .news_list import (
+    codes_containing,
+    current_version,
+    listed_with_codes,
+    news_with_codes,
+    stored_page,
+    stored_scope,
+)
 from .news_theme_filter import (
+    NEWS_TIME_BASIS_RANK,
+    NEWS_TIME_PRECISION_RANK,
+    listed_page,
     news_list_page,
     related_news_condition,
     symbol_news_condition,
@@ -1094,14 +1105,8 @@ def _news_order_by() -> tuple[Any, ...]:
     )
 
 
-_NEWS_TIME_BASIS_RANK = {
-    "published": 4,
-    "event": 3,
-    "event_date": 2,
-    "collected": 1,
-    "unverified": 0,
-}
-_NEWS_TIME_PRECISION_RANK = {"datetime": 2, "date": 1, "none": 0}
+_NEWS_TIME_BASIS_RANK = NEWS_TIME_BASIS_RANK
+_NEWS_TIME_PRECISION_RANK = NEWS_TIME_PRECISION_RANK
 
 
 def _news_time_view(db: Session, item: Any) -> tuple[datetime | None, str, str]:
@@ -2151,6 +2156,143 @@ def dashboard(
     return payload
 
 
+def _made_news_page(
+    db: Session,
+    *,
+    after: tuple[Any, ...] | None,
+    limit: int,
+    q: str | None,
+    category: str | None,
+    symbol: str | None,
+    theme_id: str | None,
+    source_kind: str | None,
+    impact_direction: str | None,
+    time_consistency: str | None,
+    verified_only: bool,
+    watchlist_only: bool,
+) -> tuple[list[int], bool, int]:
+    """One page of a list that is not stored: filtered, deduplicated and counted now."""
+
+    wanted = symbol.strip() if symbol else ""
+    filters: dict[str, Any] = {
+        "after": after,
+        "limit": limit,
+        "q": q,
+        "category": category,
+        "wanted": wanted,
+        "theme_id": theme_id,
+        "source_kind": source_kind,
+        "impact_direction": impact_direction,
+        "time_consistency": time_consistency,
+        "verified_only": verified_only,
+        # The watchlist is read once for the whole list, never per item (#523).
+        "watched": _watchlist_symbol_keys(db) if watchlist_only else None,
+    }
+    # The items of a few stocks are found from their codes, not among all the news (#1978).
+    # A theme starts from its own few items already.
+    if (wanted or watchlist_only) and not theme_id:
+        version = current_version(db)
+        if version is not None:
+            codes = codes_containing(db, wanted) if wanted else filters["watched"]
+            if impact_direction or time_consistency or (q and q.strip()):
+                # Not kept with the codes: these items are read whole.
+                page = _filtered_news_page(db, codes=codes, **filters)
+            else:
+                page = listed_page(
+                    db,
+                    listed_with_codes(
+                        codes,
+                        category=category,
+                        source_kind=source_kind,
+                        also=filters["watched"] if wanted else None,
+                    ),
+                    after=after,
+                    limit=limit,
+                )
+            # Several statements: news written between them is in one and not in another.
+            # The version is still the same when nothing was.
+            if current_version(db) == version:
+                return page
+    return _filtered_news_page(db, codes=None, **filters)
+
+
+def _filtered_news_page(
+    db: Session,
+    *,
+    codes: Iterable[str] | None,
+    after: tuple[Any, ...] | None,
+    limit: int,
+    q: str | None,
+    category: str | None,
+    wanted: str,
+    theme_id: str | None,
+    source_kind: str | None,
+    impact_direction: str | None,
+    time_consistency: str | None,
+    verified_only: bool,
+    watched: set[str] | None,
+) -> tuple[list[int], bool, int]:
+    """The page from the items of the stored ``codes``, or with None from all the news."""
+
+    def plain(column: Any) -> Any:
+        # Off the index of the tab as well: the codes keep fewer.
+        if codes is None:
+            return column
+        return literal_column(f"+news_items.{column.name}")
+
+    if time_consistency == "conflict":
+        # Quarantined chronology is intentionally opt-in.  It remains
+        # addressable for audit, but never enters the default product feed.
+        query = select(NewsItem).where(NewsItem.time_consistency == "conflict")
+    else:
+        # Nearly every item is active: from the index of status SQLite reads all the news to
+        # keep one tab or a few stocks. The plus keeps it off that index (#1961, #1978).
+        status: Any = NewsItem.status
+        if (category or source_kind or codes is not None) and not theme_id:
+            status = literal_column("+news_items.status")
+        query = select(NewsItem).where(status == "active")
+        query = query.where(
+            or_(
+                NewsItem.time_consistency.is_(None),
+                NewsItem.time_consistency != "conflict",
+            )
+        )
+        if time_consistency:
+            query = query.where(NewsItem.time_consistency == time_consistency)
+    if category:
+        query = query.where(plain(NewsItem.category) == category)
+    if source_kind:
+        query = query.where(plain(NewsItem.source_kind) == source_kind)
+    if impact_direction:
+        query = query.where(NewsItem.impact_direction == impact_direction)
+    if theme_id:
+        query = query.where(theme_news_condition(db, theme_id))
+    if codes is not None:
+        query = query.where(news_with_codes(codes))
+    if wanted and codes is None:
+        query = query.where(symbol_news_condition(wanted))
+    if q and q.strip():
+        query = query.where(text_news_condition(q.strip().casefold()))
+    # NEWS_SPEC §6: the verified relations are symbols_json, the same list the
+    # card's tags come from (instruments, or the bare codes as a fallback).
+    if watched is not None:
+        if wanted or codes is None:
+            query = query.where(watched_news_condition(watched))
+    elif verified_only:
+        query = query.where(related_news_condition())
+    # Use the persisted/derived immutable key for both ordering and paging.
+    # This is deliberately a keyset comparison; an offset cursor would shift
+    # when a newly collected event arrives ahead of the current page.
+    return news_list_page(
+        db,
+        query,
+        after=after,
+        limit=limit,
+        basis_rank=_NEWS_TIME_BASIS_RANK,
+        precision_rank=_NEWS_TIME_PRECISION_RANK,
+    )
+
+
 @router.get("/news")
 def news(
     cursor: str | None = Query(default=None),
@@ -2170,55 +2312,39 @@ def news(
     # this read model is idempotent and keeps the API useful after migration.
     if ensure_news_projection(db):
         db.commit()
-    if time_consistency == "conflict":
-        # Quarantined chronology is intentionally opt-in.  It remains
-        # addressable for audit, but never enters the default product feed.
-        query = select(NewsItem).where(NewsItem.time_consistency == "conflict")
-    else:
-        # Nearly every item is active: from the index of status SQLite reads all the news to
-        # keep one tab. The plus keeps it off that index (#1961).
-        status: Any = NewsItem.status
-        if (category or source_kind) and not theme_id:
-            status = literal_column("+news_items.status")
-        query = select(NewsItem).where(status == "active")
-        query = query.where(
-            or_(
-                NewsItem.time_consistency.is_(None),
-                NewsItem.time_consistency != "conflict",
-            )
+    after = _decode_news_cursor(cursor)
+    page = None
+    if not (
+        theme_id
+        or impact_direction
+        or time_consistency
+        or watchlist_only
+        or (symbol and symbol.strip())
+        or (q and q.strip())
+    ):
+        # A tab as the news page opens it: its list is stored (#1978).
+        scope = stored_scope(
+            category=category, source_kind=source_kind, verified_only=verified_only
         )
-        if time_consistency:
-            query = query.where(NewsItem.time_consistency == time_consistency)
-    if category:
-        query = query.where(NewsItem.category == category)
-    if source_kind:
-        query = query.where(NewsItem.source_kind == source_kind)
-    if impact_direction:
-        query = query.where(NewsItem.impact_direction == impact_direction)
-    if theme_id:
-        query = query.where(theme_news_condition(db, theme_id))
-    if symbol and symbol.strip():
-        query = query.where(symbol_news_condition(symbol))
-    if q and q.strip():
-        query = query.where(text_news_condition(q.strip().casefold()))
-    # NEWS_SPEC §6: the verified relations are symbols_json, the same list the
-    # card's tags come from (instruments, or the bare codes as a fallback).
-    if watchlist_only:
-        # The watchlist is read once for the whole list, never per item (#523).
-        query = query.where(watched_news_condition(_watchlist_symbol_keys(db)))
-    elif verified_only:
-        query = query.where(related_news_condition())
-    # Use the persisted/derived immutable key for both ordering and paging.
-    # This is deliberately a keyset comparison; an offset cursor would shift
-    # when a newly collected event arrives ahead of the current page.
-    page_ids, has_more, total = news_list_page(
-        db,
-        query,
-        after=_decode_news_cursor(cursor),
-        limit=limit,
-        basis_rank=_NEWS_TIME_BASIS_RANK,
-        precision_rank=_NEWS_TIME_PRECISION_RANK,
-    )
+        if scope is not None:
+            page = stored_page(db, scope, after=after, limit=limit)
+    if page is None:
+        # Any other filter, or lists that are older than the news.
+        page = _made_news_page(
+            db,
+            after=after,
+            limit=limit,
+            q=q,
+            category=category,
+            symbol=symbol,
+            theme_id=theme_id,
+            source_kind=source_kind,
+            impact_direction=impact_direction,
+            time_consistency=time_consistency,
+            verified_only=verified_only,
+            watchlist_only=watchlist_only,
+        )
+    page_ids, has_more, total = page
     items_by_id = {
         item.id: item
         for item in db.scalars(select(NewsItem).where(NewsItem.id.in_(page_ids)))

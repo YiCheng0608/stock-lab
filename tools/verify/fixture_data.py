@@ -12,7 +12,8 @@ Three lists keep the data honest against the schema
   head column that is not in ``INTENTIONALLY_EMPTY``, and every such column has
   a non-null value in at least one row.
 - ``INTENTIONALLY_EMPTY``: columns no row writes, with the reason.
-- ``OMITTED_TABLES``: head tables with no rows, with the reason.
+- ``OMITTED_TABLES``: head tables with no rows here, with the reason (the ``news_list_*``
+  tables and ``news_item_symbols`` are filled by ``fixture_db`` from the news rows).
 
 ``EXPECTED`` holds what each of the five main pages' APIs return for this data.
 
@@ -3165,6 +3166,13 @@ OMITTED_TABLES: dict[str, str] = {
         "兩榜當晚名次的存檔（#1848）：只給命中率工具（#1833）讀，畫面與五頁 API 不讀；"
         "由後端 test_rank_snapshot 驗"
     ),
+    "news_list_entries": (
+        "新聞頁各分頁算好的清單（#1978）：fixture_db 寫完假資料後以 update_news_list 算出，"
+        "不手寫；由後端 test_news_list 驗"
+    ),
+    "news_list_totals": "同 news_list_entries",
+    "news_item_symbols": "同 news_list_entries",
+    "news_list_state": "同 news_list_entries",
     "perf_rollups": (
         "API 計時的每日彙總（#1668）：只由 perf-rollup job 寫，只有系統頁「效能」讀，"
         "五頁 API 不讀；由後端 test_perf_trend 驗"

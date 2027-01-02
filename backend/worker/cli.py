@@ -5,6 +5,7 @@ import importlib.util
 import json
 import os
 import sys
+from contextlib import nullcontext
 from datetime import date, datetime, timezone
 
 from . import job as scheduled_job, notify as daily_notify, serve as scheduler
@@ -20,6 +21,7 @@ os.environ.update(scheduled_job.cli_environment(sys.argv[1:]))
 
 from app.config import DATA_DIR, DB_PATH
 from app.db import ensure_schema, init_db
+from app.news_list import news_list_updated_once
 
 from .action_tiers import run_action_tiers
 from .backfill import BACKFILL_SCOPES, chunked_backfill
@@ -585,6 +587,11 @@ def main() -> None:
     )
     backfill_parser.add_argument(
         "--force", action="store_true", help="重新擷取已完成日期"
+    )
+    backfill_parser.add_argument(
+        "--skip-news-list",
+        action="store_true",
+        help="結束時不更新新聞頁的清單（維持過期，頁面內容仍正確）；給一段接一段的歷史回補用",
     )
     summary_parser = subparsers.add_parser(
         "market-summary",
@@ -2684,12 +2691,14 @@ def _run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> N
     elif args.command == "collect":
         result = collect(parse_date(args.run_date), months_back=args.months_back)
     elif args.command == "backfill":
-        result = chunked_backfill(
-            date.fromisoformat(args.start_date),
-            date.fromisoformat(args.end_date),
-            scope=args.scope,
-            force=args.force,
-        )
+        # Else chunked_backfill's own update, once at its end (#1978).
+        with news_list_updated_once(None) if args.skip_news_list else nullcontext():
+            result = chunked_backfill(
+                date.fromisoformat(args.start_date),
+                date.fromisoformat(args.end_date),
+                scope=args.scope,
+                force=args.force,
+            )
     elif args.command == "market-summary":
         start, end = (
             date.fromisoformat(args.start_date),

@@ -3,7 +3,7 @@
 Runs inside a detached container on the research volume
 (docs/ops/RESEARCH_DB.md), never in a session's background shell: each month
 is one ``python -m worker.cli backfill --start-date <first> --end-date <last>
---scope market`` (a month is at most 23 weekdays, about ten minutes at three
+--scope market --skip-news-list`` (a month is at most 23 weekdays, about ten minutes at three
 seconds per host), so a stop loses at most the month in progress, and a rerun
 of the same range skips the months the progress file records as done (the
 backfill itself reuses its manifests too).
@@ -262,6 +262,9 @@ def _worker_backfill(start: date, end: date) -> tuple[int, str]:
             end.isoformat(),
             "--scope",
             "market",
+            # Working the news page's lists out reads all the news stored, for every
+            # month again; a research database serves no news page (#1978).
+            "--skip-news-list",
         ],
         capture_output=True,
         text=True,

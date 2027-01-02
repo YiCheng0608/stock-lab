@@ -37,6 +37,7 @@ from app.clock import utcnow
 from app.db import SessionLocal
 from app.models import IngestionRun, Instrument, NewsItem, ThemeGroup
 from app.news import is_verified_theme
+from app.news_list import update_news_list
 
 from . import sources
 from .news_sources import (
@@ -1007,8 +1008,12 @@ def collect_news(
     else:
         status = "partial"
     feeds = [feed for item in results for feed in item["feeds"]]
+    # Once, after the last source: the lists are old from the first item stored until
+    # here. Whatever comes of it, the news is collected (#1978).
+    news_list = update_news_list(db)
     return {
         "status": status,
+        "news_list": news_list,
         "run_date": label_date.isoformat(),
         "inserted": sum(int(feed.get("inserted", 0)) for feed in feeds),
         "existing": sum(int(feed.get("existing", 0)) for feed in feeds),
