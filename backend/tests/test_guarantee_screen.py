@@ -33,6 +33,7 @@ SCREENS_BEFORE = {
     es: "c059242a2ce730abc3026c351c1ad45a1ca465e298d5103277c6c16d12a19710",
     bl: "324242139f94f0ddd1de9faf6516c282bd5317a6a9370f03071039325dd1fa82",
 }
+DEFINITIONS_SHA256 = "cfc0a6db7c352e580992284e110a584fc1936fdc7d5770313a8b4acced419bc0"
 LINK = "https://github.com/YiCheng0608/stock-lab/issues/2025#issuecomment-1"
 CODES = (tool.CODE, tool.ASIDE)
 
@@ -223,6 +224,7 @@ def test_the_screens_before_are_untouched():
         (tool, "SUBSIDIARY", re.compile("x")),
         (tool, "AMENDED", re.compile("x")),
         (tool, "LOOKBACK", 239),
+        (tool, "FLOOR", 1.7),
         (tool, "DISCOUNT", {"GUAR": 1.0, "NONFIN": 1.0}),
         (tool, "announced", lambda title: True),
         (es, "SEEDS", 999),
@@ -250,6 +252,13 @@ def test_changing_anything_the_numbers_come_from_changes_the_hash(
     assert tool.definitions_sha256() != before
 
 
+def test_the_definition_has_the_approved_hash():
+    """Any change of a rule, a number or a seed is another batch."""
+
+    assert tool.definitions_sha256() == DEFINITIONS_SHA256
+    assert tool.DECISION.endswith("2025#issuecomment-8299817028")
+
+
 def test_the_hash_holds_no_address():
     assert " at 0x" not in json.dumps(tool.covered(), ensure_ascii=False)
 
@@ -271,7 +280,6 @@ def test_without_the_approval_or_its_freeze_no_return_is_read(tmp_path, monkeypa
     assert "not the freeze" in tool.freeze_problems(path)[0]
 
 
-@pytest.mark.skipif(not tool.DECISION, reason="not approved yet")
 def test_run_as_a_script_it_takes_the_same_freeze(tmp_path):
     """As ``__main__`` too: #2017's first run refused its own freeze."""
 
@@ -304,10 +312,15 @@ def test_what_a_result_reads_is_fixed():
 
     good = scores_of(3.0, 1.2)
     assert reads(good, good).startswith("提名")
-    assert "折扣後沒過" in reads(good, scores_of(1.8, 1.2))
+    assert "折扣後沒過" in reads(good, scores_of(2.3, 1.5))
     assert "金融股比較多" in reads(good, scores_of(1.0, 1.2))
     assert "沒過線" in reads(good, good | {"bar": 3.5})  # the highest bar is for both
     assert reads(scores_of(1.0, 1.0), good) == "分數沒過線，不提名"
+    between = "過了單一定義的門檻，沒過 2.25 的下限，不提名"  # decision 8299817028
+    for score in (1.71, 2.25):  # the floor itself is not past it
+        assert reads(good, scores_of(score, 1.0)) == between
+    assert reads(good, scores_of(2.26, 1.0)).startswith("提名")
+    assert reads(good, scores_of(1.7, 1.0)) != between
     one = {"first_delta": 0.1, "second_delta": -0.1}
     assert "前半、後半" in reads(good, good, one)
 
@@ -378,7 +391,7 @@ def test_the_whole_report_from_lists_and_prices(monkeypatch, tmp_path):
     fields, blocks, nets = tool.measured(ctx, days, lambda _text: None)
     result, block = fields["results"][tool.CODE], blocks["definition"]
     scores = [block[code]["scores"] for code in CODES]
-    assert fields["best_random_p95"] == max(one["bar"] for one in scores)
+    assert fields["best_random_p95"] == max(2.25, *(one["bar"] for one in scores))
     assert result["score"] == min(
         min(one["raw"], one["raw"] / cut)
         for one, cut in zip(scores, (1.3, 1.5), strict=True)

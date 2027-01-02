@@ -22,7 +22,8 @@ return, threshold, nomination and the reconciliation with #864, which comes firs
 (exit 3), are ``exclude_screen``'s and ``first_screen``'s, imported; so the random
 scores are of the strings ``2004:<GUAR or NONFIN>:<draw>:<0 to 999>``.  With one
 definition a bar is the 95th percentile of its own twins' scores; the lowest of the
-four scores, each discounted, must pass the highest of the four bars.
+four scores, each discounted, must pass the highest of the four bars and ``FLOOR``,
+so that a batch of one is not easier to pass than one of four.
 ``definitions_sha256`` follows everything the numbers come from (``covered``).
 ``--inventory`` stops at names and dates: no return is computed.
 """
@@ -67,7 +68,7 @@ DESIGN = "2025"
 TOOL = "guarantee_screen"
 _ISSUE = "https://github.com/YiCheng0608/stock-lab/issues/"
 RULING = _ISSUE + "1314#issuecomment-8299536021"
-DECISION = ""  # empty: --inventory only
+DECISION = _ISSUE + "2025#issuecomment-8299817028"  # empty: --inventory only
 LABEL = fs.LABEL
 
 TOP, HOLD, LAST, DEEP = fs.TOP, fs.HOLD, fs.LAST, es.DEEP
@@ -80,8 +81,8 @@ FINANCIAL = "Financial"
 APPROVED_DATES, APPROVED = 1262, 5224
 # ``exclude_screen``'s rule, from the inventory's names; counted again in every run
 DISCOUNT = {CODE: 1.072, ASIDE: 1.1667}
-# inventory only: 1.645 and a little, a single definition's bar by either draw
-EXPECTED_BAR = 1.7
+FLOOR = 2.25  # the third screen's bar: exclusions too, four in the batch
+EXPECTED_BAR = FLOOR  # inventory only
 
 # The subject with the law's own name taken out still speaks of a guarantee, or it
 # gives the law's article 25 (22 is lending).
@@ -216,7 +217,7 @@ def concentration(days: Sequence[Day], code: str) -> dict[str, Any]:
 
 def visible(days: Sequence[Day], code: str, discount: float) -> dict[str, float]:
     """How large a difference could be told: ``exclude_screen``'s deviation (#2004's,
-    scaled to how many of how many leave) with one definition's bar and the discount."""
+    scaled to how many of how many leave) with the floor of the bar and the discount."""
 
     stdev = es.visible(days, code)["stdev"]
     share = statistics.fmean(len(d.made[code].out) for d in days) / TOP
@@ -342,12 +343,15 @@ def judged(code: str, twins: Mapping[str, Any], discount: float) -> dict[str, An
 
 
 def together(each: Mapping[str, Mapping[str, Any]]) -> dict[str, float]:
-    """The lowest score and the highest bar of the two pools' ``judged``."""
+    """The lowest score and the highest 95th percentile of the two pools' ``judged``,
+    and the bar that applies."""
 
+    p95 = max(one["bar"] for one in each.values())
     return {
         "score": min(one["score"] for one in each.values()),
         "raw": min(one["raw"] for one in each.values()),
-        "bar": max(one["bar"] for one in each.values()),
+        "p95": p95,
+        "bar": max(p95, FLOOR),
     }
 
 
@@ -359,6 +363,8 @@ def reading(result: Mapping[str, float], each: Mapping[str, Mapping[str, Any]]) 
         if min(result["first_delta"], result["second_delta"]) <= 0:
             return "分數過線，但前半、後半沒有都比 H2 高，不提名"
         return "提名，最多到前瞻觀察"
+    if found["score"] > found["p95"]:
+        return f"過了單一定義的門檻，沒過 {FLOOR} 的下限，不提名"
     if found["raw"] > found["bar"]:
         return "四種隨機名單都過，打過集中程度的折扣後沒過，不提名"
     if each[CODE]["score"] > found["bar"]:
@@ -553,7 +559,7 @@ def frozen() -> dict[str, Any]:
             f"{es.SEEDS} 個種子，種子字串 {fs.DESIGN}:<{CODE}｜{ASIDE}>:<day｜year>:<0～{es.SEEDS - 1}>，兩種抽法："
             + "、".join(fs.KIND_NAMES.values())
             + "；差減自己隨機名單的平均、除以標準差成分數，門檻是隨機名單自己分數的第 95 百分位（只有一個定義）；"
-            "四種隨機名單取最低的分數比最高的門檻；分數先除以集中程度的折扣（"
+            f"四種隨機名單取最低的分數，要嚴格超過四種最高的門檻與 {FLOOR} 較大的那一個；分數先除以集中程度的折扣（"
             + "、".join(f"{code} {DISCOUNT[code]}" for code in POOLS)
             + "；同一檔一年內被拿掉的名單日數，實際除以每年重抽，開平方，小於 1 當 1），"
             "取原本的與打過折的較低的一個；前半、後半照名單日個數對切"
@@ -719,7 +725,7 @@ def summary_lines(report: Mapping[str, Any]) -> list[str]:
         f"- 對帳：H2 探索段 {report['h2_again']['days']} 日和 #864 的存證逐格相同",
         f"- {CODE}（{NAME}）：每天拿掉 {report['inventory']['a_day']:.2f} 檔；買到的席次 {pct(r['coverage'], 1)}；"
         f"20 日視窗贏 H2 {pct(r['beat_20d'], 1)}（不是贏過大盤，也不是每筆的勝率）",
-        f"- 提名用的分數 {r['score']:.2f}、門檻 {report['best_random_p95']:.2f}（四種隨機名單最低的分數、最高的門檻）；"
+        f"- 提名用的分數 {r['score']:.2f}、門檻 {report['best_random_p95']:.2f}（四種隨機名單最低的分數；四種門檻最高的與下限 {FLOOR} 取較大的）；"
         f"照事先寫死的規則：{b['reads']}",
         "- 只能寫「公告過背書保證的公司」：主旨看不出被保證的是誰，多半是自己的子公司",
         "- 前半、後半的回撤與換手各用自己的帳戶，從空手開始，抱到該半段最後一份名單到期", "",
