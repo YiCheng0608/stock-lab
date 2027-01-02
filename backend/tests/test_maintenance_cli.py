@@ -12,11 +12,13 @@ fcntl locks: Linux only, like the scheduler (#333).
 
 from __future__ import annotations
 
+import ctypes
 import json
 import os
 import signal
 import subprocess
 import sys
+import textwrap
 import time
 from pathlib import Path
 
@@ -29,6 +31,10 @@ pytestmark = pytest.mark.skipif(
     not sys.platform.startswith("linux"), reason="fcntl locks: Linux only (#333)"
 )
 REFUSED = 75
+# What a child of these tests runs while it waits to be signalled, 2 minutes at most. Python
+# runs a signal handler between two bytecodes: a signal that lands after the last check
+# before a sleep waits for that sleep to end, so each one is short (#2033).
+WAIT = "import time\nfor _ in range(2400): time.sleep(0.05)\n"
 
 
 def cli(data: Path, *argv: str) -> subprocess.CompletedProcess[str]:
@@ -64,7 +70,7 @@ class Holder:
                 "--",
                 sys.executable,
                 "-c",
-                "import time; time.sleep(120)",
+                WAIT,
             ],
             cwd=ROOT / "backend",
         )
@@ -290,9 +296,9 @@ def _holder(data: Path, command: str) -> subprocess.Popen:
         [
             sys.executable,
             "-c",
-            "import sys, time; from pathlib import Path; import worker.job as job\n"
+            "import sys; from pathlib import Path; import worker.job as job\n"
             "with job.MaintenanceHold(Path(sys.argv[1]), sys.argv[2]):\n"
-            "    print('held', flush=True); time.sleep(120)",
+            "    print('held', flush=True)\n" + textwrap.indent(WAIT, "    "),
             str(data),
             command,
         ],
@@ -333,6 +339,24 @@ def test_a_sigterm_releases_maintenance(data):
     assert holder.wait(timeout=30) == 128 + signal.SIGTERM
     assert marker(data) is None
     assert log(data)[-1]["outcome"] == f"exit {128 + signal.SIGTERM}"
+
+
+def test_a_sigterm_the_holders_main_thread_does_not_see_is_handled_too(data):
+    """#2033 (#805, CI run 53338813284): a SIGTERM that landed just before the holder's
+    sleep(120) waited for its end. Sent to the heartbeat thread, a SIGTERM leaves the
+    main thread in its sleep every time, so this does not depend on that moment."""
+
+    holder = _holder(data, "backfill")
+    try:
+        threads = {int(tid.name) for tid in Path(f"/proc/{holder.pid}/task").iterdir()}
+        (beat,) = threads - {holder.pid}
+        time.sleep(0.5)  # the main thread is in its wait by now
+        assert ctypes.CDLL(None).tgkill(holder.pid, beat, int(signal.SIGTERM)) == 0
+        assert holder.wait(timeout=10) == 128 + signal.SIGTERM
+    finally:
+        holder.kill()
+        holder.wait(timeout=30)
+    assert marker(data) is None
 
 
 def test_a_command_is_refused_under_a_maintenance_turned_on_by_hand(
