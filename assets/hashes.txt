@@ -1,0 +1,20 @@
+first_screen 1 bdf92f1b5a36f7fa841a70381e0ca97481b4b63fbb41aa5c7b90c0b375b92166
+round10_research 1 453f65124f86b5643ef1ce79dd079530a603e9434ed719a5f942090eeaf85dd9
+revenue_f2_screen 1 71b68496d5e833f27f7979f9f4481983bc7982f3925d7767afae1bbbb74e347e
+feature_evidence.SHARED_VERSION 2
+covered by revenue_f2_screen's hash: 221 ['asset_growth_screen', 'block_lone_screen', 'evidence_lib', 'exclude_screen', 'explore_research', 'feature_evidence', 'first_screen', 'guarantee_screen', 'mainstream_research', 'momentum_gap', 'news_direction', 'portfolio_research', 'revenue_f2_screen', 'round10_research', 'round5_research', 'strategy_stack']
+X4 ok
+H2 ok
+H2-product ok
+F2 ok
+P2 ok
+A1 ok
+X4-product ok
+C1 ok
+BZ1 ok
+CC3 ok
+TZS ok
+TZT ok
+TZW ok
+REV ok
+REVF ok
