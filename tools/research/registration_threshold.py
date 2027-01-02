@@ -30,7 +30,7 @@ import same_pool_compare as spc  # noqa: E402
 
 TARGET = 0.20  # research-loop 第 6 處: at least this to register
 # The last count in evidence.md 多重比較; each registration changes both (a test compares).
-CURRENT_REGISTERED = 121
+CURRENT_REGISTERED = 122
 # The count when #1827, #1852, #1916 and #1921 were published; never changes.
 PUBLISHED_REGISTERED = 116
 EXPLORATION_DAYS = {"不用訓練": 1227, "先訓練兩年": 735}  # #1827; AV2, 2017～2019

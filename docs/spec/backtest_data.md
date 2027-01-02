@@ -3324,7 +3324,7 @@ python tools/research/asset_growth_screen.py --db <研究 DB> --source <#1985 �
 
 ## 第七批歷史初篩
 
-**初篩，不是策略有效的證據，也沒有登記。** 第一批在 H2 上提名的 REV（拿掉月營收年增率最低的 5 檔），換到選股方式不同的 F2 名單上，扣成本後還有沒有比原本的 20 檔好（[#2029](https://github.com/YiCheng0608/stock-lab/issues/2029)，#1314 第 179 項）。規則見[歷史初篩](evidence.md#歷史初篩)。讀報酬之前就凍結：[裁決](https://github.com/YiCheng0608/stock-lab/issues/1314#issuecomment-8310886797)、[送審](https://github.com/YiCheng0608/stock-lab/issues/2029#issuecomment-8311213391)、[決定](https://github.com/YiCheng0608/stock-lab/issues/2029#issuecomment-8311254132)、[凍結紀錄](https://github.com/YiCheng0608/stock-lab/issues/2029#issuecomment-8311300884)。
+**初篩，不是策略有效的證據。** 初篩當時沒有登記；提名的 REVF 後來在 [#2031](https://github.com/YiCheng0608/stock-lab/issues/2031) 登記成前瞻觀察（初篩提名），沒有跑過驗證段（[REVF 的登記](evidence.md#revf-的登記)）。第一批在 H2 上提名的 REV（拿掉月營收年增率最低的 5 檔），換到選股方式不同的 F2 名單上，扣成本後還有沒有比原本的 20 檔好（[#2029](https://github.com/YiCheng0608/stock-lab/issues/2029)，#1314 第 179 項）。規則見[歷史初篩](evidence.md#歷史初篩)。讀報酬之前就凍結：[裁決](https://github.com/YiCheng0608/stock-lab/issues/1314#issuecomment-8310886797)、[送審](https://github.com/YiCheng0608/stock-lab/issues/2029#issuecomment-8311213391)、[決定](https://github.com/YiCheng0608/stock-lab/issues/2029#issuecomment-8311254132)、[凍結紀錄](https://github.com/YiCheng0608/stock-lab/issues/2029#issuecomment-8311300884)。
 
 ### 第七批歷史初篩的跑法
 
