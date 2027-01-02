@@ -37,6 +37,7 @@ SCREENS_BEFORE = {
     bl: "324242139f94f0ddd1de9faf6516c282bd5317a6a9370f03071039325dd1fa82",
     gs: "cfc0a6db7c352e580992284e110a584fc1936fdc7d5770313a8b4acced419bc0",
 }
+DEFINITIONS_SHA256 = "30e11165d3e7256dd6d420be6285c9afe5951ddea52ac8a18a4474ba219fbab6"
 LINK = "https://github.com/YiCheng0608/stock-lab/issues/2027#issuecomment-1"
 CODES = (tool.CODE, tool.ASIDE)
 RANKED = list(range(1, 26))  # H2's ranks 1 to 25
@@ -302,6 +303,13 @@ def test_changing_anything_the_numbers_come_from_changes_the_hash(
     assert tool.definitions_sha256() != before
 
 
+def test_the_definition_has_the_approved_hash():
+    """Any change of a rule, a number or a seed is another batch."""
+
+    assert tool.definitions_sha256() == DEFINITIONS_SHA256
+    assert tool.DECISION.endswith("2027#issuecomment-8301818304")
+
+
 def test_the_hash_holds_no_address():
     assert " at 0x" not in json.dumps(tool.covered(), ensure_ascii=False)
 
@@ -318,7 +326,6 @@ def test_without_the_approval_or_its_freeze_no_return_is_read(tmp_path, monkeypa
     assert "not the freeze" in tool.freeze_problems(path)[0]
 
 
-@pytest.mark.skipif(not tool.DECISION, reason="not approved yet")
 def test_run_as_a_script_it_takes_the_same_freeze(tmp_path):
     """As ``__main__`` too: #2017's first run refused its own freeze."""
 
