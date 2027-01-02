@@ -178,7 +178,7 @@ def test_the_seed_is_the_frozen_one():
     frozen = tool.frozen()
     assert fs.Scores("GUAR", "year", 4).key == "2004:GUAR:year:4"
     assert frozen["seed"] == 2004
-    assert "種子字串 2004:GUAR:<day｜year>:<0～999>" in frozen["control"]
+    assert "種子字串 2004:<GUAR｜NONFIN>:<day｜year>:<0～999>" in frozen["control"]
 
 
 # --- the inventory and the gate ---------------------------------------------------------
@@ -202,11 +202,11 @@ def test_the_counts(monkeypatch):
 
 def test_another_count_stops_the_run():
     good = {
-        "signal_dates": 1262, "out": 5224, "discount": tool.DISCOUNT,
+        "signal_dates": 1262, "out": 5224, "discount": 1.072, "aside": {"discount": 1.1667},
         "dates_under_20": 0, "kept": True,
     }  # fmt: skip
     assert tool.stopped_by(good) == []
-    for key, other in (("signal_dates", 1261), ("out", 5223), ("discount", 9.0), ("dates_under_20", 1), ("kept", False)):  # fmt: skip
+    for key, other in (("signal_dates", 1261), ("out", 5223), ("discount", 9.0), ("aside", {"discount": 9.0}), ("dates_under_20", 1), ("kept", False)):  # fmt: skip
         assert len(tool.stopped_by({**good, key: other})) == 1
 
 
@@ -223,7 +223,7 @@ def test_the_screens_before_are_untouched():
         (tool, "SUBSIDIARY", re.compile("x")),
         (tool, "AMENDED", re.compile("x")),
         (tool, "LOOKBACK", 239),
-        (tool, "DISCOUNT", 9.0),
+        (tool, "DISCOUNT", {"GUAR": 1.0, "NONFIN": 1.0}),
         (tool, "announced", lambda title: True),
         (es, "SEEDS", 999),
         (es, "drawn", lambda pool, count, score: list(pool)[:count]),
@@ -298,11 +298,18 @@ def scores_of(raw, discount, bar=1.7):
 
 def test_what_a_result_reads_is_fixed():
     both = {"first_delta": 0.1, "second_delta": 0.1}
-    assert tool.reading(both, scores_of(3.0, 1.2)).startswith("提名")
-    assert "折扣後沒過" in tool.reading(both, scores_of(2.0, 1.3))
-    assert tool.reading(both, scores_of(1.0, 1.0)) == "分數沒過線，不提名"
+
+    def reads(mine, aside, result=both):
+        return tool.reading(result, {tool.CODE: mine, tool.ASIDE: aside})
+
+    good = scores_of(3.0, 1.2)
+    assert reads(good, good).startswith("提名")
+    assert "折扣後沒過" in reads(good, scores_of(1.8, 1.2))
+    assert "金融股比較多" in reads(good, scores_of(1.0, 1.2))
+    assert "沒過線" in reads(good, good | {"bar": 3.5})  # the highest bar is for both
+    assert reads(scores_of(1.0, 1.0), good) == "分數沒過線，不提名"
     one = {"first_delta": 0.1, "second_delta": -0.1}
-    assert "前半、後半" in tool.reading(one, scores_of(3.0, 1.0))
+    assert "前半、後半" in reads(good, good, one)
 
 
 def test_the_bar_of_one_definition_is_its_own_twins(monkeypatch):
@@ -354,7 +361,7 @@ def market(names, sessions):
 def test_the_whole_report_from_lists_and_prices(monkeypatch, tmp_path):
     monkeypatch.setattr(es, "SEEDS", 3)
     monkeypatch.setattr(fs, "MIN_PAIRS", 80)
-    monkeypatch.setattr(tool, "DISCOUNT", 1.3)
+    monkeypatch.setattr(tool, "DISCOUNT", {"GUAR": 1.3, "NONFIN": 1.5})
     monkeypatch.setattr(tool, "DECISION", LINK)
     count, sessions, day = 200, [], tool.LAST
     while len(sessions) < count + tool.HOLD + 1:
@@ -370,9 +377,12 @@ def test_the_whole_report_from_lists_and_prices(monkeypatch, tmp_path):
         d.day = sessions[d.at]
     fields, blocks, nets = tool.measured(ctx, days, lambda _text: None)
     result, block = fields["results"][tool.CODE], blocks["definition"]
-    scores = block[tool.CODE]["scores"]
-    assert fields["best_random_p95"] == scores["bar"]
-    assert result["score"] == min(scores["raw"], scores["raw"] / 1.3)
+    scores = [block[code]["scores"] for code in CODES]
+    assert fields["best_random_p95"] == max(one["bar"] for one in scores)
+    assert result["score"] == min(
+        min(one["raw"], one["raw"] / cut)
+        for one, cut in zip(scores, (1.3, 1.5), strict=True)
+    )
     for code in CODES:
         part = block[code]["parts"]["all"]
         both = part["who_left"]["mean"] + part["who_came"]["mean"]

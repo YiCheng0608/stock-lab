@@ -12,14 +12,17 @@ read.  Its one definition is nominated at most for forward watching.
   A subject does not say for whom: mostly it is the company's own subsidiary.
 - **Who comes in**: H2's next ranks that the condition does not hold for.
 - **Random twins**: as many of H2's 20 out the same day, the definition's own names
-  in, by ``first_screen``'s two draws.  ``NONFIN``, listed only, is the same list
-  against twins that leave the financial companies in: those almost never announce.
+  in, by ``first_screen``'s two draws, twice: from all 20 (``GUAR``), and with the
+  financial companies that did not announce left in (``NONFIN``).  They are a quarter
+  of H2's places and almost never announce, so beating the first twins alone may only
+  say that the list keeps more of them.
 
 Swapping, twins, scores, the discount for how long a name stays out, a trade's net
 return, threshold, nomination and the reconciliation with #864, which comes first
 (exit 3), are ``exclude_screen``'s and ``first_screen``'s, imported; so the random
-scores are of the strings ``2004:GUAR:<draw>:<0 to 999>``.  With one definition the
-bar is the 95th percentile of its own twins' scores, the higher of the two draws.
+scores are of the strings ``2004:<GUAR or NONFIN>:<draw>:<0 to 999>``.  With one
+definition a bar is the 95th percentile of its own twins' scores; the lowest of the
+four scores, each discounted, must pass the highest of the four bars.
 ``definitions_sha256`` follows everything the numbers come from (``covered``).
 ``--inventory`` stops at names and dates: no return is computed.
 """
@@ -70,11 +73,13 @@ LABEL = fs.LABEL
 TOP, HOLD, LAST, DEEP = fs.TOP, fs.HOLD, fs.LAST, es.DEEP
 LOOKBACK = es.OFFICER_SESSIONS  # 240, which es.same_sessions checks the dates of
 CODE, ASIDE = "GUAR", "NONFIN"  # the definition; the same list, other twins
+POOLS = (CODE, ASIDE)
 NAME = "240 個交易日內公告過背書保證"
 FINANCIAL = "Financial"
 # the recount of the ruling, on H2's 20 of the 1,262 dates
 APPROVED_DATES, APPROVED = 1262, 5224
-DISCOUNT = 1.0  # ``exclude_screen``'s rule; counted again in every run
+# ``exclude_screen``'s rule, from the inventory's names; counted again in every run
+DISCOUNT = {CODE: 1.072, ASIDE: 1.1667}
 # inventory only: 1.645 and a little, a single definition's bar by either draw
 EXPECTED_BAR = 1.7
 
@@ -277,7 +282,8 @@ def stopped_by(found: Mapping[str, Any]) -> list[str]:
     asked = (
         ("dates", found["signal_dates"], APPROVED_DATES),
         ("places", found["out"], APPROVED),
-        ("discount", found["discount"], DISCOUNT),
+        ("discount", found["discount"], DISCOUNT[CODE]),
+        ("discount aside", found["aside"]["discount"], DISCOUNT[ASIDE]),
         ("dates under 20", found["dates_under_20"], 0),
         (f"{es.FEWEST} to {es.MOST} a day", found["kept"], True),
     )
@@ -335,16 +341,29 @@ def judged(code: str, twins: Mapping[str, Any], discount: float) -> dict[str, An
     }
 
 
-def reading(result: Mapping[str, float], scores: Mapping[str, Any]) -> str:
+def together(each: Mapping[str, Mapping[str, Any]]) -> dict[str, float]:
+    """The lowest score and the highest bar of the two pools' ``judged``."""
+
+    return {
+        "score": min(one["score"] for one in each.values()),
+        "raw": min(one["raw"] for one in each.values()),
+        "bar": max(one["bar"] for one in each.values()),
+    }
+
+
+def reading(result: Mapping[str, float], each: Mapping[str, Mapping[str, Any]]) -> str:
     """Fixed before any return."""
 
-    if scores["score"] <= scores["bar"]:
-        if scores["raw"] > scores["bar"]:
-            return "兩種抽法都過，打過集中程度的折扣後沒過，不提名"
-        return "分數沒過線，不提名"
-    if min(result["first_delta"], result["second_delta"]) <= 0:
-        return "分數過線，但前半、後半沒有都比 H2 高，不提名"
-    return "提名，最多到前瞻觀察"
+    found = together(each)
+    if found["score"] > found["bar"]:
+        if min(result["first_delta"], result["second_delta"]) <= 0:
+            return "分數過線，但前半、後半沒有都比 H2 高，不提名"
+        return "提名，最多到前瞻觀察"
+    if found["raw"] > found["bar"]:
+        return "四種隨機名單都過，打過集中程度的折扣後沒過，不提名"
+    if each[CODE]["score"] > found["bar"]:
+        return "只贏會抽到金融股的隨機名單：差別可能來自留下的金融股比較多，不提名"
+    return "分數沒過線，不提名"
 
 
 def measured(
@@ -404,21 +423,19 @@ def measured(
             for name, how in es.CHANGE.items()
         },
     }
-    for code, discount in (
-        (CODE, DISCOUNT),
-        (ASIDE, concentration(days, ASIDE)["discount"]),
-    ):
+    for code in POOLS:
         twins = scored(code, days, nets, fs.pooled(base), result["mean_delta"])
         block[code] = {
             "twins": twins,
-            "scores": judged(code, twins, discount),
+            "scores": judged(code, twins, DISCOUNT[code]),
             "parts": es.parts_of(code, days, nets),
             "who": es.who(code, days, nets),
         }
         progress(f"twins-{code}")
-    scores = block[CODE]["scores"]
+    each = {code: block[code]["scores"] for code in POOLS}
+    scores = together(each)
     result["score"] = scores["score"]
-    block["reads"] = reading(result, scores)
+    block["reads"] = reading(result, each)
     return (
         {"best_random_p95": scores["bar"], "results": {CODE: result}},
         {
@@ -531,12 +548,14 @@ def frozen() -> dict[str, Any]:
         "days": HOLD,
         "seed": int(fs.DESIGN),
         "control": (
-            "H2 原名單；同一天從 H2 的 20 檔隨機拿掉同樣檔數、補進和定義當天相同的股票，"
-            f"{es.SEEDS} 個種子，種子字串 {fs.DESIGN}:{CODE}:<day｜year>:<0～{es.SEEDS - 1}>，兩種抽法："
+            "H2 原名單；同一天從 H2 的 20 檔隨機拿掉同樣檔數、補進和定義當天相同的股票，抽的範圍兩種："
+            f"全部 20 檔（{CODE}）、沒有公告的金融股不抽（{ASIDE}，產業用名單日當天以前最新的官方成員表），"
+            f"{es.SEEDS} 個種子，種子字串 {fs.DESIGN}:<{CODE}｜{ASIDE}>:<day｜year>:<0～{es.SEEDS - 1}>，兩種抽法："
             + "、".join(fs.KIND_NAMES.values())
             + "；差減自己隨機名單的平均、除以標準差成分數，門檻是隨機名單自己分數的第 95 百分位（只有一個定義）；"
-            "兩種抽法取較低的分數比較高的門檻；分數再除以集中程度的折扣 "
-            f"{DISCOUNT}（同一檔一年內被拿掉的名單日數，實際除以每年重抽，開平方，小於 1 當 1），"
+            "四種隨機名單取最低的分數比最高的門檻；分數先除以集中程度的折扣（"
+            + "、".join(f"{code} {DISCOUNT[code]}" for code in POOLS)
+            + "；同一檔一年內被拿掉的名單日數，實際除以每年重抽，開平方，小於 1 當 1），"
             "取原本的與打過折的較低的一個；前半、後半照名單日個數對切"
         ),
         "validation_seen": True,
@@ -651,7 +670,7 @@ def run(
     return report
 
 
-TWINS = {CODE: "從 20 檔抽", ASIDE: "金融股不抽（只列出）"}
+TWINS = {CODE: "從 20 檔抽", ASIDE: "金融股不抽"}
 GROUPS = {**es.GROUPS, "no_answer": "留下的金融股", "stayed": "留下的"}
 
 
@@ -700,13 +719,14 @@ def summary_lines(report: Mapping[str, Any]) -> list[str]:
         f"- 對帳：H2 探索段 {report['h2_again']['days']} 日和 #864 的存證逐格相同",
         f"- {CODE}（{NAME}）：每天拿掉 {report['inventory']['a_day']:.2f} 檔；買到的席次 {pct(r['coverage'], 1)}；"
         f"20 日視窗贏 H2 {pct(r['beat_20d'], 1)}（不是贏過大盤，也不是每筆的勝率）",
-        f"- 照事先寫死的規則：{b['reads']}",
+        f"- 提名用的分數 {r['score']:.2f}、門檻 {report['best_random_p95']:.2f}（四種隨機名單最低的分數、最高的門檻）；"
+        f"照事先寫死的規則：{b['reads']}",
         "- 只能寫「公告過背書保證的公司」：主旨看不出被保證的是誰，多半是自己的子公司",
         "- 前半、後半的回撤與換手各用自己的帳戶，從空手開始，抱到該半段最後一份名單到期", "",
         "## 和 H2 比，每筆扣成本後", "",
         *hp.table(["名單", "段", "筆數", "每筆", "勝率", *heads, *("勝率" + h for h in heads), "最大回撤", "年換手"], halves),
         "", "## 分數與門檻", "",
-        *hp.table(["隨機名單", "較低的分數", "折扣", "打過折", "提名用的分數", "門檻"], scores), "",
+        *hp.table(["隨機名單", "較低的分數", "折扣", "打過折", "取較低的", "門檻"], scores), "",
         *hp.table(["隨機名單", "抽法", "平均（百分點）", "標準差", "分數", "隨機 ≥ 實際", "這種抽法的門檻"], draws),
         "", "## 差在拿掉誰，還是遞補的本來就比較好", "",
         "拿掉誰＝定義 − 平均的隨機名單；遞補＝平均的隨機名單 − H2。兩個加起來就是和 H2 的差。", "",
