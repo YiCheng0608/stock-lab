@@ -83,6 +83,12 @@ validation was run.  Its engine (``screen_swap``) reads and ranks as H2's row,
 swaps with first_screen's own ``signal`` and ``exclude``, is judged against
 H2's population, and lists REV less H2, H2 run again from REV's start.
 
+The row after it is REVF (revenue_f2_screen 第 1 版, #2029's nomination, same kind,
+from 2027-01-03, #2031): REV's condition on F2's 20.  Its engine
+(``f2_screen_swap``) reads and ranks as F2's row, takes the screen's own
+``leave_out``, and begins (the 60 sessions, REVF less F2) at the first signal date
+from the start on with all 25 of F2's ranks.
+
 An object the user ended keeps its row, with the last session it may be valued
 at (``ended``) and the decision (``ended_by``): a later cutoff is refused, an
 earlier one gives the same files as before it ended, and the monthly review
@@ -380,6 +386,23 @@ WATCHES: dict[str, dict[str, Any]] = {
             "https://github.com/YiCheng0608/stock-lab/issues/2007#issuecomment-8273321354"
         ),
     },
+    # The seventh screen's nomination (#2029 8311899544), registered by 決定
+    # 8312800727 (#2031): REV's condition on F2's list, no validation run.  Its
+    # 60 sessions begin at the first signal date with all 25 of F2's ranks.
+    "REVF": {
+        "kind": SCREENED,
+        "source": "revenue_f2_screen",
+        "source_version": 1,
+        "code": "REVF",
+        "definitions_sha256": (
+            "71b68496d5e833f27f7979f9f4481983bc7982f3925d7767afae1bbbb74e347e"
+        ),
+        "since": date(2027, 1, 3),
+        "min_days": MIN_DAYS,
+        "registered": (
+            "https://github.com/YiCheng0608/stock-lab/issues/2031#issuecomment-8312800727"
+        ),
+    },
 }
 # The user ended the short zone on 2026-12-28 (#1955): its last session is the
 # last one before the decision.  Its names are still rebuilt: a run of the
@@ -405,7 +428,10 @@ END_FIELDS = ("ended", "ended_by")
 COMBO_SOURCE = "forward_watch"
 TZ_SOURCE = "three_zone_preview"
 SCREEN_SOURCE = "first_screen"  # read by ``source_tool``, not in ``SOURCES``
-SCREEN_BASE = "H2"  # the row whose frozen list a screened definition changes
+F2_SCREEN_SOURCE = "revenue_f2_screen"  # #2031, loaded as ``SCREEN_SOURCE`` is
+# A screen's row whose frozen list its definitions change
+SCREEN_BASES = {SCREEN_SOURCE: "H2", F2_SCREEN_SOURCE: "F2"}
+SCREEN_BASE = SCREEN_BASES[SCREEN_SOURCE]
 SCREEN_SHARED = 2  # feature_evidence.SHARED_VERSION at the registration: revenue_yoy
 # A three-zone row's zone (three_zone_preview's ``ORDER``)
 TZ_ZONES = {"TZS": tzp.SHORT, "TZT": tzp.TREND_ZONE, "TZW": tzp.SWING}
@@ -450,10 +476,10 @@ EVENT_OVERLAPS = {"P2": ("P2_K2", "P2_X4"), "A1": ("A1_X8",)}
 
 
 def source_tool(name: str) -> Any:
-    """An entry's source tool.  first_screen is loaded when asked for only: it
+    """An entry's source tool.  A screen is loaded when asked for only: it
     imports strategy_stack, which imports this module."""
 
-    return lib._load(name) if name == SCREEN_SOURCE else SOURCES[name]
+    return lib._load(name) if name in SCREEN_BASES else SOURCES[name]
 
 
 def display(name: str) -> str:
@@ -500,6 +526,8 @@ def definition(name: str) -> dict[str, Any]:
         return zone_definition(entry["code"])
     if entry["source"] == SCREEN_SOURCE:
         return screen_definition(entry["code"])
+    if entry["source"] == F2_SCREEN_SOURCE:
+        return f2_screen_definition(entry["code"])
     return SOURCES[entry["source"]].HYPOTHESES[entry["code"]]
 
 
@@ -515,6 +543,24 @@ def screen_definition(code: str) -> dict[str, Any]:
         "base": SCREEN_BASE,
         "signal": signal,
         "sign": sign,
+        "swap": screen.SWAP,
+        "top": screen.TOP,
+        "hold": screen.HOLD,
+        "rule": frozen["signal"],
+    }
+
+
+def f2_screen_definition(code: str) -> dict[str, Any]:
+    """revenue_f2_screen's one definition, read from what its hash covers."""
+
+    screen = source_tool(F2_SCREEN_SOURCE)
+    (frozen,) = [d for d in screen.frozen()["definitions"] if d["id"] == code]
+    return {
+        "label": f"{screen.BASE} 前 {screen.TOP} 名排除{screen.NAME}，"
+        f"由第 {screen.TOP + 1}～{screen.TOP + screen.SWAP} 名遞補",
+        "base": SCREEN_BASES[F2_SCREEN_SOURCE],
+        "signal": screen.SIGNAL,
+        "sign": screen.SIGN,
         "swap": screen.SWAP,
         "top": screen.TOP,
         "hold": screen.HOLD,
@@ -582,6 +628,18 @@ def _combo_problems(name: str) -> list[str]:
     return problems
 
 
+def _shared_problems(name: str, source: Any) -> list[str]:
+    """feature_evidence's shared version, which no screen's hash names."""
+
+    shared = source.features.SHARED_VERSION
+    if shared == SCREEN_SHARED:
+        return []
+    return [
+        f"feature_evidence's shared version is {shared}, "
+        f"{name} was registered by version {SCREEN_SHARED}"
+    ]
+
+
 def source_problems(name: str) -> list[str]:
     """Refuse when the source tool is no longer the one that judged the object."""
 
@@ -607,12 +665,13 @@ def source_problems(name: str) -> list[str]:
         # explore_research's ranking (the golden sample is what holds it) nor of
         # feature_evidence.revenue_yoy, whose version is compared here.
         problems += [f"{name}'s base: {p}" for p in source_problems(SCREEN_BASE)]
-        shared = source.features.SHARED_VERSION
-        if shared != SCREEN_SHARED:
-            problems.append(
-                f"feature_evidence's shared version is {shared}, "
-                f"{name} was registered by version {SCREEN_SHARED}"
-            )
+        problems += _shared_problems(name, source)
+    if entry["source"] == F2_SCREEN_SOURCE:
+        # its hash has F2's ranking and the revenue's reading; the base row's own
+        # entry is held too, F2 is run again beside it
+        base = SCREEN_BASES[F2_SCREEN_SOURCE]
+        problems += [f"{name}'s base: {p}" for p in source_problems(base)]
+        problems += _shared_problems(name, source)
     return problems
 
 
@@ -720,6 +779,33 @@ def explore_daily(
     return _simulated(run, entry["code"], spec, planned, ctx.quote, first, last)
 
 
+def screen_status(n: int, made: Any) -> str:
+    """What became of one of the 25 ranks."""
+
+    if n in made.out:
+        return "換出"
+    if n in made.into:
+        return "遞補"
+    return "留下" if n in made.names else "未用"
+
+
+def screen_count(
+    coverage: dict[str, Any], day: date, base: list[int], values: Any, made: Any, screen
+) -> None:
+    """One signal date added to its year's counts."""
+
+    year = coverage.setdefault(
+        str(day.year),
+        {"days": 0, "places": 0, "missing": 0, "out": 0, "under": 0, "short": 0},
+    )
+    year["days"] += 1
+    year["places"] += len(base)
+    year["missing"] += sum(v is None for v in values.values())
+    year["out"] += len(made.out)
+    year["under"] += len(made.out) < screen.SWAP
+    year["short"] += len(made.names) < screen.TOP
+
+
 def screen_lists(
     ctx: er.Context, code: str, planned: er.Plan, first: int, last: int
 ) -> SimpleNamespace:
@@ -742,16 +828,7 @@ def screen_lists(
         tie = {n: pr.tie_break(day, n) for n in ranked}
         made = screen.exclude(ranked, values, sign, tie)
         picks[at + 1] = list(made.names)
-        year = coverage.setdefault(
-            str(day.year),
-            {"days": 0, "places": 0, "missing": 0, "out": 0, "under": 0, "short": 0},
-        )
-        year["days"] += 1
-        year["places"] += len(base)
-        year["missing"] += sum(v is None for v in values.values())
-        year["out"] += len(made.out)
-        year["under"] += len(made.out) < screen.SWAP
-        year["short"] += len(made.names) < screen.TOP
+        screen_count(coverage, day, base, values, made, screen)
         for rank, n in enumerate(ranked, 1):
             exchange, symbol, _ = panel.symbols.get(n, ("", "", ""))
             rows.append(
@@ -760,13 +837,7 @@ def screen_lists(
                     "rank": rank,
                     "exchange": exchange,
                     "symbol": symbol,
-                    "status": "換出"
-                    if n in made.out
-                    else "遞補"
-                    if n in made.into
-                    else "留下"
-                    if n in made.names
-                    else "未用",
+                    "status": screen_status(n, made),
                     gap: er.value_of(ctx, gap, panel.series[n], place[n]),
                     signal: values.get(n),
                     "tie": tie[n][:12],
@@ -857,10 +928,87 @@ def screen_swap(
     return run
 
 
+def f2_screen_lists(
+    ctx: r10.Context, planned: r10.Plan, first: int, last: int
+) -> SimpleNamespace:
+    """revenue_f2_screen's own ``leave_out`` on the signal dates ``first - 1`` ..
+    ``last - 1``: F2's ranks 1～25 from ``planned`` (its ``picks`` hold the whole
+    ranking, its rows the 25), the signal at each name's bar before T."""
+
+    screen = source_tool(F2_SCREEN_SOURCE)
+    panel = ctx.panel
+    ranks = {(row["signal_date"], row["rank"]): row for row in planned.rows}
+    picks, rows, coverage = {}, [], {}
+    for at in range(first - 1, last):
+        day = panel.sessions[at]
+        one = screen.Day(at, day, planned.picks[at + 1][: screen.TOP + screen.SWAP])
+        base = one.ranked[: screen.TOP]
+        for n in base:
+            item = panel.series[n]
+            one.values[n] = screen.fs.signal(screen.SIGNAL, item, item.position[day])
+        screen.leave_out(one)
+        made = one.made[screen.CODE]
+        picks[at + 1] = list(made.names)
+        screen_count(coverage, day, base, one.values, made, screen)
+        for rank, n in enumerate(one.ranked, 1):
+            row = ranks[day.isoformat(), rank]
+            rows.append(
+                {
+                    **row,
+                    "status": screen_status(n, made),
+                    screen.SIGNAL: one.values.get(n),
+                }
+            )
+    return SimpleNamespace(
+        picks=picks, population=planned.population, rows=rows, coverage=coverage
+    )
+
+
+def f2_screen_swap(
+    db: Path, entry: dict[str, Any], since: date, cutoff: date | None, out: Path
+) -> dict[str, Any]:
+    """revenue_f2_screen's REVF forward: the copy, the ranking and the population
+    as ``round10_portfolio`` runs the base row, the names swapped by the screen's
+    own ``leave_out``.  Its first signal date is the first one from ``since`` on
+    with all 25 of F2's ranks (F2's ``vol_720`` needs 721 bars, the product's
+    copy has them from about 2027-09): the dates before are counted in
+    ``no_list``, not in the 60 sessions nor in REVF less F2 (#2031).  A later
+    date short of names is kept, its empty places cash."""
+
+    spec = f2_screen_definition(entry["code"])
+    base = definition(spec["base"])
+    ranks = spec["top"] + spec["swap"]
+    ctx = r10.load(db, r10.LOAD_FROM, _end(db, since, cutoff), out / RAW_DIR_NAME)
+    panel = ctx.panel
+    last, signals = _signal_window(panel.sessions, since, cutoff)
+    run = _empty_run(panel, last, signals)
+    run["against_base"] = {"daily": None, "trades": None}
+    run["no_list"] = len(signals)
+    if not signals:
+        return run
+    # ``top`` cuts only the rows written and the unused overlap, never ``picks``
+    ranked = r10.plan(ctx, {**base, "top": ranks}, spec["base"], signals[0] + 1, last)
+    full = [at for at in signals if len(ranked.picks[at + 1]) >= ranks]
+    if not full:
+        return run
+    run["no_list"] = full[0] - signals[0]
+    run["signal_days"] = len(signals) - run["no_list"]
+    first = full[0] + 1
+    planned = f2_screen_lists(ctx, ranked, first, last)
+    run = _simulated(run, entry["code"], spec, planned, ctx.quote, first, last)
+    run["against_base"] = against_base(
+        ctx, planned.picks, ranked.picks, run["returns"][0], first, last
+    )
+    return run
+
+
 def screen_coverage_lines(code: str, coverage: dict[str, Any]) -> list[str]:
-    spec = screen_definition(code)
+    return swap_coverage_lines(screen_definition(code), coverage)
+
+
+def swap_coverage_lines(spec: dict[str, Any], coverage: dict[str, Any]) -> list[str]:
     lines = [
-        f"| 年 | 名單日 | {SCREEN_BASE} 前 {spec['top']} 名檔次 | "
+        f"| 年 | 名單日 | {spec['base']} 前 {spec['top']} 名檔次 | "
         f"{er.FEATURE_LABELS[spec['signal']]} 缺值 | 平均每天換出 | "
         f"換出不到 {spec['swap']} 檔的天數 | 遞補後不滿 {spec['top']} 檔的天數 |",
         "| --- | ---: | ---: | ---: | ---: | ---: | ---: |",
@@ -1687,6 +1835,7 @@ ENGINES: dict[str, Callable[..., dict[str, Any]]] = {
     "round60_research": round60_pool,
     TZ_SOURCE: three_zone_pool,
     SCREEN_SOURCE: screen_swap,
+    F2_SCREEN_SOURCE: f2_screen_swap,
 }
 # The source's columns of picks.csv and lines of 資料覆蓋 (each its own tool's)
 PICK_FIELDS: dict[str, Callable[[str, dict[str, Any]], tuple[str, ...]]] = {
@@ -1708,6 +1857,11 @@ PICK_FIELDS: dict[str, Callable[[str, dict[str, Any]], tuple[str, ...]]] = {
         *er.used_features(definition(spec["base"])),
         spec["signal"],
     ),
+    F2_SCREEN_SOURCE: lambda code, spec: (
+        "status",
+        *r10.PICK_FIELDS[spec["base"]],
+        spec["signal"],
+    ),
 }
 COVERAGE_LINES: dict[str, Callable[[str, dict[str, Any]], list[str]]] = {
     "explore_research": er.coverage_lines,
@@ -1718,6 +1872,9 @@ COVERAGE_LINES: dict[str, Callable[[str, dict[str, Any]], list[str]]] = {
     "round60_research": lambda code, cov: r60.coverage_table(cov),
     TZ_SOURCE: lambda code, cov: [],  # its counts are 三區預覽's own section
     SCREEN_SOURCE: screen_coverage_lines,
+    F2_SCREEN_SOURCE: lambda code, cov: swap_coverage_lines(
+        f2_screen_definition(code), cov
+    ),
 }
 
 
@@ -2384,6 +2541,9 @@ def run_watch(
         result["pool"] = run["pool"]
     if "against_base" in run:  # a screened change of H2's list (#2007)
         result["against_base"] = run["against_base"]
+    if "no_list" in run:  # the dates before F2's first full list (#2031)
+        result["no_list"] = run["no_list"]
+        result["first_list"] = result["first_signal"]
     if entry["source"] == TZ_SOURCE:  # a zone of the three (#1712)
         result["zone"] = zone_facts(run, result)
         result["decision"] = zone_decision(name, result)
@@ -2458,6 +2618,13 @@ def markdown(result: dict[str, Any]) -> str:
             f"{result['next_deadline']}（法定期限；當天或之後的第一個週一～週五交易日），"
             f"數字不是判定，滿 {threshold} 日才判定"
         )
+    elif result.get("no_list") and not days:
+        verdict = (
+            f"**樣本不足（起日後還沒有名單）**：累積 0／{threshold} 日，"
+            f"{result['no_list']:,} 個訊號日 {spec['base']} 都排不滿 "
+            f"{spec['top'] + spec['swap']} 名；從第一個排得滿的訊號日起算，滿 "
+            f"{threshold} 日才判定"
+        )
     elif result["verdict"] == "樣本不足":
         verdict = (
             f"**樣本不足（累積 {days}／{threshold} 日）**：數字不是判定，滿 {threshold} 日"
@@ -2468,7 +2635,7 @@ def markdown(result: dict[str, Any]) -> str:
     if "against_base" in result:  # #2007 決定 8273321354 第 1 點
         verdict += (
             f"；這個判定看的是 {name} 有沒有贏過母體，不是 {name} 有沒有比 "
-            f"{SCREEN_BASE} 好"
+            f"{spec['base']} 好"
         )
     if events:
         hold = ""  # the label says it: 持有到下一個事件日
@@ -2499,6 +2666,13 @@ def markdown(result: dict[str, Any]) -> str:
             f"- 窗口：前瞻起日 {result['since']}（之前的資料只當暖機），第一個訊號日 "
             f"{result['first_signal'] or '—'}；有淨值的交易日 {result['first_session'] or '—'}"
             f"～{result['last_session'] or '—'}，cutoff {result['cutoff'] or '—'}"
+        )
+    if "first_list" in result:  # #2031 決定 8312800727 第 1 點
+        window += (
+            f"\n- 第一個名單日：{result['first_list'] or '還沒有'}（起日後第一個 "
+            f"{spec['base']} 排得滿 {spec['top'] + spec['swap']} 名的訊號日，{threshold} 日"
+            f"從這天起算；在它之前有 {result['no_list']:,} 個交易日沒有名單）；由這份副本算出，"
+            "和上個月不同時先查原因"
         )
     lines = [
         f"# {name} {entry['kind']}的前瞻紀錄（forward_watch 第 {result['version']} 版，"
@@ -2611,7 +2785,7 @@ def markdown(result: dict[str, Any]) -> str:
             "",
         ]
     if "against_base" in result:
-        lines += against_base_lines(name, result["against_base"])
+        lines += against_base_lines(name, result["against_base"], spec)
     if events:
         notes = SOURCES[entry["source"]].OVERLAP_NOTE
         lines += [
@@ -2646,19 +2820,25 @@ def _interval(one: dict[str, Any], digits: int) -> str:
     return f"{100 * one['low']:+.{digits}f}～{100 * one['high']:+.{digits}f}"
 
 
-def against_base_lines(name: str, against: dict[str, Any]) -> list[str]:
+def against_base_lines(
+    name: str, against: dict[str, Any], spec: dict[str, Any] | None = None
+) -> list[str]:
     """和 H2 的差: by the day and by the trade, no verdict."""
 
+    spec = spec or screen_definition(name)
+    base, hold = spec["base"], spec["hold"]
     daily, trades = against["daily"], against["trades"]
+    began = "起日" if base == SCREEN_BASE else "第一個名單日"
     lines = [
-        f"## {name} 減 {SCREEN_BASE}（只列出，不判定）",
+        f"## {name} 減 {base}（只列出，不判定）",
         "",
-        f"{SCREEN_BASE} 從 {name} 的起日另跑一次，同一天、同一個引擎與成本；"
-        f"和 `{SCREEN_BASE}` 那一列（起日較早）的數字不同。「還沒有區間」是日數不到兩個區塊。",
+        f"{base} 從 {name} 的{began}另跑一次，同一天、同一個引擎與成本；"
+        f"和 `{base}` 那一列（起日較早）的數字不同。「還沒有區間」是日數不到兩個區塊。",
         "",
     ]
     if not daily:
-        return [*lines, "起日後還沒有交易日。", ""]
+        nothing = "交易日" if base == SCREEN_BASE else "名單"
+        return [*lines, f"起日後還沒有{nothing}。", ""]
     lines += [
         "| 算法 | 日數 | 差（百分點） | 95% 區間（120 日區塊） | 95% 區間（60 日區塊） |",
         "| --- | ---: | ---: | ---: | ---: |",
@@ -2680,16 +2860,21 @@ def against_base_lines(name: str, against: dict[str, Any]) -> list[str]:
         )
         shown = "—" if mean is None else f"{100 * mean:+.{digits}f}"
         lines.append(f"| {label} | {days:,} | {shown} | {cells[0]} | {cells[1]} |")
-    hold = screen_definition(name)["hold"]
     lines += [
         "",
         f"前 {hold} 個交易日部位還沒建滿，每日的差會被現金稀釋，和建滿以後不能直接比。",
     ]
+    if base != SCREEN_BASE:  # #2031 決定 8312800727 第 2 點
+        lines += [
+            "",
+            f"這裡的 {base} 和 `{base}` 那一列不是同一個：那一列從 "
+            f"{WATCHES[base]['since']} 起算，含沒有名單、全部留現金的日子。",
+        ]
     if trades["mine"]:
         lines += [
             "",
             f"每筆：{name} {_pct(trades['mine']['net'])}（勝率 "
-            f"{_pct(trades['mine']['win_rate'], 1)}）、{SCREEN_BASE} "
+            f"{_pct(trades['mine']['win_rate'], 1)}）、{base} "
             f"{_pct(trades['base']['net'])}（{_pct(trades['base']['win_rate'], 1)}）；"
             f"到期還沒賣掉、以最後收盤計的 {trades['overdue']:,} 筆。",
         ]

@@ -79,7 +79,7 @@ SINCE = DAYS[START]
 
 
 def test_the_three_zones_are_the_frozen_entries():
-    assert list(tool.WATCHES)[-4:-1] == ["TZS", "TZT", "TZW"]
+    assert list(tool.WATCHES)[-5:-2] == ["TZS", "TZT", "TZW"]
     for key, zone in ZONES.items():
         assert tool.WATCHES[key] == {
             "kind": "研究預覽",
