@@ -46,6 +46,7 @@ SCREENS_BEFORE = {
     rf: "71b68496d5e833f27f7979f9f4481983bc7982f3925d7767afae1bbbb74e347e",
     r10: "453f65124f86b5643ef1ce79dd079530a603e9434ed719a5f942090eeaf85dd9",  # as #944 ran
 }
+DEFINITIONS_SHA256 = "ecf780dfca34f4417e2bc268143c750244a600080d8762b9cb22952eac844206"
 LINK = "https://github.com/YiCheng0608/stock-lab/issues/2035#issuecomment-1"
 RANKED = list(range(1, 26))  # a list's ranks 1 to 25
 T = date(2016, 6, 15)
@@ -472,6 +473,13 @@ def test_changing_anything_the_numbers_come_from_changes_the_hash(
     assert tool.definitions_sha256() != before
 
 
+def test_the_definition_has_the_approved_hash():
+    """Any change of a rule, a number or a seed is another batch."""
+
+    assert tool.definitions_sha256() == DEFINITIONS_SHA256
+    assert tool.DECISION.endswith("2035#issuecomment-8314943230")
+
+
 def test_the_hash_holds_no_address():
     assert " at 0x" not in json.dumps(tool.covered(), ensure_ascii=False)
 
@@ -491,8 +499,6 @@ def test_without_the_approval_or_its_freeze_no_return_is_read(tmp_path, monkeypa
 def test_run_as_a_script_it_takes_the_same_freeze(tmp_path):
     """As ``__main__`` too: #2017's first run refused its own freeze."""
 
-    if not tool.DECISION:
-        pytest.skip("waits for the approval's link")
     tool.topic_index.screen(tmp_path, "freeze", tool.frozen())
     done = subprocess.run(
         [sys.executable, "-B", tool.__file__, "--db", str(tmp_path / "none.db"),

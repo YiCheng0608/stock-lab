@@ -71,7 +71,7 @@ DESIGN = "2035"
 TOOL = "eps_decline_screen"
 _ISSUE = "https://github.com/YiCheng0608/stock-lab/issues/"
 RULING = _ISSUE + "1314#issuecomment-8314369667"
-DECISION = ""  # empty: --inventory only
+DECISION = _ISSUE + "2035#issuecomment-8314943230"  # empty: --inventory only
 LABEL = fs.LABEL
 
 TOP, SWAP, HOLD, LAST = fs.TOP, fs.SWAP, fs.HOLD, fs.LAST
