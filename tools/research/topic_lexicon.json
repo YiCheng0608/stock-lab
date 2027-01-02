@@ -58,7 +58,7 @@
 "財務困境": ["財務困境", "違約", "f-score", "distress"],
 "營業槓桿": ["營業槓桿", "營運槓桿", "dol", "operating leverage"],
 "營業費用": ["營業費用", "sga_gap", "組織資本", "推銷＋管理", "organization capital"],
-"資產成長": ["資產成長", "資本支出", "淨營運資產", "asset growth", "investment factor"],
+"資產成長": ["資產成長", "資本支出", "淨營運資產", "asset growth", "investment factor", "總資產年增率", "過度投資"],
 "資產週轉": ["d_ato", "資產週轉", "營運效率", "chassetturnover", "asset turnover"],
 "淨增發": ["net_issue", "淨增發", "綜合發行", "增資", "share issuance", "net issuance"],
 "股利": ["cash_yield", "現金股利", "殖利率", "配息", "除息", "expected_ex", "cash_paid", "div_initiation", "股利", "dividend"],
@@ -115,7 +115,7 @@
 "三區歷史回測": ["三區歷史回測", "兩區的歷史回測", "趨勢區", "波段區", "併區", "zone_history"],
 "單股份數上限": ["同一檔手上最多", "手上最多 1 份", "單股上限", "累積曝險", "重複入選", "single_unit_cap", "position cap"],
 "輪流補席": ["輪流取榜", "三榜輪流", "輪流各取一檔", "補席", "round robin"],
-"名單內排除": ["當排除條件", "排除條件", "由 H2 的下一名遞補", "隨機換股", "first_screen", "買進前拿掉", "先拿掉有警訊", "exclude_screen", "block_lone_screen", "guarantee_screen"],
+"名單內排除": ["當排除條件", "排除條件", "由 H2 的下一名遞補", "隨機換股", "first_screen", "買進前拿掉", "先拿掉有警訊", "exclude_screen", "block_lone_screen", "guarantee_screen", "asset_growth_screen"],
 "持有中換股": ["持有中途換股", "持有途中換股", "途中換股", "失去支持", "融資擁擠", "swap_screen"],
 "收盤位置": ["收盤位置", "收在當日高點", "收在當天最高", "上影線", "close location"],
 "量價交互": ["量價交互", "報酬自我相關", "報酬率序列相關", "return autocorrelation", "volume-return"]
