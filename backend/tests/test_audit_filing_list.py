@@ -253,6 +253,31 @@ def test_subjects_and_times():
         assert tool.filed_at(text, day) is None
 
 
+@pytest.mark.parametrize(
+    "subject, month",
+    [
+        ("11512-營業收入資訊", (2026, 12)),
+        ("11511-營業收入資訊", (2026, 11)),
+        ("11601-營業收入資訊", (2027, 1)),
+        ("11502-IFRSs資產負債表", None),  # a quarter
+        ("11502-財務報告", None),
+        ("11500-營業收入資訊", None),
+        ("11513-營業收入資訊", None),
+        ("更正11511-營業收入資訊", None),
+        ("111511-營業收入資訊", None),
+        ("11511營業收入資訊", None),
+        ("115年12月營收", (2026, 12)),
+        ("11511-115年12月營業收入", (2026, 12)),
+    ],
+)
+def test_compact_month_is_read_only_at_the_start_of_a_revenue_subject(subject, month):
+    day = date(2027, 1, 4)
+    assert tool.filing(row(subject=subject), day, compact=True).month == month
+    # Not asked for, only 「115年12月」 reads.
+    plain = (2026, 12) if "年" in subject else None
+    assert tool.filing(row(subject=subject), day).month == plain
+
+
 # --- one company ------------------------------------------------------------------------
 
 AFTER = taipei(date(2027, 1, 4), "21:50:30")
@@ -464,6 +489,69 @@ def test_compare_from_the_stored_pages(tmp_path, capsys):
     ]
 
 
+def test_compact_month_gives_both_verdicts(tmp_path, capsys):
+    pages = Pages(tmp_path)
+    december = Month(2026, 12)
+    pages.store(date(2027, 1, 4), december, {"1101": 5})
+    late = {"1102": 5, "1103": 5, "1104": 5}
+    pages.store(date(2027, 1, 5), december, {"1101": 5, **late})
+    november = "11511-營業收入資訊"
+    filed = {
+        date(2027, 1, 1): [row("1101", "10:00", "11512-營業收入資訊")],
+        date(2027, 1, 5): [
+            row("1102", "11:00", november),
+            row("1103", "11:05", november),
+            row("1103", "11:10", "11504-IFRSs資產負債表"),
+            row("1104", "11:15", "11511-合併營業額"),
+        ],
+    }
+    world = World(
+        taipei(FIRST, "09:00"),
+        lambda w, kind: w.ok(filed.get(w.at.date(), []) if kind == "sii" else []),
+    )
+    out = tmp_path / "list"
+    assert world.collect(out, last=date(2027, 1, 5)) == tool.DONE
+
+    base = ("--db", pages.db, "--month", "2026-12", "--list", out)
+    alone = run_compare(capsys, *base)
+    # November's correction counts as December's filing.
+    assert alone["nights"][1]["outcomes"] == {"listed": 2, "unread": 1}
+
+    both = run_compare(capsys, *base, "--compact-month")
+    assert both["before"]["nights"] == alone["nights"]
+    assert both["verdict_before"] == both["before"]["verdict"] == alone["verdict"]
+    assert both["verdict_after"] == both["after"]["verdict"]
+    first, second = both["after"]["nights"]
+    assert first["outcomes"] == {"listed": 1}
+    assert second["outcomes"] == {"other_month": 1, "unread": 2}
+    assert second["missing"] == 1
+    months = [
+        {"subject": november, "before": None, "after": "2026-11", "rows": 2},
+        {
+            "subject": "11512-營業收入資訊",
+            "before": None,
+            "after": "2026-12",
+            "rows": 1,
+        },
+    ]
+    assert both["months_read_differently"] == months
+    assert "subjects_read_differently" not in both
+
+    # With other words too, the second verdict has both, on the rows they make revenue.
+    rules = tmp_path / "rules.json"
+    words = {"revenue": ["營業收入", "營業額"], "statement": ["IFRSs"]}
+    rules.write_text(json.dumps(words))
+    both = run_compare(capsys, *base, "--compact-month", "--subject-rules", rules)
+    assert both["before"]["nights"] == alone["nights"]
+    assert both["after"]["nights"][1]["outcomes"] == {"other_month": 3}
+    assert {item["subject"] for item in both["subjects_read_differently"]} == {
+        "11504-IFRSs資產負債表",
+        "11511-合併營業額",
+    }
+    other = {**months[0], "subject": "11511-合併營業額", "rows": 1}
+    assert both["months_read_differently"] == [months[0], other, months[1]]
+
+
 def test_a_damaged_or_missing_page_leaves_the_night_out(tmp_path, capsys):
     pages = Pages(tmp_path)
     month = Month(2026, 12)
@@ -481,6 +569,12 @@ def test_a_damaged_or_missing_page_leaves_the_night_out(tmp_path, capsys):
 def test_refusals(tmp_path, capsys):
     missing = str(tmp_path / "none.db")
     assert tool.main(["compare", "--db", missing, "--month", "2026-12"]) == 2
+    empty = tmp_path / "empty.db"
+    empty.touch()
+    base = ["compare", "--db", str(empty), "--month", "2026-12"]
+    capsys.readouterr()
+    assert tool.main([*base, "--compact-month"]) == 2
+    assert "--compact-month needs --list" in capsys.readouterr().out
     days = ["--start", "2027-01-02", "--end", "2027-01-01"]
     assert tool.main(["collect", "--out", str(tmp_path / "o"), *days]) == 2
     days = ["--start", "2027-01-01", "--end", "2027-01-01", "--times", "22:00"]

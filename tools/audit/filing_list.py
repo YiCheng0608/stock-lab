@@ -23,7 +23,10 @@ or refused, 3 when interrupted (SIGTERM, Ctrl-C).
 ``--list`` it looks for each in the collected lists and gives the verdict of ``judge``.
 ``--subject-rules`` (a JSON object, ``{"revenue": [words], "statement": [words]}``) reads
 every row again with other words than ``SUBJECT_RULES``, and the output then has both
-verdicts and the subjects read differently.
+verdicts and the subjects read differently.  ``--compact-month`` (Issue #2021) does the
+same for the month of a revenue row whose subject starts like ``11512-`` (ROC year 115,
+December), and gives the subjects whose month differs; without it such a row names no
+month and counts for any.  With both, the second verdict has both applied.
 A night is one evening whose four pages are all there, with the recorded sha256.  A
 company first seen on night N filed between the captures of the night before and of
 night N, page by page; ``PAGE_LAG`` widens the start, since the old page is a static file
@@ -33,7 +36,8 @@ that night was listed or moved, not late: it is left out.  Prints one JSON objec
 when it could compare, 2 when refused.
 
     python tools/audit/filing_list.py collect --out /out --start 2026-12-31 --end 2027-01-12
-    python tools/audit/filing_list.py compare --db /data/stock.db --month 2026-12 [--list /out]
+    python tools/audit/filing_list.py compare --db /data/stock.db --month 2026-12 \\
+        [--list /out [--subject-rules rules.json] [--compact-month]]
 """
 
 from __future__ import annotations
@@ -95,12 +99,15 @@ MIN_COMPANIES = 1500
 
 REVENUE, STATEMENT, UNKNOWN = "revenue", "statement", "unknown"
 # Words of a subject, the first kind that matches.  No real subject had been seen when
-# these were written; only they may change after one is, not the numbers above.
+# these were written; only the reading of subjects may change after one is, not the
+# numbers above.
 SUBJECT_RULES: dict[str, tuple[str, ...]] = {
     REVENUE: ("營收", "營業收入"),
     STATEMENT: ("財務報", "財報", "季報", "年報"),
 }
 _SUBJECT_MONTH = re.compile(r"(\d{2,4})\s*年\s*(\d{1,2})\s*月")
+# ``11512-營業收入資訊``.  In a statement's subject the two digits are a quarter.
+_COMPACT_MONTH = re.compile(r"([0-9]{3})(0[1-9]|1[0-2])-")
 _TIME = re.compile(r"(?<!\d)(\d{1,2}):(\d{2})(?::(\d{2}))?(?!\d)")
 _DATE = re.compile(r"(\d{2,4})[/-](\d{1,2})[/-](\d{1,2})")
 
@@ -446,6 +453,13 @@ def subject_month(subject: str) -> tuple[int, int] | None:
     return (_year(match[1]), int(match[2])) if match else None
 
 
+def compact_month(subject: str) -> tuple[int, int] | None:
+    """The month of a revenue subject that starts with ROC year and month, ``11512-``."""
+
+    match = _COMPACT_MONTH.match(subject)
+    return (_year(match[1]), int(match[2])) if match else None
+
+
 def filed_at(text: str, day: date) -> datetime | None:
     """The Taipei time of a row of DAY's list; None when unread or of another day."""
 
@@ -462,14 +476,23 @@ def filed_at(text: str, day: date) -> datetime | None:
     return datetime.combine(day, at, TAIPEI)
 
 
-def filing(row: dict[str, Any], day: date, rules: Rules = SUBJECT_RULES) -> Filing:
+def filing(
+    row: dict[str, Any],
+    day: date,
+    rules: Rules = SUBJECT_RULES,
+    compact: bool = False,
+) -> Filing:
     subject = " ".join(str(row["subject"] or "").split())
+    kind = subject_kind(subject, rules)
+    month = subject_month(subject)
+    if month is None and compact and kind == REVENUE:
+        month = compact_month(subject)
     return Filing(
         symbol=str(row["companyId"]).strip(),
         at=filed_at(str(row["time"] or ""), day),
         subject=subject,
-        kind=subject_kind(subject, rules),
-        month=subject_month(subject),
+        kind=kind,
+        month=month,
     )
 
 
@@ -486,7 +509,9 @@ class Lists:
         return set().union(*self.rows.values())
 
 
-def read_lists(out: Path, since: date, rules: Rules = SUBJECT_RULES) -> Lists:
+def read_lists(
+    out: Path, since: date, rules: Rules = SUBJECT_RULES, compact: bool = False
+) -> Lists:
     """The answers of the days from SINCE, each checked against its line's sha256."""
 
     answers: dict[tuple[date, str], dict[str, set[Filing]]] = {}
@@ -500,7 +525,7 @@ def read_lists(out: Path, since: date, rules: Rules = SUBJECT_RULES) -> Lists:
         content = (out / entry["file"]).read_bytes()
         if hashlib.sha256(content).hexdigest() != entry["sha256"]:
             raise ValueError(f"{entry['file']} is not the answer that was logged")
-        rows = {filing(row, day, rules) for row in read_answer(content, day)}
+        rows = {filing(row, day, rules, compact) for row in read_answer(content, day)}
         answers.setdefault((day, entry["slot"]), {})[entry["list"]] = rows
         times[day, entry["slot"], entry["list"]] = datetime.fromisoformat(entry["at"])
     result = Lists({name: set() for name in LISTS}, set(), 0, 0)
@@ -804,6 +829,28 @@ def differently(lists: Lists, rules: Rules) -> list[dict[str, Any]]:
     ]
 
 
+def months_differently(before: Lists, after: Lists) -> list[dict[str, Any]]:
+    """The subjects whose month differs between two readings of the same rows."""
+
+    def label(month: tuple[int, int] | None) -> str | None:
+        return f"{month[0]}-{month[1]:02d}" if month else None
+
+    # A reading gives one subject one month.
+    months = {row.subject: row.month for row in after.every()}
+    rows = Counter((row.subject, row.month) for row in before.every())
+    ranked = sorted(rows.items(), key=lambda item: (-item[1], item[0][0]))
+    return [
+        {
+            "subject": subject,
+            "before": label(month),
+            "after": label(months[subject]),
+            "rows": count,
+        }
+        for (subject, month), count in ranked
+        if months[subject] != month
+    ]
+
+
 # --- command line -----------------------------------------------------------------------
 
 
@@ -829,6 +876,11 @@ def _parser() -> argparse.ArgumentParser:
     look.add_argument("--list", type=Path, help="a collect's --out")
     look.add_argument(
         "--subject-rules", type=Path, help="other subject words, a JSON file"
+    )
+    look.add_argument(
+        "--compact-month",
+        action="store_true",
+        help="read the month of revenue subjects like 11512-",
     )
     look.add_argument("--end", type=date.fromisoformat, help="the last night read")
     return parser
@@ -865,6 +917,8 @@ def main(argv: list[str] | None = None) -> int:
         return _refuse(f"{args.list} has no {REQUESTS_NAME}")
     if args.subject_rules and not args.list:
         return _refuse("--subject-rules needs --list")
+    if args.compact_month and not args.list:
+        return _refuse("--compact-month needs --list")
     try:
         rules = read_rules(args.subject_rules) if args.subject_rules else None
     except (OSError, ValueError) as exc:
@@ -879,12 +933,18 @@ def main(argv: list[str] | None = None) -> int:
     since = month.next().first_day
     lists = read_lists(args.list, since) if args.list else None
     result = compare(nights, previous, month, lists)
-    if rules is not None:
-        after = compare(nights, previous, month, read_lists(args.list, since, rules))
+    if rules is not None or args.compact_month:
+        again = read_lists(args.list, since, rules or SUBJECT_RULES, args.compact_month)
+        after = compare(nights, previous, month, again)
+        changed: dict[str, Any] = {}
+        if rules is not None:
+            changed["subjects_read_differently"] = differently(lists, rules)
+        if args.compact_month:
+            changed["months_read_differently"] = months_differently(lists, again)
         result = {
             "verdict_before": result["verdict"],
             "verdict_after": after["verdict"],
-            "subjects_read_differently": differently(lists, rules),
+            **changed,
             "before": result,
             "after": after,
         }
