@@ -44,6 +44,7 @@
 "選擇權": ["選擇權", "option", "p/c"],
 "權證": ["權證", "put_share", "購售比", "warrant"],
 "鉅額交易": ["鉅額", "block trade", "prem_close", "大宗"],
+"背書保證": ["或有負債", "endorsement", "guarantee_screen"],
 "營收成長": ["revenue_yoy", "營收年增", "營收成長", "sales_growth", "月營收公布", "月營收連續", "營收獲利"],
 "盈餘成長": ["eps_growth", "eps_streak", "eps_turn", "eps_accel", "盈餘加速", "盈餘連續", "由虧轉盈", "盈餘意外", "獲利成長", "earnings surprise"],
 "盈餘公告": ["盈餘公告", "公告期間報酬", "ear", "ann_date", "預期公告", "公告窗口", "提早公告", "公告的外溢", "同業先公告", "earnings announcement"],
@@ -114,7 +115,7 @@
 "三區歷史回測": ["三區歷史回測", "兩區的歷史回測", "趨勢區", "波段區", "併區", "zone_history"],
 "單股份數上限": ["同一檔手上最多", "手上最多 1 份", "單股上限", "累積曝險", "重複入選", "single_unit_cap", "position cap"],
 "輪流補席": ["輪流取榜", "三榜輪流", "輪流各取一檔", "補席", "round robin"],
-"名單內排除": ["當排除條件", "排除條件", "由 H2 的下一名遞補", "隨機換股", "first_screen", "買進前拿掉", "先拿掉有警訊", "exclude_screen", "block_lone_screen"],
+"名單內排除": ["當排除條件", "排除條件", "由 H2 的下一名遞補", "隨機換股", "first_screen", "買進前拿掉", "先拿掉有警訊", "exclude_screen", "block_lone_screen", "guarantee_screen"],
 "持有中換股": ["持有中途換股", "持有途中換股", "途中換股", "失去支持", "融資擁擠", "swap_screen"],
 "收盤位置": ["收盤位置", "收在當日高點", "收在當天最高", "上影線", "close location"],
 "量價交互": ["量價交互", "報酬自我相關", "報酬率序列相關", "return autocorrelation", "volume-return"]
