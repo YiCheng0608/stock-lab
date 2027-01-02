@@ -150,7 +150,7 @@ collect 只因**核心**來源的 warning 變 `partial`：日行情、`MI_INDEX`
 
 | 命令 | 用途 |
 | --- | --- |
-| `python tools/audit/filing_list.py collect --out <目錄> --start YYYY-MM-DD --end YYYY-MM-DD [--times HH:MM,…]`、`compare --db <stock.db> --month YYYY-MM [--list <collect 的目錄>] [--subject-rules <檔>] [--end YYYY-MM-DD]` | MOPS 新站當日申報清單 `t51sb10` 的實測（[#1882](https://github.com/YiCheng0608/stock-lab/issues/1882)，判定標準見 [DATA_SOURCES](../DATA_SOURCES.md#mops-舊站與電子書的搬移)）。`collect` 一次啟動跑完整個期間，每個時點 3 個請求，原始回應存 `raw/`（讀不懂的存 `failed/`）、請求紀錄存 `requests.jsonl`；同一個 `--out` 重跑會接續，問過的時點不再問。exit 0 全部有回應、1 跑完但有失敗或錯過的、2 被擋或連續失敗而停（留 `stopped.json`，在的時候重跑不發請求）或拒絕、3 被 `docker stop` 中斷。`compare` 不發請求，以 `mode=ro` 讀已存的舊站頁，印每晚新增的公司；加 `--list` 才比對並印判定。命令見下面的「`t51sb10` 實測」 |
+| `python tools/audit/filing_list.py collect --out <目錄> --start YYYY-MM-DD --end YYYY-MM-DD [--times HH:MM,…]`、`compare --db <stock.db> --month YYYY-MM [--list <collect 的目錄>] [--subject-rules <檔>] [--compact-month] [--end YYYY-MM-DD]` | MOPS 新站當日申報清單 `t51sb10` 的實測（[#1882](https://github.com/YiCheng0608/stock-lab/issues/1882)，判定標準見 [DATA_SOURCES](../DATA_SOURCES.md#mops-舊站與電子書的搬移)）。`collect` 一次啟動跑完整個期間，每個時點 3 個請求，原始回應存 `raw/`（讀不懂的存 `failed/`）、請求紀錄存 `requests.jsonl`；同一個 `--out` 重跑會接續，問過的時點不再問。exit 0 全部有回應、1 跑完但有失敗或錯過的、2 被擋或連續失敗而停（留 `stopped.json`，在的時候重跑不發請求）或拒絕、3 被 `docker stop` 中斷。`compare` 不發請求，以 `mode=ro` 讀已存的舊站頁，印每晚新增的公司；加 `--list` 才比對並印判定；`--subject-rules`（換分類的字）與 `--compact-month`（讀 `11512-` 開頭的月份，#2021）要有 `--list`，給了就同時印改前與改後兩份判定。命令見下面的「`t51sb10` 實測」 |
 | `python tools/ops/copy_db.py --src <stock.db> --dest <目錄> [--force]` | 以 `mode=ro` 連線經 SQLite backup API 複製一份快照（含 WAL 內容；唯讀連線無法也不需要 checkpoint；唯讀掛載上沒有 `-wal`／`-shm`、`-journal` 時改以 `immutable=1` 開，見 [LOCAL](LOCAL.md#取正式-db-的唯讀副本)；副本要通過 `PRAGMA quick_check` 才改名，任何失敗都不留 `.partial`），寫成 `<目錄>/stock.db`；目的地不得在來源目錄內，已有 `stock.db` 時要加 `--force` 才覆蓋；印出副本路徑與來源最新 `trading_date` |
 | `python tools/ops/raw_compress.py --raw-dir <raw 目錄> [--dry-run] [--limit N] [--source <來源>]...` | 把舊的未壓縮 raw `<SHA-256>.json` 就地轉成 `<SHA-256>.json.gz`（[#1439](https://github.com/YiCheng0608/stock-lab/issues/1439)）；`raw_payloads` 不改（`payload_path` 仍是 `.json`，讀取端兩種都讀）。逐檔：驗 `sha256 == 檔名`，不符的（0 bytes、內容不對）不動、列在 `mismatched_files`；壓縮內容寫同目錄、每次不同名的暫存檔（`mkstemp`）、`fsync`、讀回解壓再驗一次 SHA-256，`os.replace` 成 `.json.gz` 後再讀回驗一次才刪原檔，任何一步失敗留原檔、列在 `error_files`。`.zip`、`.meta.json` 與檔名不是 SHA-256 的檔不碰。不記進度，以檔案狀態為準：中斷後重跑即續跑（`.json.gz` 已完整的只刪原檔，計 `resumed`）。`--dry-run` 只讀與在記憶體壓縮、不寫不刪；`--limit` 是這次最多轉幾檔；`--source` 只轉 raw 底下那幾個來源目錄。台北 21:15～23:30（daily 成功後[提早放行](COORDINATOR_REFERENCE.md#daily-時段的放行)）與偶數整點前後 10 分鐘（news）拒絕開跑（exit 2），跑到時段在下一檔之前停（`stopped`）。同一個 raw 目錄同時只能有一個轉換：非 `--dry-run` 的 run 以 `flock` 持有 `<raw 目錄>/.raw-compress.lock`，拿不到就拒絕（exit 2）；停掉的 run 留下的暫存檔由下一次清掉。走不進的子目錄計入 `errors`。輸出一個 JSON（掃描、轉換、續跑、不符、錯誤數，壓縮前後 bytes 與省下的 bytes）；有不符或錯誤 exit 1。同一 volume 同時只有一個寫入者：研究 volume 照 [RESEARCH_DB](RESEARCH_DB.md#壓縮舊-raw1439) 開跑前看 `docker ps`；正式 volume 由統籌在維護模式或排程空檔跑。 |
 | `node tools/ops/screenshot.cjs --url <頁> --out <目錄>` | headless Edge（或 Chrome）截 1280 與 390 全頁圖並存頁面文字；等骨架消失、請求結束與網頁字型載完（字型整次執行最多等 5 秒，到了照常截圖，`fonts` 欄寫 `loaded: false` 與沒載到的網址，不算未 ready）、展開 `details`，可 `--click` 切分頁；印出 `scrollWidth` 與錯誤 |
@@ -190,7 +190,10 @@ docker run --rm --network none -v stock-lab_stock-data:/data:ro -v "$OUT:/list:r
   --entrypoint python "$IMG" /app/tools/audit/filing_list.py compare --db /data/stock.db --month 2026-12 --end 2027-01-12 --list /list
 ```
 
-看到真的主旨後要改分類時，把 `{"revenue": ["營收", …], "statement": ["財務報", …]}` 存成檔、掛進容器，最後一個命令加 `--subject-rules <檔>`，輸出同時有改前（`before`）與改後（`after`）的判定，以及讀法不同的主旨。
+2027-01-13 比對時，最後一個命令要加下面兩個選項（為什麼見 [DATA_SOURCES](../DATA_SOURCES.md#mops-舊站與電子書的搬移) 的「主旨」）。輸出同時有改前（`before`）與改後（`after`）的判定，改後那份兩個都套用：
+
+- `--subject-rules <檔>`：把 `{"revenue": ["營收", "營業收入"], "statement": ["財務報", "財報", "季報", "年報", "IFRSs"]}` 存成檔、掛進容器。分類不同的主旨列在 `subjects_read_differently`。
+- `--compact-month`：月營收主旨開頭的 `11512-` 讀成 2026-12。月份不同的主旨與列數列在 `months_read_differently`。
 
 ## SQLite JSON 分階段壓縮
 
